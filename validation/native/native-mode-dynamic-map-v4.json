@@ -10,11 +10,11 @@
     "rawClientSha256": "e549ed7b6840a908bc0e9c595321aa5e9dcfa787190bae9b60938e32dfa65c8e",
     "modifiedBox2DSha256": "0f7645c88f53b51b731819c2f8ee3d9af5040c3c741371f8b1ff82c2074f3a83",
     "safeTrigSha256": "d1d09e414ba4c16bfb9ce8492f135bbc87b581c364a3b91019c4f93a18557b08",
-    "environmentSha256": "8da0ec434158ae02c56e4be3846ef657e893ad592bea365b09655a625e42c507",
-    "nativeMapSessionSha256": "2c42164ac7bc27ced6fb868d78d95cd92db29f2642adb09697b57dcdd837e4a8",
-    "nativeSessionSha256": "4030d4ab3de464755a6f1a4730cdf4941631b0c7c6b0f86fa9bea7b86d8054a4",
-    "nativeModeSessionSha256": "965f8dee488afb093d7ec4f794c9a2c8eb949084a3501d92c850d908b1fdc711",
-    "nativeClassicWorldSha256": "50ea2be78d9b93d32d6d9695d9cd4e5e2684e211d460c4d6b7974a08c3a0a82b"
+    "environmentSha256": "b020b9f14a6eb8020d190fdb5220626f2625e4f407767e6a0a800811817d8ea0",
+    "nativeMapSessionSha256": "00831536ccac3f780fc862bffad39517b33088f6dd0b747ebd7bf1a1c1a3cd3c",
+    "nativeSessionSha256": "192b4a201523982804d275f575d5dc7b6f210ab6f7cf2094d6ae9f8c72a05126",
+    "nativeModeSessionSha256": "1c6672681c2068144ab147bf345d9b11dee33111a9ad7ff6abc40eb3d00d31bd",
+    "nativeClassicWorldSha256": "5b6b2b578e78c9185413036a340e4494bf2132d5d78a3de0b979054a43ab7648"
   },
   "scenarios": [
     {

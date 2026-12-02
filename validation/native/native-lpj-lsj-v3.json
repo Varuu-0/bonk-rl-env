@@ -10,8 +10,8 @@
     "rawClientSha256": "e549ed7b6840a908bc0e9c595321aa5e9dcfa787190bae9b60938e32dfa65c8e",
     "modifiedBox2DSha256": "0f7645c88f53b51b731819c2f8ee3d9af5040c3c741371f8b1ff82c2074f3a83",
     "safeTrigSha256": "d1d09e414ba4c16bfb9ce8492f135bbc87b581c364a3b91019c4f93a18557b08",
-    "nativeMapStateSha256": "5f1731ae3f1560bc39f18cdc727e170bd62e904e1562aeaaebe59ba4a969e429",
-    "nativeWorldSha256": "9bb31d228e379bb10b68f3ba12cdd281ed3d35c72ed42539419b702828d01d6e"
+    "nativeMapStateSha256": "ed7791077e416ff70bf0abb36ba34ce61556cbda52798b43eecc8fc1d100d98c",
+    "nativeWorldSha256": "e2b6d210856d4ad86684dd13d6f3796cd85966b932f512c035af7eb1a4567f32"
   },
   "ticksPerScenario": 120,
   "scenarios": [

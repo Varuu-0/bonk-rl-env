@@ -11,7 +11,7 @@
  */
 
 export type NativeTeam = 0 | 1 | 2 | 3 | 4 | 5;
-export type NativeSlot<T> = T | null | undefined;
+import type { NativeSlot } from './native-map-state';
 
 /** The native player fields used by createNewState. Extra presentation fields
  * are retained by the session, not consulted by spawn selection. */

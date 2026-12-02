@@ -62,9 +62,36 @@ export interface MapGeometryInput {
 }
 
 export type Primitive =
-  | { kind: 'rect'; sx: number; sy: number; w: number; h: number; angle: number; fill: string; stroke: string | null; lineWidth: number }
-  | { kind: 'circle'; sx: number; sy: number; r: number; fill: string; stroke: string | null; lineWidth: number; angle: number }
-  | { kind: 'poly'; sx: number; sy: number; points: number[][]; fill: string; stroke: string | null; lineWidth: number };
+  | {
+      kind: 'rect';
+      sx: number;
+      sy: number;
+      w: number;
+      h: number;
+      angle: number;
+      fill: string;
+      stroke: string | null;
+      lineWidth: number;
+    }
+  | {
+      kind: 'circle';
+      sx: number;
+      sy: number;
+      r: number;
+      fill: string;
+      stroke: string | null;
+      lineWidth: number;
+      angle: number;
+    }
+  | {
+      kind: 'poly';
+      sx: number;
+      sy: number;
+      points: number[][];
+      fill: string;
+      stroke: string | null;
+      lineWidth: number;
+    };
 
 export interface DrawCommand {
   /** Z-order; commands are drawn low→high (body render order ascending). */
@@ -149,29 +176,30 @@ export function buildGeometry(input: MapGeometryInput, cam: Camera): DrawCommand
   const bodies = input.bodies || [];
   const fixtures = input.fixtures || [];
   const shapes = input.shapes || [];
-  const capSet = new Set<number>((input.capZones || []).map(c => c.fixtureIndex));
+  const capSet = new Set<number>((input.capZones || []).map((c) => c.fixtureIndex));
   // Native `physics.bro` is front-to-back. SVG/Canvas paint later commands on
   // top, so reverse it to emit back-to-front. Inputs without native provenance
   // retain the legacy flattened body order.
-  const paintOrder = input.bodyRenderOrder && input.bodyRenderOrder.length
-    ? [...input.bodyRenderOrder].reverse()
-    : bodies.map((_, i) => i);
+  const paintOrder =
+    input.bodyRenderOrder && input.bodyRenderOrder.length
+      ? [...input.bodyRenderOrder].reverse()
+      : bodies.map((_, i) => i);
   paintOrder.forEach((bodyIndex, orderPos) => {
     const body = bodies[bodyIndex];
     if (!body) return;
-    for (const fIdx of (body.fixtureIndices || [])) {
+    for (const fIdx of body.fixtureIndices || []) {
       const fx = fixtures[fIdx];
       if (!fx) continue;
       const shape = shapes[fx.shapeIndex];
       if (!shape) continue;
       const isCap = capSet.has(fIdx);
-      const isSensor = !!(fx.noPhysics);
+      const isSensor = !!fx.noPhysics;
 
       // Common transform: map the body position to screen and rotate about it.
       const sp = mapToScreen(body.x, body.y, cam);
-      const stroke = isCap ? '#000000' : (fx.death ? '#ff0000' : null);
+      const stroke = isCap ? '#000000' : fx.death ? '#ff0000' : null;
       // Cap-zone and death strokes scale with the camera like geometry does.
-      const lineWidth = isCap ? cam.scale * 3 : (fx.death ? cam.scale * 3 : cam.scale * 2);
+      const lineWidth = isCap ? cam.scale * 3 : fx.death ? cam.scale * 3 : cam.scale * 2;
       // Native `np` skips a fixture from physics construction; it does not make
       // its artwork translucent. Decorative map logos commonly use this flag.
       const effectiveFill = hex(fx.color);
@@ -194,7 +222,16 @@ export function buildGeometry(input: MapGeometryInput, cam: Camera): DrawCommand
         const cy = shape.cx * sinB + shape.cy * cosB + body.y;
         const cs = mapToScreen(cx, cy, cam);
         const r = mapToScreenRadius(shape.radius || 0, cam);
-        primitive = { kind: 'circle', sx: cs.x, sy: cs.y, r, fill: effectiveFill, stroke, lineWidth, angle: body.angle };
+        primitive = {
+          kind: 'circle',
+          sx: cs.x,
+          sy: cs.y,
+          r,
+          fill: effectiveFill,
+          stroke,
+          lineWidth,
+          angle: body.angle,
+        };
       } else if (shape.type === 'po') {
         const world = polyWorldPts(shape, body);
         const pts = world.map(([x, y]) => {
@@ -223,12 +260,15 @@ function mapToScreenRadius(r: number, cam: Camera): number {
  * stays decoupled; callers with typed fields pass them directly.
  */
 export function geometryFromExport(map: any, capZones?: CapZoneGeom[]): MapGeometryInput {
-  // Engine-MapDef shape (src/core/physics-engine MapBodyDef): already-flattened
-  // bodies with type 'rect'/'circle'/'polygon' and x/y in map px. Render each
-  // as its own single-fixture body with the shape at body-local origin.
-  if (!map.physicsBodies && Array.isArray(map.bodies)) {
-    return geometryFromMapDefBody(map, capZones);
+  if (
+    !map ||
+    !Array.isArray(map.physicsBodies) ||
+    !Array.isArray(map.physicsFixtures) ||
+    !Array.isArray(map.physicsShapes)
+  ) {
+    throw new Error('Native map geometry requires physicsBodies, physicsFixtures, and physicsShapes');
   }
+
   return {
     bodies: (map.physicsBodies || []).map((b: any, i: number) => ({
       index: b.index ?? i,
@@ -254,114 +294,10 @@ export function geometryFromExport(map: any, capZones?: CapZoneGeom[]): MapGeome
       radius: s.radius,
       // Exporter polygon vertices are {x,y} objects; store as [x,y] so the
       // shared polyWorldPts (v[0]/v[1]) renders them (was NaN for polygons).
-      vertices: (s.vertices || []).map((v: any) =>
-        Array.isArray(v) ? [v[0], v[1]] : [v.x, v.y]
-      ),
+      vertices: (s.vertices || []).map((v: any) => (Array.isArray(v) ? [v[0], v[1]] : [v.x, v.y])),
       scale: s.scale,
     })),
     capZones: capZones || [],
     bodyRenderOrder: map.bodyRenderOrder,
   };
-}
-
-function shapeTypeOf(type: string): ShapeType {
-  if (type === 'rect') return 'bx';
-  if (type === 'circle') return 'ci';
-  if (type === 'polygon') return 'po';
-  return 'bx';
-}
-
-/**
- * Build a geometry input from the engine's normalized MapDef (as exposed by
- * env.config.mapData). Bodies are flattened primitives: x/y already world map
- * px, shapes already at body-local origin, so emit one synthetic fixture per
- * body with a shape centered at (0,0). Exported maps additionally retain an
- * exact render-only native shape projection for decorative geometry.
- */
-export function geometryFromMapDefBody(map: any, capZones?: CapZoneGeom[]): MapGeometryInput {
-  const bodies: MapBodyGeom[] = [];
-  const fixtures: FixtureGeom[] = [];
-  const shapes: ShapeGeom[] = [];
-  let bodyRenderOrder: number[] | undefined;
-  const mapBodies = map.bodies || [];
-  const hasNativeRenderOrder = Array.isArray(map.bodyRenderOrder) && map.bodyRenderOrder.length > 0;
-  const bodiesByRenderIndex = hasNativeRenderOrder ? new Map<number, number[]>() : undefined;
-  mapBodies.forEach((b: any, i: number) => {
-    const renderShape = b.renderShape;
-    const st = shapeTypeOf(renderShape?.type ?? b.type);
-    const radius = st === 'ci' ? (renderShape?.radius ?? b.radius) : undefined;
-    const w = st === 'bx' ? (renderShape?.width ?? b.width) : undefined;
-    const h = st === 'bx' ? (renderShape?.height ?? b.height) : undefined;
-    const sourceVertices = renderShape?.vertices ?? b.vertices ?? [];
-    const verts = st === 'po'
-      ? sourceVertices.map((v: { x: number; y: number } | number[]) =>
-        Array.isArray(v) ? [v[0], v[1]] : [v.x, v.y]
-      )
-      : undefined;
-    const center = renderShape?.center;
-    bodies.push({
-      index: i,
-      x: renderShape?.bodyPosition?.x ?? (b.x ?? 0),
-      y: renderShape?.bodyPosition?.y ?? (b.y ?? 0),
-      angle: renderShape?.bodyAngle ?? (b.angle ?? 0),
-      fixtureIndices: [i],
-    });
-    shapes.push({
-      type: st,
-      cx: center?.x ?? 0,
-      cy: center?.y ?? 0,
-      angle: renderShape?.angle ?? 0,
-      width: w,
-      height: h,
-      radius,
-      vertices: verts,
-      scale: renderShape?.scale ?? 1,
-    });
-    fixtures.push({ index: i, shapeIndex: i, color: b.color ?? 0xaaaaaa, noPhysics: b.noPhysics, death: b.isLethal });
-    if (bodiesByRenderIndex && typeof b.renderBodyIndex === 'number') {
-      const fixtureBodies = bodiesByRenderIndex.get(b.renderBodyIndex);
-      if (fixtureBodies) fixtureBodies.push(i);
-      else bodiesByRenderIndex.set(b.renderBodyIndex, [i]);
-    }
-  });
-
-  if (bodiesByRenderIndex) {
-    // A normalized MapDef flattens each source body fixture into one body.
-    // Expand the native front-to-back order onto those fixture bodies. Any body
-    // missing from the source order is retained behind the ordered set.
-    const ordered = new Set<number>();
-    bodyRenderOrder = [];
-    for (const sourceBodyIndex of map.bodyRenderOrder) {
-      const fixtureBodies = bodiesByRenderIndex.get(sourceBodyIndex) ?? [];
-      // buildGeometry reverses native front-to-back body order for SVG paint.
-      // Reverse the flattened fixture entries here so that reversal does not
-      // also invert their native order within a single source body.
-      for (let fixtureIndex = fixtureBodies.length - 1; fixtureIndex >= 0; fixtureIndex -= 1) {
-        const i = fixtureBodies[fixtureIndex];
-        bodyRenderOrder.push(i);
-        ordered.add(i);
-      }
-    }
-    mapBodies.forEach((_: any, i: number) => {
-      if (!ordered.has(i)) bodyRenderOrder!.push(i);
-    });
-  }
-
-  // In the flattened MapDef, each body IS its own fixture (index i). Cap zones
-  // reference that body by `fixture` NAME (MapDef contract), so resolve the name
-  // to the body's array index and treat that fixture as the cap-zone fixture —
-  // otherwise cap-zone outlines never render on the env load path (#review).
-  const nameToBodyIndex = new Map<string, number>();
-  (mapBodies as any[]).forEach((b, i) => {
-    if (b && typeof b.name === 'string') nameToBodyIndex.set(b.name, i);
-  });
-  const resolvedCapZones = (capZones || []).map((cz) => {
-    const idxFromName = typeof (cz as any).fixture === 'string'
-      ? nameToBodyIndex.get((cz as any).fixture)
-      : undefined;
-    const slot = idxFromName;
-    return { index: cz.index, fixtureIndex: slot ?? cz.fixtureIndex };
-  });
-
-  return { bodies, fixtures, shapes, capZones: resolvedCapZones, bodyRenderOrder };
 }

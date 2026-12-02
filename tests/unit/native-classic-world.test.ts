@@ -311,4 +311,141 @@ describe('unified native Classic/map world', () => {
     world.dispose();
     expect(() => world.step(state(), [player], { 0: 0 })).toThrow(/disposed/);
   });
+
+  it('supports ar/ard charging, aim wrapping, movement suppression, firing, immunity, and force zones', () => {
+    const world = makeWorld();
+    // 1. Charging requires energy === 1000, wraps da in [0, 360), and suppresses directional force after first tick
+    let s = state();
+    let d0 = disc(0, { energy: 1000, ds: 0, da: 3 });
+    let r = world.step(s, [d0], { 0: 1 | 32 }, { mode: 'ar' });
+    expect(r.discs[0]!.ds).toBe(1);
+    expect(r.discs[0]!.da).toBe(358);
+    expect(r.discs[0]!.xv).toBeLessThan(0); // first charge tick still moved
+
+    const vxBefore = r.discs[0]!.xv;
+    r = world.step(r.physics, r.discs, { 0: 2 | 32 }, { mode: 'ar' });
+    expect(r.discs[0]!.ds).toBe(2);
+    expect(r.discs[0]!.da).toBe(3);
+    expect(Math.abs(r.discs[0]!.xv)).toBeLessThan(Math.abs(vxBefore)); // no movement force while drawing
+
+    // Recharge pauses during countdown (simulate: false) and advances +8/tick when active
+    const countdown = state();
+    countdown.ftu = 5;
+    const duringCd = world.step(countdown, [disc(0, { energy: 500 })], { 0: 32 }, { mode: 'ard', simulate: false });
+    expect(duringCd.discs[0]!.energy).toBe(500);
+    expect(duringCd.discs[0]!.ds).toBe(0);
+
+    const activeRecharge = world.step(state(), [disc(0, { energy: 500 })], { 0: 32 }, { mode: 'ard' });
+    expect(activeRecharge.discs[0]!.energy).toBe(508);
+    expect(activeRecharge.discs[0]!.ds).toBe(0);
+
+    // 2. Release fires arrow, resets energy to 500 and ds to 0, then steps projectile and kills in ard
+    const shooter = disc(0, { x: 20, y: 23, ds: 100, da: 0, energy: 1000 });
+    const target = disc(1, { x: 24, y: 23, energy: 500 });
+    const rel = world.step(
+      state(),
+      [shooter, target],
+      { 0: 0, 1: 0 },
+      { mode: 'ard', teams: [2, 3], teamCollision: true },
+    );
+    expect(rel.discs[0]!.ds).toBe(0);
+    expect(rel.discs[0]!.energy).toBe(500);
+    expect(rel.projectiles).toHaveLength(1);
+    expect(rel.projectiles[0]).toMatchObject({ did: 0, fte: 150, type: 'arrow', xv: 115, team: 2 });
+
+    const flight = world.step(
+      rel.physics,
+      rel.discs,
+      { 0: 0, 1: 0 },
+      { mode: 'ard', teams: [2, 3], teamCollision: true },
+      { projectiles: rel.projectiles },
+    );
+    expect(flight.projectiles).toHaveLength(1);
+    expect(flight.projectiles[0]!.fte).toBe(149);
+    expect(flight.deaths.some((d) => d.id === 1 && d.cause === 'arrow')).toBe(true);
+
+    // 3. Same-team immunity in teamCollision mode + arrows pass through capZones + expire after fte=1 -> removed next step
+    const teammate = disc(1, { x: 24, y: 23, energy: 500 });
+    const teamSafe = world.step(
+      state(),
+      [shooter, teammate],
+      { 0: 0, 1: 0 },
+      { mode: 'ard', teams: [2, 2], teamCollision: true },
+      { projectiles: [rel.projectiles[0]!] },
+    );
+    expect(teamSafe.deaths).toEqual([]);
+
+    const capPass = world.step(
+      state(),
+      [disc(0, { x: 10, y: 23 })],
+      { 0: 0 },
+      { mode: 'ar' },
+      {
+        authoredCapZones: [{ ty: 1, l: 1, i: 0 }],
+        projectiles: [
+          { x: 36.5, y: 23.5, xv: 0, yv: 20, a: Math.PI / 2, av: 0, did: 0, fte: 10, type: 'arrow', team: 1 },
+        ],
+      },
+    );
+    expect(capPass.projectiles[0]!.yv).toBeGreaterThan(20); // passed straight through capZone without bouncing
+    expect(capPass.capZoneContacts).toEqual([]);
+
+    // Arrow vs force zone (`fz.a = true`) accelerates arrow, and `fte: 0` still steps physically for 1 tick before disappearing next tick
+    const fzMap = state({
+      bodies: [body({ fz: { on: true, x: 100, y: 0, d: false, p: false, a: true, t: 0, cf: 0 } })],
+    });
+    const pushed = world.step(
+      fzMap,
+      [disc(0, { x: 10, y: 23 })],
+      { 0: 0 },
+      { mode: 'ar' },
+      { projectiles: [{ x: 36.5, y: 25, xv: 0, yv: 0, a: 0, av: 0, did: 0, fte: 1, type: 'arrow', team: 1 }] },
+    );
+    expect(pushed.projectiles[0]!.xv).toBeGreaterThan(0);
+    expect(pushed.projectiles[0]!.fte).toBe(0);
+
+    // During its `fte: 0` step, an arrow wedged between floor (top=24) and door (bottom=23.5) still props it up physically before disappearing post-step
+    const dynamicDef = body();
+    const proppedDoorState = state({
+      bodies: [
+        body({ fx: [0] }), // static floor centered at (36.5, 25), half-height 1 -> top at 24.0
+        body({
+          s: { ...dynamicDef.s, type: 'd', n: 'door' },
+          p: [0, -20], // centered at (36.5, 23.0), half-height 0.5 -> bottom at 23.5
+          lv: [0, 0],
+          fx: [1],
+        }),
+      ],
+      fixtures: [
+        fixture({ sh: 0, f: 1, n: 'floor', fr: 0, re: 0 }),
+        fixture({ sh: 1, f: 1, n: 'door', fr: 0, re: 0, de: 1 }),
+      ],
+      shapes: [
+        { type: 'bx', w: 400, h: 20, c: [0, 0], a: 0, sk: false },
+        { type: 'bx', w: 20, h: 10, c: [0, 0], a: 0, sk: false },
+      ],
+      bro: [0, 1],
+    });
+    const propArrow = { x: 36.5, y: 23.75, xv: 0, yv: 0, a: 0, av: 0, did: 0, fte: 0, type: 'arrow' as const, team: 1 };
+    const finalArrowTick = world.step(
+      proppedDoorState,
+      [disc(0, { x: 10, y: 23 })],
+      { 0: 0 },
+      { mode: 'ar' },
+      { projectiles: [propArrow] },
+    );
+    const doorAfterFinalArrow = finalArrowTick.physics.bodies[1]!;
+    expect(finalArrowTick.projectiles).toEqual([]);
+
+    const noArrowTick = world.step(
+      proppedDoorState,
+      [disc(0, { x: 10, y: 23 })],
+      { 0: 0 },
+      { mode: 'ar' },
+      { projectiles: [] },
+    );
+    const doorWithoutArrow = noArrowTick.physics.bodies[1]!;
+    // With `fte: 0` stepping physically, the arrow slowed/supported the falling door on that tick unlike when absent
+    expect(doorAfterFinalArrow.lv[1]).toBeLessThan(doorWithoutArrow.lv[1]);
+  });
 });

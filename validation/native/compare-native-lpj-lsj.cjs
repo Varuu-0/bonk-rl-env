@@ -14,6 +14,9 @@ const { createOracle } = require('./raw-physics-oracle.cjs');
 const { normalizeNativeMap } = require('../../src/core/native-map-state.ts');
 const { createNativeWorld } = require('../../src/core/native-world.ts');
 
+const SCOPE =
+  'Map-only original alpha2s Physics.step lpj/lsj joint semantics versus native-world.ts. No disc/projectile/contact/capture/player lifecycle equivalence is claimed.';
+
 const ROOT = path.resolve(__dirname, '../..');
 
 const TOLERANCE = 1e-9;
@@ -350,21 +353,33 @@ function parseArguments(argv) {
     if (key) values[key] = argv[++index];
     else if (arg === '--ticks') ticks = Number(argv[++index]);
     else if (arg === '--negative-control') negativeControl = true;
-    else if (arg === '--out') out = argv[++index];
-    else throw new Error(`Unknown argument ${arg}`);
+    else if (arg === '--out') {
+      out = argv[++index];
+      assert(out && !out.startsWith('--'), '--out requires a new file path');
+      out = path.resolve(process.cwd(), out);
+      assert(!fs.existsSync(out), `Output already exists: ${out}`);
+    } else throw new Error(`Unknown argument ${arg}`);
   }
   assert(
     values.box2d && values.trig,
     'Required: --box2d <file> --safe-trig <file> (or reference path environment variables)',
   );
   assert(Number.isSafeInteger(ticks) && ticks > 0 && ticks <= 3600, '--ticks must be in [1,3600]');
-  const root = path.resolve(__dirname, '../..');
+  const paths = {
+    rawPath: path.resolve(values.raw || path.join(root, '.deobf/alpha2s.raw.js')),
+    physicsPath: path.resolve(values.box2d),
+    trigPath: path.resolve(values.trig),
+  };
+  const missing = Object.values(paths).filter((file) => {
+    try {
+      return !fs.statSync(file).isFile();
+    } catch {
+      return true;
+    }
+  });
+  assert(missing.length === 0, `BLOCKED: native comparison dependencies are not files: ${missing.join(', ')}`);
   return {
-    paths: {
-      rawPath: path.resolve(values.raw || path.join(root, '.deobf/alpha2s.raw.js')),
-      physicsPath: path.resolve(values.box2d),
-      trigPath: path.resolve(values.trig),
-    },
+    paths,
     ticks,
     negativeControl,
     out,
@@ -389,8 +404,7 @@ function main() {
     tolerance: TOLERANCE,
     bitParityClaimed: false,
     negativeControlDetected,
-    scope:
-      'Map-only original alpha2s Physics.step lpj/lsj joint semantics versus RL-local dynamic map world. No disc/projectile/contact/capture/player lifecycle equivalence is claimed.',
+    scope: SCOPE,
     provenance: {
       rawClientSha256: digest(paths.rawPath),
       modifiedBox2DSha256: digest(paths.physicsPath),
