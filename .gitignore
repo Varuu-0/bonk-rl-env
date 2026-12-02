@@ -149,5 +149,10 @@ benchmarks/_archived/
 # Playwright MCP tool artifacts
 .playwright-mcp/
 
+# Local planning and audit notes
+/REBUILD_FROM_ROOT_PLAN.md
+/POLISHING_PLAN.md
+/REVAMP_AUDIT_TRACKER.md
+
 # Local deobfuscation workspace
 .deobf/
