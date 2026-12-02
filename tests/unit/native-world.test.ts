@@ -398,4 +398,129 @@ describe('native dynamic world', () => {
     world.dispose();
     expect(() => world.step(initial)).toThrow(/disposed/);
   });
+
+  it('clamps non-positive dynamic fixture densities to 0.0001 while preserving small positive densities like 1e-8', () => {
+    const world = makeWorld();
+    const makePair = (density: number) =>
+      state({
+        shapes: [
+          { type: 'ci', c: [0, 0], a: 0, r: 7, sk: false },
+          { type: 'ci', c: [0, 6], a: 0, r: 1, sk: false },
+        ],
+        fixtures: [fixture({ sh: 0, de: 0.066 }), fixture({ sh: 1, de: density })],
+        bodies: [
+          body({ fx: [0], lv: [0, -12], cf: { x: 0, y: 3, ct: 0, w: true }, s: { ...body().s, ld: 0.06 } }),
+          body({ fx: [1], cf: { x: 0, y: 600, ct: 0, w: true }, s: { ...body().s, ld: 4, f_p: false, f_1: false } }),
+        ],
+        joints: [
+          {
+            type: 'rv',
+            ba: 1,
+            bb: 0,
+            aa: [0, 0],
+            ab: [0, 0],
+            d: { cc: false, bf: 0, el: false, la: 0, ua: 0, em: false, ms: 0, mmt: 0 },
+          },
+        ],
+      });
+
+    const tiny = world.step(makePair(1e-8));
+    const floored = world.step(makePair(0.0001));
+    const zero = world.step(makePair(0));
+    const neg = world.step(makePair(-0.5));
+    expect(zero.bodies[0]).toEqual(floored.bodies[0]);
+    expect(neg.bodies[0]).toEqual(floored.bodies[0]);
+    expect(tiny.bodies[0]?.lv[1]).not.toEqual(floored.bodies[0]?.lv[1]);
+    expect(tiny.bodies[0]!.lv[1]).toBeLessThan(floored.bodies[0]!.lv[1]);
+  });
+
+  it('derives distance joint length via sqrt(dx*dx + dy*dy) matching Box2D initialization', () => {
+    const map = normalizeNativeMap(
+      {
+        physics: {
+          ppm: 8,
+          shapes: [
+            { type: 'ci', r: 7, a: 0, c: [0, 0], sk: false },
+            { type: 'ci', r: 25, a: 0, c: [0, 0], sk: false },
+          ],
+          fixtures: [
+            { sh: 0, n: 'b', fr: null, fp: null, re: null, de: null, f: 1, d: false, np: false, ng: false, ig: false },
+            { sh: 1, n: 'c', fr: null, fp: null, re: null, de: null, f: 1, d: false, np: false, ng: false, ig: false },
+          ],
+          bodies: [
+            {
+              p: [0, 100],
+              a: 0,
+              lv: [0, 0],
+              av: 0,
+              cf: { x: 0, y: 0, w: true, ct: 0 },
+              fx: [0],
+              fz: { on: false, x: 0, y: 0, d: true, p: true, a: true, t: 0, cf: 0 },
+              s: {
+                type: 'd',
+                n: 'b',
+                fric: 0.5,
+                fricp: false,
+                re: 0.8,
+                de: 0.066,
+                ld: 0,
+                ad: 0,
+                fr: false,
+                bu: false,
+                f_c: 1,
+                f_p: true,
+                f_1: true,
+                f_2: true,
+                f_3: true,
+                f_4: true,
+              },
+            },
+            {
+              p: [0, 99999],
+              a: 0,
+              lv: [0, 0],
+              av: 0,
+              cf: { x: 0, y: 0, w: true, ct: 0 },
+              fx: [1],
+              fz: { on: false, x: 0, y: 0, d: true, p: true, a: true, t: 0, cf: 0 },
+              s: {
+                type: 'd',
+                n: 'c',
+                fric: 0.5,
+                fricp: false,
+                re: 0.8,
+                de: 0.05,
+                ld: 0,
+                ad: 0,
+                fr: false,
+                bu: false,
+                f_c: 1,
+                f_p: true,
+                f_1: true,
+                f_2: true,
+                f_3: true,
+                f_4: true,
+              },
+            },
+          ],
+          bro: [0, 1],
+          joints: [
+            {
+              type: 'd',
+              d: { fh: 0.001, dr: 0, cc: false, bf: 0, dl: false },
+              ba: 0,
+              bb: 1,
+              aa: [10, 0],
+              ab: [500, 0],
+            },
+          ],
+        },
+      } as NativeMapSource,
+      { authored: true },
+    );
+    const dx = 62.5 - 1.25;
+    const dy = 12531.125 - 43.75;
+    expect((map.joints[0] as any).len).toBe(Math.sqrt(dx * dx + dy * dy));
+    expect((map.joints[0] as any).len).not.toBe(Math.hypot(dx, dy));
+  });
 });

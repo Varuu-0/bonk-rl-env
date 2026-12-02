@@ -685,7 +685,9 @@ function normalizeJoint(
     const rotatedB = rotate(groundAB[0], groundAB[1], bodyB?.a ?? 0);
     const aWorld = [(bodyA?.p[0] ?? 0) + rotatedA[0], (bodyA?.p[1] ?? 0) + rotatedA[1]];
     const bWorld = [(bodyB?.p[0] ?? 0) + rotatedB[0], (bodyB?.p[1] ?? 0) + rotatedB[1]];
-    length = Math.hypot(aWorld[0] - bWorld[0], aWorld[1] - bWorld[1]);
+    const dx = aWorld[0] - bWorld[0];
+    const dy = aWorld[1] - bWorld[1];
+    length = Math.sqrt(dx * dx + dy * dy);
     if (length === 0) length = 0.01;
     frequency = rawFrequency === 0 ? 10000 : 1 / rawFrequency;
   } else {

@@ -15,9 +15,8 @@
  * Execution tiers:
  *   --quick     Tier 1: staged-file format check, typecheck, unit tests,
  *               webscript IDs (~pre-commit)
- *   --standard  Tier 2: format check of the branch's own changes (merge-base
- *               diff vs origin/main), typecheck, all Vitest suites, pytest,
- *               fidelity gates (~pre-push) [default]
+ *   --standard  Tier 2: format check, typecheck, default + legacy Vitest suites,
+ *               pytest, fidelity gates (~pre-push) [default]
  *   --full      Tier 3: Tier 2 + live ZeroMQ E2E integration suite
  *   --bench     Tier 4: Layer 1–6 (optional 7) benchmarks + SLA enforcement
  *
@@ -158,8 +157,9 @@ function printHelp(): void {
   console.log('Modes:');
   console.log('  ci:quick    Tier 1 — pre-commit: staged-file format check, typecheck,');
   console.log('              unit tests, webscript ID validation');
-  console.log('  ci          Tier 2 — pre-push: branch-scoped format check (merge-base');
-  console.log('              diff), typecheck, all Vitest suites, pytest, fidelity gates');
+  console.log(
+    '  ci          Tier 2 — branch-scoped format, typecheck, default + legacy Vitest suites, pytest and fidelity gates',
+  );
   console.log('  ci:full     Tier 3 — Tier 2 + live ZeroMQ E2E integration suite');
   console.log('  ci:bench    Tier 4 — Layer 1–6 (optional 7) benchmarks + SLA checks');
   console.log('');
@@ -414,7 +414,6 @@ const FORMAT_EXCLUDE_PATTERNS = [/\.user\.js$/];
 function git(args: string[]): string {
   const result = spawnSync('git', args, {
     cwd: ROOT,
-    shell: true,
     encoding: 'utf8',
     windowsHide: true,
   });
@@ -422,14 +421,7 @@ function git(args: string[]): string {
   return (result.stdout ?? '').trim();
 }
 
-function trackedFiles(): Set<string> {
-  const output = git(['ls-files']);
-  return new Set(output.split(/\r?\n/).filter(Boolean));
-}
-
 export function changedFiles(stagedOnly: boolean): string[] {
-  const tracked = trackedFiles();
-
   const names = new Set<string>();
   if (stagedOnly) {
     for (const file of git(['diff', '--cached', '--name-only', '--diff-filter=ACMR']).split(/\r?\n/).filter(Boolean)) {
@@ -461,7 +453,6 @@ export function changedFiles(stagedOnly: boolean): string[] {
   }
 
   return [...names]
-    .filter((file) => tracked.has(file))
     .filter((file) => FORMAT_EXTENSIONS.test(file))
     .filter((file) => !FORMAT_EXCLUDES.some((excluded) => file === excluded))
     .filter((file) => !FORMAT_EXCLUDE_PATTERNS.some((pattern) => pattern.test(file)));
@@ -909,6 +900,15 @@ async function checkAllSuites(opts: Options): Promise<VitestRunOutcome> {
   );
 }
 
+async function checkLegacySuite(): Promise<VitestRunOutcome> {
+  return runVitest(
+    'legacy compatibility suites (tests/legacy/)',
+    'legacy',
+    { config: ['--config', 'vitest.legacy.config.ts'] },
+    900_000,
+  );
+}
+
 async function checkE2E(opts: Options): Promise<VitestRunOutcome> {
   return runVitest(
     'E2E live ZeroMQ server/client suites',
@@ -1026,6 +1026,7 @@ async function buildChecks(opts: Options): Promise<CheckTask[]> {
       if (!opts.noPython) add('ruff check python/', () => checkRuff(opts));
       add('tsc --noEmit', () => checkTypecheck(opts));
       addVitest('all Vitest suites (unit+integration+perf+security+property)', () => checkAllSuites(opts));
+      addVitest('legacy compatibility suites (tests/legacy/)', () => checkLegacySuite());
       if (!opts.noPython) add('pytest python/tests', () => checkPytest(opts));
       break;
     case 'full':
@@ -1035,6 +1036,7 @@ async function buildChecks(opts: Options): Promise<CheckTask[]> {
       add('tsc --noEmit', () => checkTypecheck(opts));
       addVitest('all Vitest suites (unit+integration+perf+security+property)', () => checkAllSuites(opts));
       addVitest('E2E live ZeroMQ server/client suites', () => checkE2E(opts));
+      addVitest('legacy compatibility suites (tests/legacy/)', () => checkLegacySuite());
       if (!opts.noPython) add('pytest python/tests', () => checkPytest(opts));
       break;
     case 'bench':

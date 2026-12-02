@@ -19,7 +19,7 @@
  * exactly like bonk.io.
  */
 
-import { SCALE } from '../core/physics-engine';
+export const SCALE = 30;
 
 /** Default native player disc radius in game units (bonk.io `ppm`). */
 export const DEFAULT_PPM = 12;
@@ -59,8 +59,8 @@ export function fromWorld(x: number, y: number): { x: number; y: number } {
 export function computeScaleRatio(canvasWidth: number, canvasHeight: number): number {
   // NaN fails `< = 0`, so guard with isFinite to keep NaN dimensions from
   // producing a NaN ratio/camera.
-  if (!Number.isFinite(canvasWidth) || !Number.isFinite(canvasHeight)
-    || canvasWidth <= 0 || canvasHeight <= 0) return 1;
+  if (!Number.isFinite(canvasWidth) || !Number.isFinite(canvasHeight) || canvasWidth <= 0 || canvasHeight <= 0)
+    return 1;
   const aspect = canvasWidth / canvasHeight;
   if (aspect <= BASE_ASPECT) {
     return canvasWidth / BASE_WIDTH;
@@ -84,11 +84,7 @@ export function mapPxToScreen(mapPx: number, ppm: number, scaleRatio: number): n
  * (0,0) is placed at the canvas center (Y-down screen), and both axes are scaled
  * by `ppm × scaleRatio ÷ SCALE` so a fitted canvas zooms like the native client.
  */
-export function computeCamera(
-  canvasWidth: number,
-  canvasHeight: number,
-  ppm: number = DEFAULT_PPM,
-): Camera {
+export function computeCamera(canvasWidth: number, canvasHeight: number, ppm: number = DEFAULT_PPM): Camera {
   const scaleRatio = computeScaleRatio(canvasWidth, canvasHeight);
   const safePpm = Number.isFinite(ppm) && ppm > 0 ? ppm : DEFAULT_PPM;
   const scale = (safePpm * scaleRatio) / SCALE;
@@ -105,20 +101,12 @@ export function computeCamera(
  * (non-flipped) transform — the map pump pulls a box with +Y at the bottom,
  * same as the sim's map px.
  */
-export function mapToScreen(
-  x: number,
-  y: number,
-  cam: Camera,
-): { x: number; y: number } {
+export function mapToScreen(x: number, y: number, cam: Camera): { x: number; y: number } {
   return { x: cam.offsetX + x * cam.scale, y: cam.offsetY + y * cam.scale };
 }
 
 /** Inverse of `mapToScreen`. Safely clamps a degenerate (zero/NaN) scale. */
-export function screenToMap(
-  sx: number,
-  sy: number,
-  cam: Camera,
-): { x: number; y: number } {
+export function screenToMap(sx: number, sy: number, cam: Camera): { x: number; y: number } {
   const s = Number.isFinite(cam.scale) && cam.scale !== 0 ? cam.scale : 1;
   return { x: (sx - cam.offsetX) / s, y: (sy - cam.offsetY) / s };
 }
