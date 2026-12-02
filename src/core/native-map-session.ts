@@ -352,13 +352,16 @@ function sessionSpawns(map: NativeMap, physics: NativeMapPhysics): NativeSession
  * no unified-world mechanics, so their maps stay on the static converter and
  * dynamic mechanics are rejected loudly instead of being silently dropped.
  */
-export function nativeMapToArena(rawMap: NativeMap | unknown, roomMode: 'b' | 'sp' | 'bs' = 'b'): NativeSessionArena {
+export function nativeMapToArena(
+  rawMap: NativeMap | unknown,
+  roomMode: 'b' | 'sp' | 'bs' | 'ar' | 'ard' = 'b',
+): NativeSessionArena {
   const map = validateNativeMapJson(rawMap);
   assertSupportedMechanics(map);
-  if (roomMode !== 'b' && roomMode !== 'sp' && roomMode !== 'bs') {
+  if (roomMode !== 'b' && roomMode !== 'sp' && roomMode !== 'bs' && roomMode !== 'ar' && roomMode !== 'ard') {
     unsupported(
       'roomMode',
-      `room mode ${JSON.stringify(roomMode)} has no unified dynamic-world mechanics; Arrow, Death Arrow and VTOL require a static arena`,
+      `room mode ${JSON.stringify(roomMode)} has no unified dynamic-world mechanics; VTOL requires a static arena`,
     );
   }
   if (map.s.pq !== 1 && map.s.pq !== 2) unsupported('s.pq', `quality ${map.s.pq} is not 1 or 2`);
@@ -377,50 +380,6 @@ export function nativeMapToArena(rawMap: NativeMap | unknown, roomMode: 'b' | 's
       );
   }
   const physics = normalizeNativeMap(map as NativeMapSource, { authored: true });
-  const dynamic =
-    roomMode !== 'b' ||
-    map.capZones.length > 0 ||
-    physics.ss.length > 0 ||
-    physics.shapes.some((shape) => shape?.sk === true) ||
-    physics.joints.some((joint) => joint !== null && joint !== undefined) ||
-    physics.bodies.some((body) => body !== null && body !== undefined && body.fz.on) ||
-    physics.bodies.some(
-      (body) =>
-        body !== null &&
-        body !== undefined &&
-        (body.s.type !== 's' ||
-          body.s.f_c !== 1 ||
-          !body.s.f_p ||
-          !body.s.f_1 ||
-          !body.s.f_2 ||
-          !body.s.f_3 ||
-          !body.s.f_4 ||
-          (body.s.type === 's' &&
-            (body.cf.x !== 0 || body.cf.y !== 0 || body.cf.ct !== 0 || body.s.ld !== 0 || body.s.ad !== 0)) ||
-          body.fx.every((id) => physics.fixtures[id]!.np)),
-    ) ||
-    physics.fixtures.some(
-      (fixture) => fixture !== null && fixture !== undefined && (fixture.np || fixture.ng || fixture.ig),
-    ) ||
-    physics.bodies.some(
-      (body) =>
-        body !== null &&
-        body !== undefined &&
-        body.fx.some((id) => {
-          const fixture = physics.fixtures[id]!;
-          const shape = physics.shapes[fixture.sh]!;
-          const friction = (fixture.fr ?? body.s.fric) * ((fixture.fp ?? body.s.fricp) ? -1 : 1);
-          const restitution = fixture.re ?? body.s.re;
-          return (
-            friction > 1 || restitution < 0 || (shape.type === 'po' && (shape.v.length < 3 || shape.v.length > 100))
-          );
-        }),
-    );
-  if (!dynamic) {
-    // All remaining static-converter failures are substantive unsupported or
-    // malformed mechanics (for example degenerate/self-crossing polygons).
-    return nativeMapToStaticArena(map);
-  }
   if (map.spawns.length === 0)
     unsupported('spawns', 'map has no authored spawns; refusing to synthesize fallback positions');
   const fixtureOwners = new Set<number>();
@@ -430,9 +389,11 @@ export function nativeMapToArena(rawMap: NativeMap | unknown, roomMode: 'b' | 's
     for (const id of body.fx) {
       if (fixtureOwners.has(id)) unsupported('physics.bro', `fixture ${id} has more than one body owner`);
       fixtureOwners.add(id);
-      if (!physics.fixtures[id]!.np) physicalFixtures++;
-      const shape = physics.shapes[physics.fixtures[id]!.sh]!;
-      if (shape.type === 'po') checkPolygon(shape, physics.fixtures[id]!.sh);
+      if (!physics.fixtures[id]!.np) {
+        physicalFixtures++;
+        const shape = physics.shapes[physics.fixtures[id]!.sh]!;
+        if (shape.type === 'po') checkPolygon(shape, physics.fixtures[id]!.sh);
+      }
     }
   }
   if (physicalFixtures === 0)
@@ -461,10 +422,9 @@ export function createNativeMapModeSession(options: NativeMapModeSessionOptions)
   const raw = options as NativeMapModeSessionOptions & { arena?: unknown };
   if (has(raw, 'arena')) unsupported('options.arena', 'pass either an authored map or an arena, never both');
   const { map, mode, ...sessionOptions } = raw;
-  if (mode !== 'b' && mode !== 'sp' && mode !== 'bs' && mode !== undefined) {
-    // Arrow, Death Arrow and VTOL mechanics are not implemented in the
-    // unified dynamic world; a dynamic map would silently drop them. The
-    // strict static converter below rejects those mechanics instead.
+  if (mode !== 'b' && mode !== 'sp' && mode !== 'bs' && mode !== 'ar' && mode !== 'ard' && mode !== undefined) {
+    // VTOL mechanics are not implemented in the unified dynamic world;
+    // the strict static converter below rejects dynamic mechanics for v.
     const staticArena = nativeMapToStaticArena(map);
     const session = createNativeModeSession({ ...sessionOptions, arena: staticArena, mode });
     return Object.freeze({
@@ -476,16 +436,14 @@ export function createNativeMapModeSession(options: NativeMapModeSessionOptions)
       dispose: session.dispose,
     });
   }
-  const roomMode = (mode ?? 'b') as 'b' | 'sp' | 'bs';
+  const roomMode = (mode ?? 'b') as 'b' | 'sp' | 'bs' | 'ar' | 'ard';
   const arena = nativeMapToArena(map, roomMode);
   if ('physics' in arena) {
-    // sp/bs on a dynamic map: the unified world owns the mode mechanics.
-    // The base NativeSession snapshot has no projectile table; expose an
-    // empty one so the mode-session contract stays uniform.
+    // sp/bs/ar/ard on unified world: NativeClassicWorld owns the mode mechanics.
     const session = createNativeSession({ ...sessionOptions, arena, mode: roomMode } as NativeSessionOptions);
     const emptyProjectiles: readonly (PhysicsProjectile | undefined)[] = Object.freeze([]);
     const withProjectiles = (base: NativeSessionSnapshot): NativeModeSessionSnapshot =>
-      Object.freeze({ ...base, projectiles: emptyProjectiles });
+      Object.freeze({ ...base, projectiles: base.projectiles ?? emptyProjectiles });
     return Object.freeze({
       arena,
       getState: (): NativeModeSessionSnapshot => withProjectiles(session.getState()),
@@ -511,7 +469,7 @@ export function createNativeMapModeSession(options: NativeMapModeSessionOptions)
 }
 
 /** Construct a native Classic session directly from strict raw native JSON. */
-export function createNativeMapSession<A extends NativeSessionArena = NativeStaticArena>(
+export function createNativeMapSession<A extends NativeSessionArena = NativeSessionArena>(
   options: NativeMapSessionOptions & {
     dynamicWorldFactory?: A extends NativeStaticArena ? never : NativeSessionOptions['dynamicWorldFactory'];
   } & { mode?: 'b' | 'sp' | 'bs' },

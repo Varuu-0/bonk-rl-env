@@ -940,7 +940,8 @@ export function createClassicPhysics(): ClassicPhysics {
     const releasedIds = new Set(releasedArrows.map((arrow) => arrow.did));
 
     for (const [index, arrow] of projectiles.entries()) {
-      if (!arrow || arrow.fte <= 0) continue;
+      // Match native rebuild: every non-null projectile slot (including fte === 0) steps once more before post-step drops fte <= 0.
+      if (!arrow) continue;
       const definition = new BodyDef();
       definition.type = Body.b2_dynamicBody;
       definition.position.Set(arrow.x, arrow.y);
@@ -1267,7 +1268,7 @@ export function createClassicPhysics(): ClassicPhysics {
               const hitLength = centerDistance - shape.GetRadius();
               if (hitLength < GRAPPLE_QUERY_RADIUS) {
                 const hitRatio = centerDistance > 0 ? hitLength / centerDistance : 0;
-                const anchor = new Vec2(offset.x * hitRatio + discPosition.x, offset.y * hitRatio + discPosition.y);
+                const anchor = new Vec2(discPosition.x - offset.x * hitRatio, discPosition.y - offset.y * hitRatio);
                 scored.push({ body: targetBody, fixture, wp: anchor, d: hitLength });
               }
             } else {

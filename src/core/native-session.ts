@@ -17,6 +17,7 @@ import {
   type ClassicPhysicsWorld,
   type PhysicsDisc,
   type PhysicsPlatform,
+  type PhysicsProjectile,
 } from './classic-physics';
 import {
   dealNativeSpawns,
@@ -37,8 +38,11 @@ import {
 import {
   cloneNativeMapPhysics,
   normalizeNativeMap,
+  type NativeBody,
+  type NativeFixture,
   type NativeMapPhysics,
   type NativeMapSource,
+  type NativeShape,
 } from './native-map-state';
 
 export type { NativeSpawn, NativeSpawnPlayer, NativeTeam } from './native-spawns';
@@ -99,11 +103,11 @@ export interface NativeSessionOptions {
   /** Optional unified-world seam for normalized dynamic maps. Static maps do
    * not construct this backend and retain the verified ClassicPhysics path. */
   readonly dynamicWorldFactory?: () => NativeClassicWorld;
-  /** Room gameSettings.mo for the unified dynamic world: b, sp or bs. The
+  /** Room gameSettings.mo for the unified dynamic world: b, sp, bs, ar or ard. The
    * original step reads the mode from the room settings argument (readable
-   * :7221 via arg5), never from map metadata; sp/bs branch inside the
+   * :7221 via arg5), never from map metadata; sp/bs/ar/ard branch inside the
    * unified world exactly as in the isolated classic-physics slice. */
-  readonly mode?: 'b' | 'sp' | 'bs';
+  readonly mode?: 'b' | 'sp' | 'bs' | 'ar' | 'ard';
 }
 
 export interface NativeDiscDeath {
@@ -141,6 +145,8 @@ export interface NativeSessionSnapshot {
   /** Present only for unified dynamic sessions; sparse IDs/holes are preserved. */
   readonly physics?: NativeMapPhysics;
   readonly capZones?: readonly NativeClassicCapZone[];
+  /** Present only for unified dynamic Arrow/Death Arrow sessions. */
+  readonly projectiles?: readonly NativePlayerSlot<PhysicsProjectile>[];
   /** Presentation records; these are not the live-disc elimination state. */
   readonly discDeaths: readonly NativeDiscDeath[];
   readonly phase: 'countdown' | 'active' | 'round-result' | 'match-result';
@@ -509,6 +515,108 @@ function deathFromPhysics(
 
 /** Construct a deterministic native session. Inputs and snapshots contain no
  * live backend objects; all public observations are detached pure data. */
+/**
+ * Convert a validated static arena into a normalized dynamic-world arena so
+ * Classic, Arrow, Death Arrow, Grapple, and Simple modes all execute on
+ * NativeClassicWorld rather than the legacy ClassicPhysics slice.
+ */
+export function staticArenaToDynamicArena(arena: NativeStaticArena): NativeDynamicArena {
+  const shapes: NativeShape[] = [];
+  const fixtures: NativeFixture[] = [];
+  const bodies: NativeBody[] = [];
+  const bro: number[] = [];
+  const bodyIndexById = new Map<number, number>();
+
+  for (let i = 0; i < arena.platforms.length; i++) {
+    const p = arena.platforms[i]!;
+    let bodyIdx = bodyIndexById.get(p.bodyId);
+    if (bodyIdx === undefined) {
+      bodyIdx = bodies.length;
+      bodyIndexById.set(p.bodyId, bodyIdx);
+      bro.push(bodyIdx);
+      bodies.push({
+        s: {
+          type: 's',
+          n: `static-${p.bodyId}`,
+          fric: p.friction,
+          fricp: false,
+          re: p.restitution,
+          de: 1,
+          ld: 0,
+          ad: 0,
+          fr: false,
+          bu: false,
+          f_c: 1,
+          f_p: true,
+          f_1: true,
+          f_2: true,
+          f_3: true,
+          f_4: true,
+        },
+        p: [p.bodyX ?? p.x, p.bodyY ?? p.y],
+        a: p.bodyAngle ?? 0,
+        lv: [0, 0],
+        av: 0,
+        cf: { x: 0, y: 0, w: true, ct: 0 },
+        fz: { on: false, x: 0, y: 0, d: false, p: false, a: false, t: 0, cf: 0 },
+        fx: [],
+      });
+    }
+    const body = bodies[bodyIdx]!;
+    const localC: [number, number] =
+      p.localX !== undefined || p.localY !== undefined
+        ? [p.localX ?? 0, p.localY ?? 0]
+        : [p.x - body.p[0], p.y - body.p[1]];
+    const localA = p.localAngle ?? p.angle - body.a;
+    const shapeIdx = shapes.length;
+    if (p.shape === 'circle') {
+      shapes.push({ type: 'ci', r: p.radius ?? 0, c: localC, a: 0, sk: false });
+    } else if (p.shape === 'polygon') {
+      shapes.push({
+        type: 'po',
+        v: (p.vertices ?? []).map(([vx, vy]) => [vx, vy] as const),
+        c: localC,
+        a: localA,
+        s: 1,
+        sk: false,
+      });
+    } else {
+      shapes.push({ type: 'bx', w: p.width ?? 0, h: p.height ?? 0, c: localC, a: localA, sk: false });
+    }
+    const fxIdx = fixtures.length;
+    fixtures.push({
+      sh: shapeIdx,
+      n: `fx-${i}`,
+      fr: p.friction,
+      fp: false,
+      re: p.restitution,
+      de: null,
+      f: 0,
+      d: p.lethal,
+      np: false,
+      ng: p.noGrapple ?? false,
+      ig: p.innerGrapple ?? false,
+    });
+    (body.fx as number[]).push(fxIdx);
+  }
+
+  return freeze({
+    ppm: arena.ppm,
+    settings: freeze({ ...arena.settings }),
+    spawns: validateNativeSpawns(arena.spawns),
+    physics: freezePhysics({
+      ppm: arena.ppm,
+      bro,
+      shapes,
+      fixtures,
+      bodies,
+      joints: [],
+      ss: [],
+    }),
+    capZones: freeze([]),
+  });
+}
+
 export function createNativeSession(options: NativeSessionOptions): NativeSession {
   const rawOptions = record(options, 'options');
   fields(rawOptions, OPTION_FIELDS, 'options');
@@ -528,9 +636,8 @@ export function createNativeSession(options: NativeSessionOptions): NativeSessio
     : 90;
   if (countdownTicks !== 5 && countdownTicks !== 60 && countdownTicks !== 90)
     invalid('countdownTicks must be a native testing/fast/default value: 5, 60 or 90');
-  const factory = Object.prototype.hasOwnProperty.call(rawOptions, 'physicsFactory')
-    ? own(rawOptions, 'physicsFactory', 'options')
-    : createClassicPhysics;
+  const hasExplicitPhysicsFactory = Object.prototype.hasOwnProperty.call(rawOptions, 'physicsFactory');
+  const factory = hasExplicitPhysicsFactory ? own(rawOptions, 'physicsFactory', 'options') : createClassicPhysics;
   if (typeof factory !== 'function') invalid('physicsFactory must be a function');
   const dynamicFactory = Object.prototype.hasOwnProperty.call(rawOptions, 'dynamicWorldFactory')
     ? own(rawOptions, 'dynamicWorldFactory', 'options')
@@ -539,12 +646,20 @@ export function createNativeSession(options: NativeSessionOptions): NativeSessio
   const sessionMode = Object.prototype.hasOwnProperty.call(rawOptions, 'mode')
     ? own(rawOptions, 'mode', 'options')
     : 'b';
-  if (sessionMode !== 'b' && sessionMode !== 'sp' && sessionMode !== 'bs')
-    invalid('mode must be b, sp or bs for the unified dynamic world');
-  const dynamicSessionMode = sessionMode as 'b' | 'sp' | 'bs';
-  const dynamicArena = 'physics' in arena ? arena : null;
-  if (dynamicArena && Object.prototype.hasOwnProperty.call(rawOptions, 'physicsFactory'))
+  if (
+    sessionMode !== 'b' &&
+    sessionMode !== 'sp' &&
+    sessionMode !== 'bs' &&
+    sessionMode !== 'ar' &&
+    sessionMode !== 'ard'
+  )
+    invalid('mode must be b, sp, bs, ar or ard for the unified dynamic world');
+  const dynamicSessionMode = sessionMode as 'b' | 'sp' | 'bs' | 'ar' | 'ard';
+  const rawDynamicArena = 'physics' in arena ? arena : null;
+  if (rawDynamicArena && hasExplicitPhysicsFactory)
     unsupported('dynamic arenas use one NativeClassicWorld, not a separate ClassicPhysics solver');
+  const dynamicArena =
+    rawDynamicArena ?? (!hasExplicitPhysicsFactory ? staticArenaToDynamicArena(arena as NativeStaticArena) : null);
 
   const roster: NativePlayerSlot<NativeSessionPlayer>[] = [];
   const teams: number[] = [];
@@ -575,6 +690,7 @@ export function createNativeSession(options: NativeSessionOptions): NativeSessio
   let platforms = arena.platforms ?? [];
   let mapPhysics = dynamicArena ? cloneNativeMapPhysics(dynamicArena.physics) : null;
   let capZones: NativeClassicCapZone[] = [];
+  let projectiles: (PhysicsProjectile | undefined)[] = [];
   let deaths: NativeDiscDeath[] = [];
   let ftu = countdownTicks;
   let fte = -1;
@@ -599,6 +715,7 @@ export function createNativeSession(options: NativeSessionOptions): NativeSessio
   function planRound(initial: boolean): void {
     const plan = dealNativeSpawns({ spawns: arena.spawns, players, seed: roundSeed, teamsEnabled });
     seed = plan.seed;
+    const initialEnergy = dynamicSessionMode === 'ar' ? 750 : dynamicSessionMode === 'ard' ? 500 : 1000;
     discs = plan.assignments.map((assignment): PhysicsDisc => ({
       id: assignment.playerId,
       x: assignment.x,
@@ -612,7 +729,7 @@ export function createNativeSession(options: NativeSessionOptions): NativeSessio
       angle: 0,
       angularVelocity: 0,
       radius: 1,
-      energy: 1000,
+      energy: initialEnergy,
       heavy: false,
       alive: true,
       lhid: -1,
@@ -631,6 +748,7 @@ export function createNativeSession(options: NativeSessionOptions): NativeSessio
       // progress, ownership and completion delay never cross a round boundary.
       capZones = createNativeClassicCapZones(dynamicArena.capZones, mapPhysics);
     }
+    projectiles = [];
     deaths = [];
     ftu = initial ? countdownTicks : 90;
     fte = -1;
@@ -679,6 +797,9 @@ export function createNativeSession(options: NativeSessionOptions): NativeSessio
         ? {
             physics: freezePhysics(cloneNativeMapPhysics(mapPhysics)),
             capZones: freeze(capZones.map((zone) => freeze({ ...zone }))),
+            ...(dynamicSessionMode === 'ar' || dynamicSessionMode === 'ard'
+              ? { projectiles: freeze(projectiles.map((p) => (p === undefined ? undefined : freeze({ ...p })))) }
+              : {}),
           }
         : {}),
       discDeaths: freeze(cloneDeaths(deaths)),
@@ -767,9 +888,10 @@ export function createNativeSession(options: NativeSessionOptions): NativeSessio
       const id = Number(key);
       if (!roster[id]) invalid(`inputs contains unknown player ${key}`);
       const value = own(inputRecord, key, 'inputs');
-      // Grapple mode carries the native action2 on bit 5 (readable :8006).
+      // Grapple and Arrow modes carry native action2 on bit 5 (readable :8006).
       // Every other mode masks to the five classic bits exactly as before.
-      const maxValue = dynamicSessionMode === 'sp' ? 63 : 31;
+      const maxValue =
+        dynamicSessionMode === 'sp' || dynamicSessionMode === 'ar' || dynamicSessionMode === 'ard' ? 63 : 31;
       if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > maxValue)
         invalid(`inputs[${key}] must be an integer in [0, ${maxValue}]`);
     }
@@ -813,10 +935,17 @@ export function createNativeSession(options: NativeSessionOptions): NativeSessio
           radialBounds: true,
           knownPlayerIds: active.map((player) => player.id),
         },
-        { capZones },
+        {
+          capZones,
+          ...(dynamicSessionMode === 'ar' || dynamicSessionMode === 'ard' ? { projectiles } : {}),
+        },
       );
       mapPhysics = world.physics;
       capZones = world.capZones.map((zone) => ({ ...zone }));
+      projectiles =
+        dynamicSessionMode === 'ar' || dynamicSessionMode === 'ard'
+          ? (world.projectiles ?? []).map((p) => (p === undefined ? undefined : { ...p }))
+          : [];
       discs = world.discs.filter((disc): disc is PhysicsDisc => disc !== undefined).map((disc) => ({ ...disc }));
       backendDeaths = world.deaths;
       capZoneContacts = world.capZoneContacts.map((contact) => ({ ...contact }));
@@ -900,6 +1029,7 @@ export function createNativeSession(options: NativeSessionOptions): NativeSessio
       platforms = [];
       mapPhysics = null;
       capZones = [];
+      projectiles = [];
       deaths = [];
       disposed = true;
     },

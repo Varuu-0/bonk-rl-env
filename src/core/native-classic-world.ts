@@ -14,8 +14,8 @@ import {
   type NativeWorldStepOptions,
 } from './native-world';
 import type { NativeMapPhysics, NativeSlot } from './native-map-state';
-import type { PhysicsDisc } from './classic-physics';
-import { safeCos, safeSin } from './safe-trig';
+import type { PhysicsDisc, PhysicsProjectile } from './classic-physics';
+import { safeATan2, safeCos, safeSin } from './safe-trig';
 
 export interface NativeClassicCapZone {
   ty: number;
@@ -40,8 +40,8 @@ export interface NativeClassicFrame {
   capZones?: readonly NativeClassicCapZone[];
   /** Initial map cap definitions; invalid fixture references and duplicate i are skipped natively. */
   authoredCapZones?: readonly NativeClassicAuthoredCapZone[];
-  /** Classic has no projectiles. A present nonempty table is rejected, never ignored. */
-  projectiles?: readonly never[];
+  /** Auxiliary Arrow projectile table (`ar` / `ard` only). */
+  projectiles?: readonly (PhysicsProjectile | undefined)[];
 }
 
 export interface NativeClassicWorldOptions extends NativeWorldStepOptions {
@@ -51,7 +51,7 @@ export interface NativeClassicWorldOptions extends NativeWorldStepOptions {
   teams?: readonly number[];
   /** Native gameSettings.tea: team contact filtering and team capture scoring. */
   teamCollision?: boolean;
-  mode?: 'b' | 'sp' | 'bs';
+  mode?: 'b' | 'sp' | 'bs' | 'ar' | 'ard';
   respawn?: boolean;
   /** Native non-testing radial OOB gate (the original bal == false branch). */
   radialBounds?: boolean;
@@ -71,7 +71,13 @@ export interface NativeClassicTeamGoal {
   readonly team: number;
 }
 
-export type NativeClassicDeathCause = 'lethal-contact' | 'out-of-world' | 'capture';
+export interface NativeClassicArrowContact {
+  readonly projectile: number;
+  readonly disc: number | null;
+  readonly world: boolean;
+}
+
+export type NativeClassicDeathCause = 'lethal-contact' | 'arrow' | 'out-of-world' | 'capture';
 
 export interface NativeClassicDeath {
   readonly id: number;
@@ -87,6 +93,8 @@ export interface NativeClassicWorldResult {
   readonly physics: NativeMapPhysics;
   /** A hole keeps its index; an explicitly dead entry is returned as undefined like native. */
   readonly discs: (PhysicsDisc | undefined)[];
+  readonly projectiles: (PhysicsProjectile | undefined)[];
+  readonly arrowContacts: readonly NativeClassicArrowContact[];
   readonly capZones: NativeClassicCapZone[];
   readonly capZoneContacts: readonly NativeClassicContact[];
   readonly capZoneTeamGoals: readonly NativeClassicTeamGoal[];
@@ -145,7 +153,28 @@ const OPTION_FIELDS = new Set([
   'knownPlayerIds',
 ]);
 const CANONICAL_DECIMAL_ID = /^(?:0|[1-9][0-9]*)$/;
+const INPUT_LEFT = 1;
+const INPUT_RIGHT = 2;
+const INPUT_UP = 4;
+const INPUT_DOWN = 8;
+const INPUT_HEAVY = 16;
 const INPUT_SECONDARY = 32;
+const ARROW_SPEED_BASE = 15;
+const ARROW_SPAWN_OFFSET = 1;
+const ARROW_MIN_ANGLE_SPEED = 4;
+const ARROW_LIFETIME = 150;
+const ARROW_HALF_WIDTH = 0.5;
+const ARROW_HALF_HEIGHT = 0.25;
+const ARROW_DENSITY = 2.5;
+const ARROW_FRICTION = 0.5;
+const ARROW_RESTITUTION = 1;
+const ARROW_FIRE_ENERGY = 500;
+const ARROW_ENERGY_RECHARGE = 8;
+const PROJECTILE_FIELDS = new Set(['x', 'y', 'xv', 'yv', 'a', 'av', 'fte', 'did', 'shid', 'type', 'team', 'shootTeam']);
+
+function wrapDegrees(value: number): number {
+  return ((value % 360) + 360) % 360;
+}
 
 function invalid(reason: string): never {
   throw new Error(`Invalid native Classic world input: ${reason}`);
@@ -200,7 +229,11 @@ function optionalNumber(raw: Record<string, unknown>, key: string, fallback: num
   return has(raw, key) ? finite(own(raw, key, label), `${label}.${key}`) : fallback;
 }
 
-function readDiscs(value: unknown, knownPlayerIds: readonly number[] = []): (RuntimeDisc | undefined)[] {
+function readDiscs(
+  value: unknown,
+  knownPlayerIds: readonly number[] = [],
+  mode: 'b' | 'sp' | 'bs' | 'ar' | 'ard' = 'b',
+): (RuntimeDisc | undefined)[] {
   if (!Array.isArray(value)) invalid('discs must be an array');
   const seen = new Set<number>();
   const discs: (RuntimeDisc | undefined)[] = new Array(value.length);
@@ -228,7 +261,7 @@ function readDiscs(value: unknown, knownPlayerIds: readonly number[] = []): (Run
     const vt = has(raw, 'vt') ? integer(own(raw, 'vt', label), `${label}.vt`) : 0;
     if (ds < 0 || ds > 100 || da < 0 || da >= 360 || vt < 0 || vt > 6)
       invalid(`${label} has invalid native mode state`);
-    if (ds !== 0 || vt !== 0) invalid(`${label} has non-Classic draw/VTOL state`);
+    if ((ds !== 0 && mode !== 'ar' && mode !== 'ard') || vt !== 0) invalid(`${label} has non-Classic draw/VTOL state`);
     const rawSwing = has(raw, 'swing') ? own(raw, 'swing', label) : undefined;
     let swing: { b: number; p: [number, number]; l: number } | undefined;
     if (rawSwing !== undefined) {
@@ -310,19 +343,15 @@ interface ResolvedOptions extends NativeWorldStepOptions {
   respawn: boolean;
   radialBounds: boolean;
   knownPlayerIds: readonly number[];
-  mode: 'b' | 'sp' | 'bs';
+  mode: 'b' | 'sp' | 'bs' | 'ar' | 'ard';
 }
 
 function readOptions(value: unknown): ResolvedOptions {
   const raw = value === undefined ? {} : record(value, 'options');
   fields(raw, OPTION_FIELDS, 'options');
-  if (
-    has(raw, 'mode') &&
-    own(raw, 'mode', 'options') !== 'b' &&
-    own(raw, 'mode', 'options') !== 'sp' &&
-    own(raw, 'mode', 'options') !== 'bs'
-  )
-    invalid('only Classic mode b, Grapple mode sp and Simple mode bs are supported');
+  const rawMode = has(raw, 'mode') ? own(raw, 'mode', 'options') : 'b';
+  if (rawMode !== 'b' && rawMode !== 'sp' && rawMode !== 'bs' && rawMode !== 'ar' && rawMode !== 'ard')
+    invalid('only Classic mode b, Arrow modes ar/ard, Grapple mode sp and Simple mode bs are supported');
   const quality = has(raw, 'quality') ? own(raw, 'quality', 'options') : 1;
   if (quality !== 1 && quality !== 2) invalid('options.quality must be 1 or 2');
   const deltaMs = optionalNumber(raw, 'deltaMs', 30, 'options');
@@ -348,25 +377,26 @@ function readOptions(value: unknown): ResolvedOptions {
     knownPlayerIds: has(raw, 'knownPlayerIds')
       ? readNumericArray(own(raw, 'knownPlayerIds', 'options'), 'options.knownPlayerIds', false)
       : [],
-    mode: has(raw, 'mode') ? (own(raw, 'mode', 'options') as 'b' | 'sp' | 'bs') : 'b',
+    mode: rawMode,
   };
 }
 
 function readInputs(
   value: unknown,
   discs: readonly (PhysicsDisc | undefined)[],
-  mode: 'b' | 'sp' | 'bs',
+  mode: 'b' | 'sp' | 'bs' | 'ar' | 'ard',
 ): Map<number, number> {
   const raw = record(value, 'inputs');
   const known = new Set(discs.filter((disc): disc is PhysicsDisc => disc !== undefined).map((disc) => disc.id));
   const inputs = new Map<number, number>();
+  const allowSecondary = mode === 'sp' || mode === 'ar' || mode === 'ard';
   for (const key of Object.getOwnPropertyNames(raw)) {
     if (!CANONICAL_DECIMAL_ID.test(key)) invalid(`input key ${JSON.stringify(key)} is not a canonical decimal disc id`);
     const id = Number(key);
     if (!known.has(id)) invalid(`input for unknown disc ${key}`);
     const bits = integer(own(raw, key, 'inputs'), `inputs.${key}`);
     if (bits < 0 || bits > 63) invalid(`inputs.${key} must be in [0, 63]`);
-    if ((bits & INPUT_SECONDARY) !== 0 && mode !== 'sp')
+    if ((bits & INPUT_SECONDARY) !== 0 && !allowSecondary)
       invalid(`inputs.${key} uses secondary input, which modes b and bs do not support`);
     inputs.set(id, bits);
   }
@@ -436,21 +466,64 @@ function readLiveZones(
   });
 }
 
-function readFrame(value: unknown, physics: NativeMapPhysics): NativeClassicCapZone[] {
+function readProjectiles(value: unknown, label: string): (PhysicsProjectile | undefined)[] {
+  if (!Array.isArray(value)) invalid(`${label} must be an array`);
+  return value.map((entry, index): PhysicsProjectile | undefined => {
+    const item = `${label}[${index}]`;
+    if (entry === undefined) return undefined;
+    const raw = record(entry, item);
+    fields(raw, PROJECTILE_FIELDS, item);
+    if (own(raw, 'type', item) !== 'arrow') invalid(`${item}.type is unsupported`);
+    const hasDid = has(raw, 'did');
+    const hasShid = has(raw, 'shid');
+    if (hasDid === hasShid) invalid(`${item} must provide exactly one of did or shid`);
+    const did = nonNegativeInteger(hasDid ? own(raw, 'did', item) : own(raw, 'shid', item), `${item}.did`);
+    const hasTeam = has(raw, 'team');
+    const hasShootTeam = has(raw, 'shootTeam');
+    if (hasTeam && hasShootTeam) invalid(`${item} must not provide both team and shootTeam`);
+    const team = hasTeam
+      ? integer(own(raw, 'team', item), `${item}.team`)
+      : hasShootTeam
+        ? integer(own(raw, 'shootTeam', item), `${item}.shootTeam`)
+        : 0;
+    return {
+      x: finite(own(raw, 'x', item), `${item}.x`),
+      y: finite(own(raw, 'y', item), `${item}.y`),
+      a: finite(own(raw, 'a', item), `${item}.a`),
+      av: finite(own(raw, 'av', item), `${item}.av`),
+      did,
+      xv: finite(own(raw, 'xv', item), `${item}.xv`),
+      yv: finite(own(raw, 'yv', item), `${item}.yv`),
+      fte: nonNegativeInteger(own(raw, 'fte', item), `${item}.fte`),
+      type: 'arrow',
+      team,
+    };
+  });
+}
+
+function readFrame(
+  value: unknown,
+  physics: NativeMapPhysics,
+  mode: 'b' | 'sp' | 'bs' | 'ar' | 'ard',
+): { capZones: NativeClassicCapZone[]; projectiles: (PhysicsProjectile | undefined)[] } {
   const raw = value === undefined ? {} : record(value, 'frame');
   fields(raw, new Set(['capZones', 'authoredCapZones', 'projectiles']), 'frame');
   if (has(raw, 'capZones') && has(raw, 'authoredCapZones'))
     invalid('frame.capZones and authoredCapZones are mutually exclusive');
-  if (has(raw, 'projectiles')) {
-    const projectiles = own(raw, 'projectiles', 'frame');
-    if (!Array.isArray(projectiles)) invalid('frame.projectiles must be an array');
-    if (projectiles.length > 0) invalid('projectiles and grapples are unsupported in Classic mode b');
+  const rawProjectiles = has(raw, 'projectiles') ? own(raw, 'projectiles', 'frame') : undefined;
+  const projectiles = rawProjectiles === undefined ? [] : readProjectiles(rawProjectiles, 'frame.projectiles');
+  if (projectiles.length > 0 && mode !== 'ar' && mode !== 'ard') {
+    invalid('frame.projectiles are only valid in Arrow modes ar and ard');
   }
-  if (has(raw, 'authoredCapZones')) {
-    const authored = own(raw, 'authoredCapZones', 'frame') as readonly NativeClassicAuthoredCapZone[];
-    return createNativeClassicCapZones(authored, physics);
-  }
-  return has(raw, 'capZones') ? readLiveZones(own(raw, 'capZones', 'frame'), physics.fixtures) : [];
+  const capZones = has(raw, 'authoredCapZones')
+    ? createNativeClassicCapZones(
+        own(raw, 'authoredCapZones', 'frame') as readonly NativeClassicAuthoredCapZone[],
+        physics,
+      )
+    : has(raw, 'capZones')
+      ? readLiveZones(own(raw, 'capZones', 'frame'), physics.fixtures)
+      : [];
+  return { capZones, projectiles };
 }
 
 interface RuntimeDisc extends PhysicsDisc {
@@ -469,12 +542,18 @@ interface Carrier {
   bodies: Map<number, any>;
   radii: Map<number, number>;
   energies: Map<number, number>;
+  arrowDrawStates: Map<number, boolean>;
+  projectileBodies: Map<number, any>;
+  projectileRecords: Map<number, any>;
+  arrowContacts: NativeClassicArrowContact[];
+  outputProjectiles: (PhysicsProjectile | undefined)[];
   capZones: NativeClassicCapZone[];
   capZoneContacts: NativeClassicContact[];
   capZoneTeamGoals: NativeClassicTeamGoal[];
   contacts: ({ count: number; players: number[] } | undefined)[][];
   instantWin: boolean[];
   deathCauses: Map<number, 1 | 3 | 4>;
+  arrowKilledDiscs: Set<number>;
   output: (PhysicsDisc | undefined)[];
   deaths: NativeClassicDeath[];
   retainedSwings: Set<number>;
@@ -502,9 +581,9 @@ export function createNativeClassicWorld(): NativeClassicWorld {
     if (disposed) throw new Error('Native Classic world instance has been disposed');
     // The map seam performs its own strict normalization/cloning before build.
     const options = readOptions(rawOptions);
-    const discs = readDiscs(rawDiscs, options.knownPlayerIds);
+    const discs = readDiscs(rawDiscs, options.knownPlayerIds, options.mode);
     const inputs = readInputs(rawInputs, discs, options.mode);
-    const capZones = readFrame(rawFrame, rawPhysics);
+    const { capZones, projectiles } = readFrame(rawFrame, rawPhysics, options.mode);
     if (
       rawPhysics.ftu !== undefined &&
       options.simulate !== undefined &&
@@ -512,6 +591,7 @@ export function createNativeClassicWorld(): NativeClassicWorld {
     ) {
       invalid('options.simulate must agree with physics.ftu; omit it to use the native countdown gate');
     }
+    const simulate = options.simulate ?? rawPhysics.ftu === -1;
     for (const body of rawPhysics.bodies) {
       if (body?.fz.on) {
         // Active force zones are applied at contact time by the BeginContact
@@ -525,6 +605,30 @@ export function createNativeClassicWorld(): NativeClassicWorld {
     }
     const sorted = discs.filter((disc): disc is RuntimeDisc => disc !== undefined).sort((a, b) => a.id - b.id);
     const byId = new Map(sorted.map((disc) => [disc.id, disc]));
+    const isArrowMode = options.mode === 'ar' || options.mode === 'ard';
+    const releasedArrows: PhysicsProjectile[] = [];
+    if (simulate && isArrowMode) {
+      for (const disc of sorted) {
+        const bits = inputs.get(disc.id)!;
+        if (disc.alive && (bits & INPUT_SECONDARY) === 0 && disc.ds > 0) {
+          const angle = disc.da * (Math.PI / 180);
+          const speed = ARROW_SPEED_BASE + disc.ds;
+          releasedArrows.push({
+            x: disc.x + safeCos(angle) * ARROW_SPAWN_OFFSET,
+            y: disc.y + safeSin(angle) * ARROW_SPAWN_OFFSET,
+            a: angle,
+            av: 0,
+            did: disc.id,
+            xv: safeCos(angle) * speed,
+            yv: safeSin(angle) * speed,
+            fte: ARROW_LIFETIME,
+            type: 'arrow',
+            team: options.teams[disc.id] ?? 1,
+          });
+        }
+      }
+    }
+    const releasedIds = new Set(releasedArrows.map((arrow) => arrow.did));
     let carrier!: Carrier;
 
     const physics = nativeWorld.stepWith(
@@ -546,12 +650,18 @@ export function createNativeClassicWorld(): NativeClassicWorld {
             bodies,
             radii,
             energies,
+            arrowDrawStates: new Map(),
+            projectileBodies: new Map(),
+            projectileRecords: new Map(),
+            arrowContacts: [],
+            outputProjectiles: [],
             capZones,
             capZoneContacts: [],
             capZoneTeamGoals: [],
             contacts: [],
             instantWin: [],
             deathCauses: new Map(),
+            arrowKilledDiscs: new Set(),
             output: [],
             deaths: [],
             retainedSwings: new Set(),
@@ -594,6 +704,9 @@ export function createNativeClassicWorld(): NativeClassicWorld {
                 entry.players.push(body.arrayID);
                 contact.SetEnabled(false);
               }
+              if (body?.type === 'arrow' && other?.type === 'phys' && otherData?.capzone === true) {
+                contact.SetEnabled(false);
+              }
               if (
                 body?.type === 'phys' &&
                 other?.type === 'phys' &&
@@ -622,6 +735,27 @@ export function createNativeClassicWorld(): NativeClassicWorld {
                   second.lhid = first.id;
                   first.lht = 120;
                   second.lht = 120;
+                }
+              }
+              if (body?.type === 'arrow') {
+                if (other?.type === 'disc') {
+                  const hitDisc = byId.get(other.arrayID);
+                  if (
+                    other.arrayID === body.discID ||
+                    (options.teamCollision && hitDisc && (options.teams[hitDisc.id] ?? 1) === body.team)
+                  ) {
+                    contact.SetEnabled(false);
+                    continue;
+                  }
+                  body.hitDiscsThisStep.push(other.arrayID);
+                  carrier.arrowContacts.push({ projectile: body.arrayID, disc: other.arrayID, world: false });
+                  if (options.mode === 'ard') {
+                    carrier.deathCauses.set(other.arrayID, 1);
+                    carrier.arrowKilledDiscs.add(other.arrayID);
+                  }
+                } else {
+                  body.hitWorldThisStep = true;
+                  carrier.arrowContacts.push({ projectile: body.arrayID, disc: null, world: true });
                 }
               }
               // Active force zone: original :4940-4995. The fz carrier is read
@@ -681,8 +815,11 @@ export function createNativeClassicWorld(): NativeClassicWorld {
           for (const disc of sorted) {
             if (!disc.alive) continue;
             const bits = inputs.get(disc.id)!;
-            const heavy = (bits & 16) !== 0;
+            const heavy = (bits & INPUT_HEAVY) !== 0;
             const radius = canonicalRadius(options.balances[disc.id]);
+            // Read pre-step draw state before advancing ds so first charge tick still moves.
+            const arrowDrawing = isArrowMode && disc.ds !== 0;
+            carrier.arrowDrawStates.set(disc.id, arrowDrawing);
             // Native swing retention (5221-5226): the joint is rebuilt only while
             // the input state carries a swing and the previous input held action2.
             const retainedSwing = options.mode === 'sp' && disc.swing !== undefined && (bits & INPUT_SECONDARY) !== 0;
@@ -699,14 +836,26 @@ export function createNativeClassicWorld(): NativeClassicWorld {
               } else {
                 energy = Math.min(1000, energy + 3);
               }
+            } else if (isArrowMode) {
+              // Native arrow recharge (7356-7361): requires ftu == -1 and ar/ard only.
+              if (simulate) energy = Math.min(1000, energy + ARROW_ENERGY_RECHARGE);
             } else if (options.mode !== 'bs') {
               // Native heavy meter (5228-5244) applies only to modes b and v;
               // Simple mode bs has no drain/recharge branch, so energy is frozen.
               energy = heavy ? Math.max(0, disc.energy - 10) : Math.min(1000, disc.energy + 5);
             }
+            if (releasedIds.has(disc.id)) {
+              energy = ARROW_FIRE_ENERGY;
+              disc.ds = 0;
+            }
+            if (simulate && isArrowMode && (bits & INPUT_SECONDARY) !== 0 && energy === 1000) {
+              if (disc.ds < 100) disc.ds = disc.ds + 1;
+              if ((bits & INPUT_LEFT) !== 0) disc.da = wrapDegrees(disc.da - 5);
+              if ((bits & INPUT_RIGHT) !== 0) disc.da = wrapDegrees(disc.da + 5);
+            }
             // Native heavy density (5276-5289) requires a1 && mo != "bs" && ds == 0.
             const density =
-              heavy && disc.ds <= 0 && options.mode !== 'bs'
+              heavy && !arrowDrawing && options.mode !== 'bs'
                 ? BASE_DENSITY + 3.7 * (energy / 1000) * BASE_DENSITY
                 : BASE_DENSITY;
             radii.set(disc.id, radius);
@@ -783,8 +932,57 @@ export function createNativeClassicWorld(): NativeClassicWorld {
             }
           }
         },
-        buildProjectiles(): void {
-          // readFrame rejected every nonempty projectile table before world build.
+        buildProjectiles(context: NativeWorldBuildContext): void {
+          if (projectiles.length === 0) return;
+          const B = context.backend;
+          const Vec2 = B.Common.Math.b2Vec2;
+          const Body = B.Dynamics.b2Body;
+          const BodyDef = B.Dynamics.b2BodyDef;
+          const FixtureDef = B.Dynamics.b2FixtureDef;
+          const PolygonShape = B.Collision.Shapes.b2PolygonShape;
+          for (let index = 0; index < projectiles.length; index++) {
+            const arrow = projectiles[index];
+            // Native rebuilds every non-null state.projectiles[i] slot (including fte === 0 for its final physics tick)
+            // before post-step serialization drops records whose userData.fte <= 0.
+            if (!arrow) continue;
+            const definition = new BodyDef();
+            definition.type = Body.b2_dynamicBody;
+            definition.position.Set(arrow.x, arrow.y);
+            const velocity = new Vec2(arrow.xv, arrow.yv);
+            if (velocity.Length() > ARROW_MIN_ANGLE_SPEED) {
+              definition.angle = safeATan2(arrow.yv, arrow.xv);
+              definition.angularVelocity = 0;
+            } else {
+              definition.angle = arrow.a;
+              definition.angularVelocity = arrow.av;
+            }
+            definition.angularDamping = 0;
+            definition.bullet = true;
+            definition.userData = {
+              type: arrow.type,
+              arrayID: index,
+              discID: arrow.did,
+              hitDiscsThisStep: [] as number[],
+              hitWorldThisStep: false,
+              destroyThisStep: false,
+              team: arrow.team,
+              fte: arrow.fte,
+            };
+            const body = context.world.CreateBody(definition);
+            const shape = new PolygonShape();
+            shape.SetAsOrientedBox(ARROW_HALF_WIDTH, ARROW_HALF_HEIGHT, new Vec2(0, 0), 0);
+            const fixture = new FixtureDef();
+            fixture.shape = shape;
+            fixture.density = ARROW_DENSITY;
+            fixture.friction = ARROW_FRICTION;
+            fixture.restitution = ARROW_RESTITUTION;
+            fixture.isSensor = false;
+            fixture.userData = { type: arrow.type, arrayID: index };
+            body.CreateFixture(fixture);
+            body.SetLinearVelocity(velocity);
+            carrier.projectileBodies.set(index, body);
+            carrier.projectileRecords.set(index, definition.userData);
+          }
         },
         beforeStep(context: NativeWorldBuildContext): void {
           if (!context.options.simulate) return;
@@ -795,14 +993,16 @@ export function createNativeClassicWorld(): NativeClassicWorld {
             const bits = inputs.get(disc.id)!;
             const radius = carrier.radii.get(disc.id)!;
             const radiusSquared = (Math.PI * radius * radius) / (Math.PI * 1 * 1);
-            const maximum = (options.fly ? 20 : 12) * radiusSquared;
-            const force = new Vec2(0, 0);
-            if ((bits & 4) !== 0) force.y = -maximum;
-            else if ((bits & 8) !== 0) force.y = maximum;
-            if ((bits & 1) !== 0) force.x = -maximum;
-            else if ((bits & 2) !== 0) force.x = maximum;
-            if ((bits & 16) !== 0) force.Multiply(0.7);
-            body.ApplyForce(force, body.GetWorldCenter());
+            if (!carrier.arrowDrawStates.get(disc.id)) {
+              const maximum = (options.fly ? 20 : 12) * radiusSquared;
+              const force = new Vec2(0, 0);
+              if ((bits & INPUT_UP) !== 0) force.y = -maximum;
+              else if ((bits & INPUT_DOWN) !== 0) force.y = maximum;
+              if ((bits & INPUT_LEFT) !== 0) force.x = -maximum;
+              else if ((bits & INPUT_RIGHT) !== 0) force.x = maximum;
+              if ((bits & INPUT_HEAVY) !== 0) force.Multiply(0.7);
+              body.ApplyForce(force, body.GetWorldCenter());
+            }
 
             if ((bits & 4) !== 0 && Math.abs(body.GetLinearVelocity().y) < 4) {
               const start = new Vec2(disc.x, disc.y);
@@ -865,7 +1065,7 @@ export function createNativeClassicWorld(): NativeClassicWorld {
                     scored.push({
                       body: targetBody,
                       fixture,
-                      wp: new Vec2(offsetX * hitRatio + discPosition.x, offsetY * hitRatio + discPosition.y),
+                      wp: new Vec2(discPosition.x - offsetX * hitRatio, discPosition.y - offsetY * hitRatio),
                       d: hitLength,
                     });
                   }
@@ -1005,7 +1205,14 @@ export function createNativeClassicWorld(): NativeClassicWorld {
             if (cause !== undefined) {
               carrier.deaths.push({
                 id: disc.id,
-                cause: cause === 1 ? 'lethal-contact' : cause === 3 ? 'capture' : 'out-of-world',
+                cause:
+                  cause === 1
+                    ? carrier.arrowKilledDiscs.has(disc.id)
+                      ? 'arrow'
+                      : 'lethal-contact'
+                    : cause === 3
+                      ? 'capture'
+                      : 'out-of-world',
                 x: position.x,
                 y: position.y,
                 xv: velocity.x,
@@ -1061,6 +1268,33 @@ export function createNativeClassicWorld(): NativeClassicWorld {
               ...(swing === undefined ? {} : { swing }),
             };
           });
+          const outputProjectiles: (PhysicsProjectile | undefined)[] = Array.from(
+            { length: projectiles.length },
+            () => undefined,
+          );
+          projectiles.forEach((arrow, index) => {
+            if (!arrow) return;
+            const record = carrier.projectileRecords.get(index);
+            const body = carrier.projectileBodies.get(index);
+            if (!body || !record || record.destroyThisStep || record.fte <= 0) return;
+            outputProjectiles[index] = {
+              x: body.GetPosition().x,
+              y: body.GetPosition().y,
+              xv: body.GetLinearVelocity().x,
+              yv: body.GetLinearVelocity().y,
+              a: body.GetAngle(),
+              av: body.GetAngularVelocity(),
+              did: arrow.did,
+              fte: Math.max(0, arrow.fte - 1),
+              type: arrow.type,
+              team: arrow.team,
+            };
+          });
+          while (outputProjectiles.length > 0 && outputProjectiles[outputProjectiles.length - 1] === undefined) {
+            outputProjectiles.pop();
+          }
+          outputProjectiles.push(...releasedArrows);
+          carrier.outputProjectiles = outputProjectiles;
         },
       },
     );
@@ -1068,6 +1302,8 @@ export function createNativeClassicWorld(): NativeClassicWorld {
     return {
       physics,
       discs: carrier.output,
+      projectiles: carrier.outputProjectiles,
+      arrowContacts: carrier.arrowContacts,
       capZones: carrier.capZones,
       capZoneContacts: carrier.capZoneContacts,
       capZoneTeamGoals: carrier.capZoneTeamGoals,

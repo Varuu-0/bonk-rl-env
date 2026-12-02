@@ -14,7 +14,7 @@ import {
   mapPxToScreen,
   rotate,
 } from '../../src/render/render-math';
-import { SCALE as ENGINE_SCALE } from '../../src/core/physics-engine';
+import { SCALE as ENGINE_SCALE } from '../../src/render/render-math';
 
 describe('render-math (M1)', () => {
   it('world<->map round-trips at SCALE=30', () => {

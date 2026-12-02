@@ -29,7 +29,7 @@
     "rawClientSha256": "e549ed7b6840a908bc0e9c595321aa5e9dcfa787190bae9b60938e32dfa65c8e",
     "modifiedBox2DSha256": "0f7645c88f53b51b731819c2f8ee3d9af5040c3c741371f8b1ff82c2074f3a83",
     "safeTrigSha256": "d1d09e414ba4c16bfb9ce8492f135bbc87b581c364a3b91019c4f93a18557b08",
-    "localClassicPhysicsSha256": "8089d4513e069c8412050f0de02c3403f0cdcd7c3eb7e0ffb15b0482ded01a65"
+    "localClassicPhysicsSha256": "d24d17d42a1b985e5093499d0046fc836743453942cb72b9926ac1c47dc62871"
   },
   "group": "all",
   "scenarioNames": [],

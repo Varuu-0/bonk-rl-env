@@ -8,6 +8,7 @@ import {
   NativeMapSessionError,
 } from '../../src/core/native-map-session';
 import { normalizeNativeMap } from '../../src/core/native-map-state';
+import type { NativeDynamicArena } from '../../src/core/native-session';
 import { safeCos, safeSin } from '../../src/core/safe-trig';
 
 const training = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../maps/training-platform.json'), 'utf8'));
@@ -199,7 +200,7 @@ describe('strict native raw-map static Classic arena', () => {
     expect(state.discs[19]?.x).toBe(state.discs[19]?.sx);
     expect(state.discs[3]?.x).toBe(state.discs[3]?.sx);
     expect(state.discs[19]?.x).not.toBe(state.discs[3]?.x);
-    expect(session.arena).toEqual(nativeMapToStaticArena(map));
+    expect(session.arena).toEqual(nativeMapToArena(map));
     expect(session.step({ 19: 2, 3: 1 }).tick).toBe(1);
     session.dispose();
     expect(session.getState().discs).toHaveLength(0);
@@ -422,7 +423,7 @@ describe('strict native raw-map static Classic arena', () => {
     map.physics.fixtures[0].fr = -0.3;
     map.physics.fixtures[0].fp = false;
     const session = createNativeMapSession({ map, players: [{ id: 0, team: 1 }], seed: 1 });
-    expect(session.arena.platforms[0]).toMatchObject({ friction: -0.3, restitution: 1.25 });
+    expect((session.arena as NativeDynamicArena).physics.fixtures[0]).toMatchObject({ fr: -0.3, fp: false, re: 1.25 });
     expect(session.step({ 0: 0 }).tick).toBe(1);
     session.dispose();
   });

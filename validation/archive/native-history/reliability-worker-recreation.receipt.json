@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "name": "native-worker-failure-recreation",
+  "native": true,
+  "automaticRecovery": false,
+  "crashAction": 47,
+  "injectedExitCode": 86,
+  "crashSettleBudgetMs": 4000,
+  "durationMs": 5396.5015,
+  "cases": [
+    {
+      "shared": false,
+      "crashes": [18.5089, 5.6418],
+      "recreated": [
+        [4, 5],
+        [6, 7]
+      ],
+      "replayStepsPerGraph": 20,
+      "replayComparisons": 4,
+      "nativeReplayComparisons": 4
+    },
+    {
+      "shared": true,
+      "crashes": [7.329, 11.9201],
+      "recreated": [
+        [10, 11],
+        [12, 13]
+      ],
+      "replayStepsPerGraph": 20,
+      "replayComparisons": 4,
+      "nativeReplayComparisons": 4
+    }
+  ],
+  "runner": "vitest",
+  "passed": true
+}

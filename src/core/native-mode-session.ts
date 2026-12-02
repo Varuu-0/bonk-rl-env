@@ -24,7 +24,6 @@ import {
   type NativeSessionSnapshot,
   type NativeSessionStep,
   type NativeSessionArena,
-  type NativeStaticArena,
 } from './native-session';
 
 export type NativeClassicMode = 'b' | 'ar' | 'ard' | 'v' | 'sp' | 'bs';
@@ -95,15 +94,56 @@ export function createNativeModeSession(options: NativeModeSessionOptions): Nati
   if (typeof mode !== 'string' || !MODES.includes(mode as NativeClassicMode))
     invalid('options.mode must be b, ar, ard, v, sp or bs');
   const nativeMode = mode as NativeClassicMode;
-  if ('physics' in options.arena && nativeMode !== 'sp' && nativeMode !== 'bs') {
+  if (
+    'physics' in options.arena &&
+    nativeMode !== 'sp' &&
+    nativeMode !== 'bs' &&
+    nativeMode !== 'ar' &&
+    nativeMode !== 'ard'
+  ) {
     invalid(
-      `options.arena is a dynamic unified-world arena, which only supports modes sp and bs (mode ${JSON.stringify(nativeMode)} mechanics are not implemented in the dynamic world)`,
+      `options.arena is a dynamic unified-world arena, which only supports modes sp, bs, ar and ard (mode ${JSON.stringify(nativeMode)} mechanics are not implemented in the dynamic world)`,
     );
   }
-  const suppliedFactory = Object.prototype.hasOwnProperty.call(options, 'physicsFactory')
+  const hasExplicitPhysicsFactory = Object.prototype.hasOwnProperty.call(options, 'physicsFactory');
+  const suppliedFactory = hasExplicitPhysicsFactory
     ? ownData(options, 'physicsFactory', 'options')
     : createClassicPhysics;
   if (typeof suppliedFactory !== 'function') invalid('options.physicsFactory must be a function');
+
+  // Route all supported modes (b, sp, bs, ar, ard) through NativeClassicWorld
+  // unless the caller explicitly injects a ClassicPhysics factory; VTOL (v)
+  // remains on ClassicPhysics until VTOL wing mechanics are ported.
+  if (
+    !hasExplicitPhysicsFactory &&
+    (nativeMode === 'b' || nativeMode === 'sp' || nativeMode === 'bs' || nativeMode === 'ar' || nativeMode === 'ard')
+  ) {
+    const unifiedOptions = Object.create(prototype) as Record<PropertyKey, unknown>;
+    for (const key of Reflect.ownKeys(options)) {
+      if (key === 'mode') continue;
+      Object.defineProperty(unifiedOptions, key, Object.getOwnPropertyDescriptor(options, key)!);
+    }
+    Object.defineProperty(unifiedOptions, 'mode', {
+      enumerable: true,
+      configurable: true,
+      writable: true,
+      value: nativeMode,
+    });
+    const unified = createNativeSession(unifiedOptions as unknown as NativeSessionOptions);
+    const emptyProjectiles: readonly (PhysicsProjectile | undefined)[] = Object.freeze([]);
+    const withProjectiles = (base: NativeSessionSnapshot): NativeModeSessionSnapshot =>
+      Object.freeze({ ...base, projectiles: base.projectiles ?? emptyProjectiles });
+    return Object.freeze({
+      getState: () => withProjectiles(unified.getState()),
+      getEvents: unified.getEvents,
+      step: (inputs?: Readonly<Record<number, number>>) => withProjectiles(unified.step(inputs)),
+      stepWithEvents: (inputs?: Readonly<Record<number, number>>) => {
+        const res = unified.stepWithEvents(inputs);
+        return Object.freeze({ ...res, state: withProjectiles(res.state) });
+      },
+      dispose: unified.dispose,
+    });
+  }
 
   let currentInputs: Readonly<Record<number, number>> = {};
   let projectiles: (PhysicsProjectile | undefined)[] = [];
@@ -119,9 +159,12 @@ export function createNativeModeSession(options: NativeModeSessionOptions): Nati
     Object.defineProperty(baseOptions, key, Object.getOwnPropertyDescriptor(options, key)!);
   }
   // The unified dynamic world reads the room mode itself (native step reads
-  // gameSettings.mo from the settings argument, readable :7221), so sp and bs
-  // dynamic arenas receive the mode directly.
-  if ('physics' in options.arena && (nativeMode === 'sp' || nativeMode === 'bs')) {
+  // gameSettings.mo from the settings argument, readable :7221), so sp, bs,
+  // ar and ard dynamic arenas receive the mode directly.
+  if (
+    'physics' in options.arena &&
+    (nativeMode === 'sp' || nativeMode === 'bs' || nativeMode === 'ar' || nativeMode === 'ard')
+  ) {
     Object.defineProperty(baseOptions, 'mode', {
       enumerable: true,
       configurable: true,
@@ -188,6 +231,12 @@ export function createNativeModeSession(options: NativeModeSessionOptions): Nati
   const session: NativeSession = createNativeSession(baseOptions as unknown as NativeSessionOptions);
 
   function snapshot(base: NativeSessionSnapshot = session.getState()): NativeModeSessionSnapshot {
+    if ('physics' in options.arena) {
+      return Object.freeze({
+        ...base,
+        projectiles: base.projectiles ?? Object.freeze([]),
+      });
+    }
     const discs =
       freshRound && nativeMode !== 'b' && nativeMode !== 'v' && nativeMode !== 'sp' && nativeMode !== 'bs'
         ? base.discs.map((disc) =>
@@ -242,11 +291,14 @@ export function createNativeModeSession(options: NativeModeSessionOptions): Nati
     currentInputs = normalized?.full ?? {};
     physicsAdvanced = false;
     pendingProjectiles = [];
-    // Grapple mode on a dynamic arena carries bit 5 (action2) into the unified
-    // world, which validates it for sp itself; every other path keeps the
-    // masked five-bit view the base session has always validated.
-    const dynamicSp = 'physics' in options.arena && nativeMode === 'sp';
-    const result = session.stepWithEvents(ignoresInputs ? inputs : dynamicSp ? normalized!.full : normalized!.masked);
+    // Grapple and Arrow modes on a dynamic arena carry bit 5 (action2) into
+    // the unified world, which validates it directly; every other path keeps
+    // the masked five-bit view the base session has always validated.
+    const dynamicSecondary =
+      'physics' in options.arena && (nativeMode === 'sp' || nativeMode === 'ar' || nativeMode === 'ard');
+    const result = session.stepWithEvents(
+      ignoresInputs ? inputs : dynamicSecondary ? normalized!.full : normalized!.masked,
+    );
     if (result.events.newRound) {
       projectiles = [];
       freshRound = true;

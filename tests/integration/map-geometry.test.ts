@@ -1,10 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { buildGeometry, geometryFromExport, geometryFromMapDefBody, MapGeometryInput } from '../../src/render/map-geometry';
+import { buildGeometry, geometryFromExport, type MapGeometryInput } from '../../src/render/map-geometry';
+import { renderNativeMapSvg } from '../../src/render/render-wiring';
 import { computeCamera } from '../../src/render/render-math';
-import { renderFrameSvg } from '../../src/render/svg-rasterizer';
-import { normalizeMap } from '../../src/core/map-adapter';
 
 const MAPS = path.join(process.cwd(), 'maps');
 const load = (f: string): any => JSON.parse(fs.readFileSync(path.join(MAPS, f), 'utf8'));
@@ -23,8 +22,8 @@ describe('map-geometry (M2)', () => {
     expect(c.isCapZone).toBe(false);
     // The single platform at body.position (0,0), 260x20.
     const poly = c.primitive as { points: number[][] };
-    const xs = poly.points.map(p => p[0]);
-    const ys = poly.points.map(p => p[1]);
+    const xs = poly.points.map((p) => p[0]);
+    const ys = poly.points.map((p) => p[1]);
     // Camera centers origin at 365,250; scale 0.4. Half-width 130 -> 52 px.
     expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(104);
     expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(8);
@@ -37,7 +36,7 @@ describe('map-geometry (M2)', () => {
     const withBro = buildGeometry({ ...input, bodyRenderOrder: map.bodyRenderOrder }, cam);
     expect(withBro.length).toBe(noBro.length);
     // z is monotonic by draw position.
-    const zs = withBro.map(c => c.z);
+    const zs = withBro.map((c) => c.z);
     expect(zs).toEqual([...zs].sort((a, b) => a - b));
   });
 
@@ -47,9 +46,9 @@ describe('map-geometry (M2)', () => {
     const input = geometryFromExport(map, capZones);
     const cmds = buildGeometry(input, cam);
     expect(cmds.length).toBeGreaterThan(0);
-    const hasCap = cmds.some(c => c.isCapZone);
+    const hasCap = cmds.some((c) => c.isCapZone);
     expect(hasCap).toBe(true);
-    const hasCircle = cmds.some(c => c.primitive.kind === 'circle');
+    const hasCircle = cmds.some((c) => c.primitive.kind === 'circle');
     expect(hasCircle).toBe(true);
   });
 
@@ -57,7 +56,7 @@ describe('map-geometry (M2)', () => {
     const map = load('bonk_Gang_Grounds_2_0_37368.json');
     const input = geometryFromExport(map);
     const cmds = buildGeometry(input, cam);
-    const polys = cmds.filter(c => c.primitive.kind === 'poly');
+    const polys = cmds.filter((c) => c.primitive.kind === 'poly');
     expect(polys.length).toBeGreaterThan(0);
     // Every rendered polygon point must be finite (regression: exporter
     // {x,y} vertices were read as v[0]/v[1] => NaN points).
@@ -73,20 +72,30 @@ describe('map-geometry (M2)', () => {
     const map = load('bonk_WeiRd_DeAth_BalL__80622.json');
     const input = geometryFromExport(map);
     const cmds = buildGeometry(input, cam);
-    const sensors = cmds.filter(c => c.isSensor);
+    const sensors = cmds.filter((c) => c.isSensor);
     expect(sensors.length).toBeGreaterThan(0);
   });
 
-  it('preserves raw WDB geometry through normalized render metadata', () => {
+  it('renders native map geometry directly without a legacy adapter', () => {
     const map = load('bonk_WDB__no_nothing__1232248.json');
-    const rawCommands = buildGeometry(geometryFromExport(map), cam);
-    const normalizedCommands = buildGeometry(geometryFromMapDefBody(normalizeMap(map)), cam);
-
-    // This WDB map combines shape-local transforms with overlapping fixtures.
-    // Rendered SVG equality covers coordinates and paint order while allowing
-    // normalized fixtures to retain their own z metadata.
-    expect(renderFrameSvg(normalizedCommands, [], { width: 730, height: 500 }))
-      .toEqual(renderFrameSvg(rawCommands, [], { width: 730, height: 500 }));
+    const input = geometryFromExport(
+      map,
+      (map.capZones || []).map((zone: any, index: number) => ({
+        index,
+        fixtureIndex: zone.i ?? zone.fixtureIndex ?? -1,
+      })),
+    );
+    const commands = buildGeometry(input, cam);
+    expect(commands.length).toBeGreaterThan(0);
+    expect(commands.some((command) => command.isCapZone)).toBe(true);
+    const svg = renderNativeMapSvg({
+      geometry: geometryFromExport(map),
+      width: 730,
+      height: 500,
+      title: 'Native WDB map',
+    });
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('Native WDB map');
   });
 
   it('can tint lethal fixtures with a red stroke', () => {

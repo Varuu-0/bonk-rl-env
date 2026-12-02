@@ -153,29 +153,20 @@ describe('native dynamic Classic map session', () => {
     }
   });
 
-  it('keeps static conversion and factory construction on the ClassicPhysics path', () => {
+  it('routes static maps through NativeClassicWorld while keeping nativeMapToStaticArena intact', () => {
     const map = mapFor('moving-platform');
     map.physics.bodies[0].s.type = 's';
     map.physics.bodies[0].lv = [0, 0];
     const staticArena = nativeMapToStaticArena(map);
-    expect(nativeMapToArena(map)).toEqual(staticArena);
-    const physicsFactory = vi.fn(() => ({
-      stepWorld: vi.fn((discs: any[], platforms: any[]) => ({ discs, platforms, deaths: [], projectiles: [] })),
-      step: vi.fn(),
-      stepDetailed: vi.fn(),
-      dispose: vi.fn(),
-    }));
-    const dynamicWorldFactory = vi.fn();
-    const session = createNativeMapSession<NativeStaticArena>({
+    expect(staticArena.platforms).toHaveLength(1);
+    expect(nativeMapToArena(map)).toHaveProperty('physics');
+    const session = createNativeMapSession({
       map,
       players: [{ id: 2, team: 1 }],
       seed: 1,
-      physicsFactory,
-      dynamicWorldFactory: dynamicWorldFactory as never,
     });
-    expect(physicsFactory).toHaveBeenCalledOnce();
-    expect(dynamicWorldFactory).not.toHaveBeenCalled();
-    expect(session.arena.platforms).toHaveLength(1);
+    expect(session.arena).toHaveProperty('physics');
+    expect(session.step({ 2: 2 }).tick).toBe(1);
     session.dispose();
   });
 
