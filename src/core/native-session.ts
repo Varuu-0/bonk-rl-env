@@ -180,6 +180,29 @@ export interface NativeSession {
   dispose(): void;
 }
 
+export interface SessionCheckpointHandlers {
+  save(): unknown;
+  restore(checkpoint: unknown): void;
+}
+
+const SESSION_CHECKPOINTS = new WeakMap<object, SessionCheckpointHandlers>();
+
+export function registerSessionCheckpointHandlers(session: object, handlers: SessionCheckpointHandlers): void {
+  SESSION_CHECKPOINTS.set(session, handlers);
+}
+
+export function saveNativeSessionCheckpoint(session: NativeSession): unknown {
+  const handler = SESSION_CHECKPOINTS.get(session);
+  return handler ? handler.save() : null;
+}
+
+export function restoreNativeSessionCheckpoint(session: NativeSession, checkpoint: unknown): boolean {
+  const handler = SESSION_CHECKPOINTS.get(session);
+  if (!handler || checkpoint === null || checkpoint === undefined) return false;
+  handler.restore(checkpoint);
+  return true;
+}
+
 const OPTION_FIELDS = new Set([
   'arena',
   'players',
@@ -1014,7 +1037,7 @@ export function createNativeSession(options: NativeSessionOptions): NativeSessio
     advance(inputs);
     return freeze({ state: snapshot(), events });
   }
-  return freeze({
+  const handle = freeze({
     getState: snapshot,
     getEvents: () => events,
     step(inputs: Readonly<Record<number, number>> = {}): NativeSessionSnapshot {
@@ -1034,4 +1057,85 @@ export function createNativeSession(options: NativeSessionOptions): NativeSessio
       disposed = true;
     },
   });
+  registerSessionCheckpointHandlers(handle, {
+    save() {
+      assertActive();
+      return {
+        roundSeed,
+        seed,
+        discs: discs.map((d) => ({
+          ...d,
+          ...(d.swing
+            ? { swing: { b: d.swing.b, p: [d.swing.p[0], d.swing.p[1]] as [number, number], l: d.swing.l } }
+            : {}),
+        })),
+        platforms: platforms.map((p) => ({ ...p })),
+        mapPhysics: mapPhysics ? cloneNativeMapPhysics(mapPhysics) : null,
+        capZones: capZones.map((z) => ({ ...z })),
+        projectiles: projectiles.map((p) => (p === undefined ? undefined : { ...p })),
+        deaths: deaths.map((d) => ({ ...d })),
+        ftu,
+        fte,
+        rl,
+        rc,
+        tick,
+        lastScorer,
+        scores: scores.slice(),
+        roundResult: roundResult === null ? null : { ...roundResult },
+        lastRoundResult: lastRoundResult === null ? null : { ...lastRoundResult },
+        matchComplete,
+        events,
+      };
+    },
+    restore(rawCp: unknown) {
+      assertActive();
+      const cp = rawCp as {
+        roundSeed: number;
+        seed: number;
+        discs: PhysicsDisc[];
+        platforms: PhysicsPlatform[];
+        mapPhysics: NativeMapPhysics | null;
+        capZones: NativeClassicCapZone[];
+        projectiles: (PhysicsProjectile | undefined)[];
+        deaths: NativeDiscDeath[];
+        ftu: number;
+        fte: number;
+        rl: number;
+        rc: number;
+        tick: number;
+        lastScorer: number;
+        scores: NativePlayerSlot<number>[];
+        roundResult: NativeRoundResult | null;
+        lastRoundResult: NativeRoundResult | null;
+        matchComplete: boolean;
+        events: NativeSessionEvents;
+      };
+      roundSeed = cp.roundSeed;
+      seed = cp.seed;
+      discs = cp.discs.map((d) => ({
+        ...d,
+        ...(d.swing
+          ? { swing: { b: d.swing.b, p: [d.swing.p[0], d.swing.p[1]] as [number, number], l: d.swing.l } }
+          : {}),
+      }));
+      platforms = cp.platforms;
+      mapPhysics = cp.mapPhysics ? cloneNativeMapPhysics(cp.mapPhysics) : null;
+      capZones = cp.capZones.map((z) => ({ ...z }));
+      projectiles = cp.projectiles.map((p) => (p === undefined ? undefined : { ...p }));
+      deaths = cp.deaths.map((d) => freeze({ ...d }));
+      ftu = cp.ftu;
+      fte = cp.fte;
+      rl = cp.rl;
+      rc = cp.rc;
+      tick = cp.tick;
+      lastScorer = cp.lastScorer;
+      scores.length = 0;
+      for (let i = 0; i < cp.scores.length; i++) scores[i] = cp.scores[i];
+      roundResult = cp.roundResult === null ? null : freeze({ ...cp.roundResult });
+      lastRoundResult = cp.lastRoundResult === null ? null : freeze({ ...cp.lastRoundResult });
+      matchComplete = cp.matchComplete;
+      events = cp.events;
+    },
+  });
+  return handle;
 }

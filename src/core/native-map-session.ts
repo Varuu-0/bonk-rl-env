@@ -10,6 +10,9 @@ import { validateNativeMapJson, type NativeMap } from './native-map-codec';
 import { normalizeNativeMap, type NativeMapPhysics, type NativeMapSource, type NativeShape } from './native-map-state';
 import {
   createNativeSession,
+  registerSessionCheckpointHandlers,
+  restoreNativeSessionCheckpoint,
+  saveNativeSessionCheckpoint,
   type NativeSession,
   type NativeSessionPlayer,
   type NativeSessionOptions,
@@ -427,7 +430,7 @@ export function createNativeMapModeSession(options: NativeMapModeSessionOptions)
     // the strict static converter below rejects dynamic mechanics for v.
     const staticArena = nativeMapToStaticArena(map);
     const session = createNativeModeSession({ ...sessionOptions, arena: staticArena, mode });
-    return Object.freeze({
+    const handle = Object.freeze({
       arena: staticArena,
       getState: session.getState,
       getEvents: session.getEvents,
@@ -435,6 +438,13 @@ export function createNativeMapModeSession(options: NativeMapModeSessionOptions)
       stepWithEvents: session.stepWithEvents,
       dispose: session.dispose,
     });
+    registerSessionCheckpointHandlers(handle, {
+      save: () => saveNativeSessionCheckpoint(session),
+      restore: (cp) => {
+        restoreNativeSessionCheckpoint(session, cp);
+      },
+    });
+    return handle;
   }
   const roomMode = (mode ?? 'b') as 'b' | 'sp' | 'bs' | 'ar' | 'ard';
   const arena = nativeMapToArena(map, roomMode);
@@ -444,7 +454,7 @@ export function createNativeMapModeSession(options: NativeMapModeSessionOptions)
     const emptyProjectiles: readonly (PhysicsProjectile | undefined)[] = Object.freeze([]);
     const withProjectiles = (base: NativeSessionSnapshot): NativeModeSessionSnapshot =>
       Object.freeze({ ...base, projectiles: base.projectiles ?? emptyProjectiles });
-    return Object.freeze({
+    const handle = Object.freeze({
       arena,
       getState: (): NativeModeSessionSnapshot => withProjectiles(session.getState()),
       getEvents: session.getEvents,
@@ -456,9 +466,16 @@ export function createNativeMapModeSession(options: NativeMapModeSessionOptions)
       },
       dispose: session.dispose,
     });
+    registerSessionCheckpointHandlers(handle, {
+      save: () => saveNativeSessionCheckpoint(session),
+      restore: (cp) => {
+        restoreNativeSessionCheckpoint(session, cp);
+      },
+    });
+    return handle;
   }
   const session = createNativeModeSession({ ...sessionOptions, arena, mode: roomMode });
-  return Object.freeze({
+  const handle = Object.freeze({
     arena,
     getState: session.getState,
     getEvents: session.getEvents,
@@ -466,6 +483,13 @@ export function createNativeMapModeSession(options: NativeMapModeSessionOptions)
     stepWithEvents: session.stepWithEvents,
     dispose: session.dispose,
   });
+  registerSessionCheckpointHandlers(handle, {
+    save: () => saveNativeSessionCheckpoint(session),
+    restore: (cp) => {
+      restoreNativeSessionCheckpoint(session, cp);
+    },
+  });
+  return handle;
 }
 
 /** Construct a native Classic session directly from strict raw native JSON. */
@@ -493,7 +517,7 @@ export function createNativeMapSession<A extends NativeSessionArena = NativeSess
     arena,
     ...(roomMode === 'b' ? {} : { mode: roomMode }),
   } as NativeSessionOptions);
-  return Object.freeze({
+  const handle = Object.freeze({
     arena: arena as A,
     getState: session.getState,
     getEvents: session.getEvents,
@@ -501,6 +525,13 @@ export function createNativeMapSession<A extends NativeSessionArena = NativeSess
     stepWithEvents: session.stepWithEvents,
     dispose: session.dispose,
   });
+  registerSessionCheckpointHandlers(handle, {
+    save: () => saveNativeSessionCheckpoint(session),
+    restore: (cp) => {
+      restoreNativeSessionCheckpoint(session, cp);
+    },
+  });
+  return handle;
 }
 
 export type { NativeSession, NativeSessionPlayer } from './native-session';

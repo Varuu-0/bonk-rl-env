@@ -18,6 +18,9 @@ import {
 } from './classic-physics';
 import {
   createNativeSession,
+  registerSessionCheckpointHandlers,
+  restoreNativeSessionCheckpoint,
+  saveNativeSessionCheckpoint,
   type NativeSession,
   type NativeSessionEvents,
   type NativeSessionOptions,
@@ -133,7 +136,7 @@ export function createNativeModeSession(options: NativeModeSessionOptions): Nati
     const emptyProjectiles: readonly (PhysicsProjectile | undefined)[] = Object.freeze([]);
     const withProjectiles = (base: NativeSessionSnapshot): NativeModeSessionSnapshot =>
       Object.freeze({ ...base, projectiles: base.projectiles ?? emptyProjectiles });
-    return Object.freeze({
+    const handle = Object.freeze({
       getState: () => withProjectiles(unified.getState()),
       getEvents: unified.getEvents,
       step: (inputs?: Readonly<Record<number, number>>) => withProjectiles(unified.step(inputs)),
@@ -143,6 +146,13 @@ export function createNativeModeSession(options: NativeModeSessionOptions): Nati
       },
       dispose: unified.dispose,
     });
+    registerSessionCheckpointHandlers(handle, {
+      save: () => saveNativeSessionCheckpoint(unified),
+      restore: (cp) => {
+        restoreNativeSessionCheckpoint(unified, cp);
+      },
+    });
+    return handle;
   }
 
   let currentInputs: Readonly<Record<number, number>> = {};
@@ -310,7 +320,7 @@ export function createNativeModeSession(options: NativeModeSessionOptions): Nati
     return Object.freeze({ state: snapshot(result.state), events: result.events });
   }
 
-  return Object.freeze({
+  const handle = Object.freeze({
     getState: () => snapshot(),
     getEvents: (): NativeSessionEvents => session.getEvents(),
     step(inputs: Readonly<Record<number, number>> = {}): NativeModeSessionSnapshot {
@@ -321,4 +331,21 @@ export function createNativeModeSession(options: NativeModeSessionOptions): Nati
       session.dispose();
     },
   });
+  registerSessionCheckpointHandlers(handle, {
+    save: () => ({
+      base: saveNativeSessionCheckpoint(session),
+      projectiles: projectiles.map((p) => (p === undefined ? undefined : { ...p })),
+      freshRound,
+    }),
+    restore: (rawCp) => {
+      const cp = rawCp as { base: unknown; projectiles: (PhysicsProjectile | undefined)[]; freshRound: boolean };
+      restoreNativeSessionCheckpoint(session, cp.base);
+      projectiles = cp.projectiles.map((p) => (p === undefined ? undefined : { ...p }));
+      freshRound = cp.freshRound;
+      pendingProjectiles = [];
+      currentInputs = {};
+      physicsAdvanced = false;
+    },
+  });
+  return handle;
 }

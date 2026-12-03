@@ -65,6 +65,12 @@
     recordedTrace: null,
     hookInstalled: false,
     resetFailed: false,
+    overlayEnabled: true,
+    prevLocalFrame: null,
+    lastLocalFrame: null,
+    lastLocalAt: 0,
+    lastLocalPpm: 12,
+    lastBonkFrame: null,
   };
 
   function postViaGmXhr(url, payload) {
@@ -166,6 +172,12 @@
         S.lastStepMaxError = typeof res.stepMaxError === 'number' ? res.stepMaxError : 0;
         S.worstMaxError = typeof res.worstMaxError === 'number' ? res.worstMaxError : S.worstMaxError;
         if (res.diagnosis) S.lastDiagnosis = res.diagnosis;
+        if (typeof res.ppm === 'number' && res.ppm > 0) S.lastLocalPpm = res.ppm;
+        if (res.local) {
+          S.prevLocalFrame = S.lastLocalFrame;
+          S.lastLocalFrame = res.local;
+          S.lastLocalAt = performance.now();
+        }
       } else {
         S.connected = false;
         const msg = (res && res.error) || 'tick rejected';
@@ -387,7 +399,7 @@
       const d = discs[i];
       if (!d) continue;
       parts.push(
-        i + ':' + (d.x ?? 0) + ',' + (d.y ?? 0) + ',' + (d.xv ?? 0) + ',' + (d.yv ?? 0) + ',' + (d.a1 ? 1 : 0) + ',' + (d.a2 ? 1 : 0) + ',' + (d.a1a ?? 0),
+        i + ':' + (d.x ?? 0) + ',' + (d.y ?? 0) + ',' + (d.xv ?? 0) + ',' + (d.yv ?? 0) + ',' + (d.a ?? 0) + ',' + (d.av ?? 0) + ',' + (d.a1 ? 1 : 0) + ',' + (d.a2 ? 1 : 0) + ',' + (d.a1a ?? 0) + ',' + (d.ds ?? 0) + ',' + (d.da ?? 0),
       );
     }
     const bodies = state.physics && Array.isArray(state.physics.bodies) ? state.physics.bodies : null;
@@ -410,9 +422,9 @@
       return S.stateTickMap.get(state);
     }
     if (S.committedStates.length === 0 || S.pendingInputs === null) return null;
-    const ftuRegressed = typeof S.pendingFtu === 'number' && S.pendingFtu > 0 && curFtu >= S.pendingFtu;
-    const sameFigStep = curFig !== null && S.lastStepFig !== null && curFig <= S.lastStepFig;
-    if (!ftuRegressed && !sameFigStep) return null;
+    const ftuRegressed = typeof S.pendingFtu === 'number' && S.pendingFtu >= 0 && curFtu > S.pendingFtu;
+    const figRegressed = curFig !== null && S.lastStepFig !== null && curFig < S.lastStepFig;
+    if (!ftuRegressed && !figRegressed) return null;
     const maxAllowedTick = S.inRollbackReplay ? S.pendingFromTick - 1 : S.pendingFromTick;
     if (maxAllowedTick < 0) return null;
     const minIdx = Math.max(0, S.committedStates.length - 300);
@@ -473,12 +485,25 @@
         fp: stateFingerprint(state, S.dynamicBodyIds),
       },
     ];
+    const roundSeed =
+      typeof (state && state.seed) === 'number'
+        ? state.seed
+        : gs && typeof gs.seed === 'number'
+          ? gs.seed
+          : undefined;
+    const roundFtu = typeof (state && state.ftu) === 'number' ? state.ftu : 90;
+
+    const roundTeamsEnabled = Boolean(gs && gs.tea) || players.some((p) => p.team > 1);
+
     S.recordedTrace = {
       schema: 'bonk.rl.env.native-trace',
       version: 1,
       tps: 30,
       mode,
       ga,
+      teamsEnabled: roundTeamsEnabled,
+      seed: roundSeed,
+      ftu: roundFtu,
       map,
       settings: (map && map.s) || (state && (state.ms || state.s)) || null,
       players,
@@ -490,10 +515,10 @@
       map,
       mode,
       ga,
-      teamsEnabled: Boolean(gs && gs.tea),
+      teamsEnabled: roundTeamsEnabled,
       roundsToWin: gs && typeof gs.wl === 'number' ? gs.wl : 3,
-      seed: typeof (state && state.seed) === 'number' ? state.seed : 0,
-      ftu: typeof (state && state.ftu) === 'number' ? state.ftu : 90,
+      seed: typeof roundSeed === 'number' ? roundSeed : 0,
+      ftu: roundFtu,
       rc: typeof (state && state.rc) === 'number' ? state.rc : 0,
       players,
       discs,
@@ -517,6 +542,13 @@
             S.connected = true;
             S.resetFailed = false;
             S.lastErrorMsg = '';
+            if (typeof res.resolvedSeed === 'number' && S.recordedTrace) {
+              S.recordedTrace.seed = res.resolvedSeed;
+            }
+            if (typeof res.ppm === 'number' && res.ppm > 0) S.lastLocalPpm = res.ppm;
+            S.prevLocalFrame = null;
+            S.lastLocalFrame = res.local || null;
+            S.lastLocalAt = performance.now();
           } else {
             S.connected = false;
             S.resetFailed = true;
@@ -637,6 +669,7 @@
         const bodies = extractBodies(state, S.dynamicBodyIds);
         const projectiles = extractProjectiles(state);
         const ball = extractBall(state);
+        S.lastBonkFrame = { discs, bodies, projectiles, ball };
         const fp = curFp !== null ? curFp : stateFingerprint(state, S.dynamicBodyIds);
         S.tick++;
         const tickInputs = S.pendingInputs;
@@ -799,7 +832,10 @@
 
   // ── Floating HUD & Deterministic Input Test Helper ─────────────────────────
   let hudEl = null;
+  let overlayCanvas = null;
+  let overlayCtx = null;
   let lastHudToggle = '';
+  let lastHudOverlay = '';
   let lastHudSettle = '';
   let lastHudStatus = '';
   let lastHudStatusColor = '';
@@ -812,12 +848,20 @@
     const diagEl = hudEl.querySelector('#__bld_diag');
     const errEl = hudEl.querySelector('#__bld_err');
     const toggleBtn = hudEl.querySelector('#__bld_toggle');
+    const overlayBtn = hudEl.querySelector('#__bld_overlay');
     const settleBtn = hudEl.querySelector('#__bld_settle');
     if (toggleBtn) {
       const tText = S.streaming ? 'Stream: ON' : 'Stream: OFF';
       if (tText !== lastHudToggle) {
         lastHudToggle = tText;
         toggleBtn.textContent = tText;
+      }
+    }
+    if (overlayBtn) {
+      const oText = S.overlayEnabled ? 'Overlay: ON' : 'Overlay: OFF';
+      if (oText !== lastHudOverlay) {
+        lastHudOverlay = oText;
+        overlayBtn.textContent = oText;
       }
     }
     if (settleBtn) {
@@ -924,6 +968,7 @@
       '<div id="__bld_diag" style="display:none;color:#fbbf24;word-break:break-word"></div>' +
       '<div style="display:flex;gap:4px;flex-wrap:wrap">' +
       '<button id="__bld_toggle" style="cursor:pointer;background:#1e293b;color:#e2e8f0;border:1px solid #475569;border-radius:4px;padding:2px 6px">Stream: ON</button>' +
+      '<button id="__bld_overlay" style="cursor:pointer;background:#1e293b;color:#fbbf24;border:1px solid #475569;border-radius:4px;padding:2px 6px">Overlay: ON</button>' +
       '<button id="__bld_settle" style="cursor:pointer;background:#1e293b;color:#e2e8f0;border:1px solid #475569;border-radius:4px;padding:2px 6px">Settle: 4t</button>' +
       '<button id="__bld_test" style="cursor:pointer;background:#0c4a6e;color:#e0f2fe;border:1px solid #0284c7;border-radius:4px;padding:2px 6px">Run 60t Test</button>' +
       '<button id="__bld_dl" style="cursor:pointer;background:#1e293b;color:#e2e8f0;border:1px solid #475569;border-radius:4px;padding:2px 6px">Trace JSON</button>' +
@@ -931,6 +976,10 @@
     pageDoc.body.appendChild(hudEl);
     hudEl.querySelector('#__bld_toggle').addEventListener('click', () => {
       S.streaming = !S.streaming;
+      updateHud();
+    });
+    hudEl.querySelector('#__bld_overlay').addEventListener('click', () => {
+      S.overlayEnabled = !S.overlayEnabled;
       updateHud();
     });
     hudEl.querySelector('#__bld_settle').addEventListener('click', () => {
@@ -941,7 +990,244 @@
     hudEl.querySelector('#__bld_test').addEventListener('click', runDeterministicSequence);
     hudEl.querySelector('#__bld_dl').addEventListener('click', downloadTrace);
     updateHud();
+    mountOverlay();
     console.log('[BonkDrift] HUD mounted in', pageWin.location.href);
+  }
+
+  function findGameCanvas() {
+    const canvases = pageDoc.querySelectorAll('canvas');
+    let best = null;
+    let bestArea = 0;
+    for (let i = 0; i < canvases.length; i++) {
+      const c = canvases[i];
+      if (!c || c === overlayCanvas) continue;
+      const r = c.getBoundingClientRect();
+      const area = r.width * r.height;
+      if (area > bestArea && r.width >= 200 && r.height >= 150) {
+        bestArea = area;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  function lerpNum(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function lerpAng(a, b, t) {
+    let d = (b - a) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2;
+    if (d < -Math.PI) d += Math.PI * 2;
+    return a + d * t;
+  }
+
+  function interpOverlayList(prevList, nextList, t, keyFn) {
+    if (!prevList || !nextList || t >= 1) return nextList || [];
+    const prevMap = new Map();
+    for (let i = 0; i < prevList.length; i++) {
+      const p = prevList[i];
+      if (p) prevMap.set(keyFn(p, i), p);
+    }
+    return nextList.map((n, i) => {
+      if (!n) return null;
+      const p = prevMap.get(keyFn(n, i));
+      if (!p) return n;
+      const dx = n.x - p.x;
+      const dy = n.y - p.y;
+      if (dx * dx + dy * dy > 25) return n;
+      const pa = typeof p.a === 'number' ? p.a : (p.angle || 0);
+      const na = typeof n.a === 'number' ? n.a : (n.angle || 0);
+      const ia = lerpAng(pa, na, t);
+      return {
+        ...n,
+        x: lerpNum(p.x, n.x, t),
+        y: lerpNum(p.y, n.y, t),
+        ...(typeof n.a === 'number' ? { a: ia } : { angle: ia }),
+      };
+    });
+  }
+
+  function renderOverlayLoop(now) {
+    if (hudEl && S.connected && !S.waitingForRoundStart) {
+      const statusEl = hudEl.querySelector('#__bld_status');
+      if (statusEl) {
+        const sText = 'CONNECTED (t=' + S.tick + ')';
+        if (sText !== lastHudStatus) {
+          lastHudStatus = sText;
+          statusEl.textContent = sText;
+        }
+      }
+    }
+    if (overlayCanvas && overlayCtx) {
+      const target = S.overlayEnabled && S.connected && S.roundActive ? findGameCanvas() : null;
+      if (!target || !S.lastLocalFrame) {
+        if (overlayCanvas.style.display !== 'none') {
+          overlayCanvas.style.display = 'none';
+        }
+      } else {
+        const rect = target.getBoundingClientRect();
+        const dpr = pageWin.devicePixelRatio || 1;
+        const pxW = Math.max(1, Math.round(rect.width * dpr));
+        const pxH = Math.max(1, Math.round(rect.height * dpr));
+        if (overlayCanvas.width !== pxW || overlayCanvas.height !== pxH) {
+          overlayCanvas.width = pxW;
+          overlayCanvas.height = pxH;
+        }
+        overlayCanvas.style.display = 'block';
+        overlayCanvas.style.left = rect.left + 'px';
+        overlayCanvas.style.top = rect.top + 'px';
+        overlayCanvas.style.width = rect.width + 'px';
+        overlayCanvas.style.height = rect.height + 'px';
+
+        const ctx = overlayCtx;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, rect.width, rect.height);
+
+        const scaleRatio = Math.min(rect.width / 730, rect.height / 500);
+        const originX = (rect.width - 730 * scaleRatio) / 2;
+        const originY = (rect.height - 500 * scaleRatio) / 2;
+        const ppm = S.lastLocalPpm || 12;
+        const worldScale = ppm * scaleRatio;
+        const toSx = (wx) => originX + wx * worldScale;
+        const toSy = (wy) => originY + wy * worldScale;
+
+        const t = Math.min(1, Math.max(0, (now - S.lastLocalAt) / (1000 / 30)));
+        const local = S.lastLocalFrame;
+        const prev = S.prevLocalFrame;
+        const lDiscs = interpOverlayList(prev && prev.discs, local.discs, t, (d, i) => d.id ?? i);
+        const lBodies = interpOverlayList(prev && prev.bodies, local.bodies, t, (b) => b.id);
+        const lProj = interpOverlayList(prev && prev.projectiles, local.projectiles, t, (p, i) => p.id ?? i);
+        const lBall = prev && prev.ball && local.ball
+          ? { x: lerpNum(prev.ball.x, local.ball.x, t), y: lerpNum(prev.ball.y, local.ball.y, t) }
+          : local.ball;
+
+        // Draw dynamic body outlines if present
+        const mapPhys = S.lastMapObj && S.lastMapObj.physics;
+        if (mapPhys && Array.isArray(mapPhys.bodies) && Array.isArray(mapPhys.fixtures) && Array.isArray(mapPhys.shapes)) {
+          for (let i = 0; i < lBodies.length; i++) {
+            const lb = lBodies[i];
+            const mb = mapPhys.bodies[lb.id];
+            if (!mb || !Array.isArray(mb.fx)) continue;
+            for (let j = 0; j < mb.fx.length; j++) {
+              const fx = mapPhys.fixtures[mb.fx[j]];
+              const sh = fx && mapPhys.shapes[fx.sh];
+              if (!sh) continue;
+              ctx.save();
+              ctx.translate(toSx(lb.x), toSy(lb.y));
+              ctx.rotate(lb.a || 0);
+              const cx = (sh.c ? sh.c[0] : 0) * scaleRatio;
+              const cy = (sh.c ? sh.c[1] : 0) * scaleRatio;
+              ctx.translate(cx, cy);
+              ctx.rotate(sh.a || 0);
+              ctx.strokeStyle = '#f59e0b';
+              ctx.lineWidth = 2;
+              ctx.setLineDash([5, 3]);
+              if (sh.type === 'bx') {
+                const w = (sh.w || 0) * scaleRatio;
+                const h = (sh.h || 0) * scaleRatio;
+                ctx.strokeRect(-w / 2, -h / 2, w, h);
+              } else if (sh.type === 'ci') {
+                ctx.beginPath();
+                ctx.arc(0, 0, (sh.r || 0) * scaleRatio, 0, Math.PI * 2);
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
+          }
+        }
+
+        const bonk = S.lastBonkFrame;
+        const bDiscs = (bonk && bonk.discs) || [];
+        for (let i = 0; i < lDiscs.length; i++) {
+          const ld = lDiscs[i];
+          if (!ld) continue;
+          const sx = toSx(ld.x);
+          const sy = toSy(ld.y);
+          const r = (ld.radius || 1) * worldScale;
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.strokeStyle = '#f59e0b';
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([5, 3]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          if (ld.heavy) {
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+          }
+          const ang = typeof ld.angle === 'number' ? ld.angle : (ld.a || 0);
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(ang) * r, Math.sin(ang) * r);
+          ctx.strokeStyle = '#f59e0b';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.fillStyle = '#fbbf24';
+          ctx.font = 'bold 11px ui-monospace,monospace';
+          ctx.fillText('L:P' + (ld.id ?? i), r + 4, -r + 4);
+          ctx.restore();
+
+          const bd = bDiscs[i];
+          if (bd && Math.hypot(ld.x - bd.x, ld.y - bd.y) > 1e-3) {
+            ctx.save();
+            ctx.strokeStyle = '#f43f5e';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(toSx(bd.x), toSy(bd.y));
+            ctx.lineTo(sx, sy);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        for (let i = 0; i < lProj.length; i++) {
+          const lp = lProj[i];
+          if (!lp) continue;
+          ctx.save();
+          ctx.translate(toSx(lp.x), toSy(lp.y));
+          ctx.rotate(lp.a || 0);
+          ctx.strokeStyle = '#f59e0b';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(-9, 0);
+          ctx.lineTo(9, 0);
+          ctx.lineTo(4, -4);
+          ctx.moveTo(9, 0);
+          ctx.lineTo(4, 4);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        if (lBall) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(toSx(lBall.x), toSy(lBall.y), 0.7 * worldScale, 0, Math.PI * 2);
+          ctx.strokeStyle = '#f59e0b';
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([4, 3]);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+    pageWin.requestAnimationFrame(renderOverlayLoop);
+  }
+
+  function mountOverlay() {
+    if (overlayCanvas || !pageDoc.body) return;
+    overlayCanvas = pageDoc.createElement('canvas');
+    overlayCanvas.id = '__bld_overlay_canvas';
+    overlayCanvas.style.cssText =
+      'position:fixed;left:0;top:0;pointer-events:none;z-index:999990;display:none;';
+    pageDoc.body.appendChild(overlayCanvas);
+    overlayCtx = overlayCanvas.getContext('2d');
+    pageWin.requestAnimationFrame(renderOverlayLoop);
   }
 
   if (pageDoc.body) mountHud();
