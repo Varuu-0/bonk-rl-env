@@ -13,6 +13,8 @@
     "typecheck": "tsc --noEmit",
     "preview": "tsx src/render/preview.ts",
     "preview:live": "tsx src/render/preview-server.ts",
+    "drift:live": "tsx src/tools/live-drift-server.ts",
+    "build:drift-userscript": "tsx scripts/build-live-drift-local.ts",
     "format:check": "npx tsx scripts/format.ts",
     "format:fix": "npx tsx scripts/format.ts --write"
   },

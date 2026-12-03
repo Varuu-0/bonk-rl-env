@@ -22,12 +22,13 @@ import {
   type FootballPhysics,
   type FootballState,
 } from './football-physics';
-import type {
-  NativeSession,
-  NativeSessionEvents,
-  NativeSessionPlayer,
-  NativeSessionSnapshot,
-  NativeSessionStep,
+import {
+  registerSessionCheckpointHandlers,
+  type NativeSession,
+  type NativeSessionEvents,
+  type NativeSessionPlayer,
+  type NativeSessionSnapshot,
+  type NativeSessionStep,
 } from './native-session';
 
 export interface NativeFootballSessionOptions {
@@ -276,7 +277,7 @@ export function createNativeFootballSession(options: NativeFootballSessionOption
     });
   }
 
-  return Object.freeze({
+  const handle = Object.freeze({
     getState: snapshot,
     getEvents: (): NativeSessionEvents => emptyEvents(),
     step(inputs: Readonly<Record<number, number>> = {}): NativeSessionSnapshot {
@@ -289,4 +290,38 @@ export function createNativeFootballSession(options: NativeFootballSessionOption
       physics.dispose();
     },
   });
+  const cloneFootballState = (src: FootballState): FootballState => ({
+    ...src,
+    discs: src.discs.map((d) => (d === undefined ? undefined : { ...d })),
+    ball: { ...src.ball },
+    scores: src.scores.slice(),
+    players: src.players.map((p) => (p === undefined ? undefined : { ...p })),
+    sts: src.sts.map((s) => ({ ...s })),
+    ...(src.playersLeft ? { playersLeft: src.playersLeft.slice() } : {}),
+  });
+  registerSessionCheckpointHandlers(handle, {
+    save: () => {
+      if (disposed) throw new Error('Native football session has been disposed');
+      return {
+        state: cloneFootballState(state),
+        tick,
+        matchComplete,
+        lastRoundResult: lastRoundResult === null ? null : { ...lastRoundResult },
+      };
+    },
+    restore: (rawCp) => {
+      if (disposed) throw new Error('Native football session has been disposed');
+      const cp = rawCp as {
+        state: FootballState;
+        tick: number;
+        matchComplete: boolean;
+        lastRoundResult: { winner: number | null; draw: boolean; score: number | null } | null;
+      };
+      state = cloneFootballState(cp.state);
+      tick = cp.tick;
+      matchComplete = cp.matchComplete;
+      lastRoundResult = cp.lastRoundResult === null ? null : Object.freeze({ ...cp.lastRoundResult });
+    },
+  });
+  return handle;
 }
