@@ -19,10 +19,9 @@ Differential requirements and coverage limits are documented in [`validation/nat
 
 ## Retained utilities
 
+- `build-live-drift-local.ts`: bundles the in-browser local-engine drift userscript (used by `npm run build:drift-userscript`)
 - `format.ts`: formatter wrapper used by package commands
 - `generate-constants-manifest.ts`: generator for `manifests/backend-constants.json`
-- `local-ci.ts` and `local-ci.sh`: repository CI orchestration; not part of the supported native-core command surface
 - `check-webscript-ids.js`, `verify-*.js`: Webscript or map-exporter research checks
-- `_update_tests.js`, `fix_test.py`, `write_tests.js`, `dsp-cli.py`: one-off/legacy helpers with no current package command; inspect before reuse
 
 Do not delete or move retained tools solely because they are not imported by the native core. Some are referenced by historical research notes.
