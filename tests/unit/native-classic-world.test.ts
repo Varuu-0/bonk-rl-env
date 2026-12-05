@@ -6,7 +6,7 @@ import {
   type NativeClassicWorldResult,
 } from '../../src/core/native-classic-world';
 import { normalizeNativeMap, type NativeMapPhysics, type NativeMapSource } from '../../src/core/native-map-state';
-import type { PhysicsDisc } from '../../src/core/classic-physics';
+import { createClassicPhysics, type PhysicsDisc, type PhysicsPlatform } from '../../src/core/classic-physics';
 
 const worlds: NativeClassicWorld[] = [];
 afterEach(() => {
@@ -294,7 +294,7 @@ describe('unified native Classic/map world', () => {
     const world = makeWorld();
     const player = disc(0);
     expect(() => world.step(state(), [player], { 0: 32 })).toThrow(/secondary input/);
-    expect(() => world.step(state(), [player], { 0: 0 }, { mode: 'v' as any })).toThrow(/mode b/);
+    expect(() => world.step(state(), [player], { 0: 0 }, { mode: 'x' as any })).toThrow(/mode b/);
     expect(() => world.step(state(), [{ ...player, ds: 1 }], { 0: 0 })).toThrow(/non-Classic/);
     // Active force zones are now simulated (original :4940-4995); a full step
     // with an fz body must succeed rather than reject.
@@ -338,7 +338,6 @@ describe('unified native Classic/map world', () => {
     const activeRecharge = world.step(state(), [disc(0, { energy: 500 })], { 0: 32 }, { mode: 'ard' });
     expect(activeRecharge.discs[0]!.energy).toBe(508);
     expect(activeRecharge.discs[0]!.ds).toBe(0);
-
     // 2. Release fires arrow, resets energy to 500 and ds to 0, then steps projectile and kills in ard
     const shooter = disc(0, { x: 20, y: 23, ds: 100, da: 0, energy: 1000 });
     const target = disc(1, { x: 24, y: 23, energy: 500 });
@@ -447,5 +446,213 @@ describe('unified native Classic/map world', () => {
     const doorWithoutArrow = noArrowTick.physics.bodies[1]!;
     // With `fte: 0` stepping physically, the arrow slowed/supported the falling door on that tick unlike when absent
     expect(doorAfterFinalArrow.lv[1]).toBeLessThan(doorWithoutArrow.lv[1]);
+  });
+
+  describe('VTOL mode v', () => {
+    // Static arena shared by the parity comparison, expressed for both engines.
+    // The unified world normalizes authored pixel values by ppm (10 here), so
+    // every length/position below is multiplied by PPM to land on the same
+    // world-unit geometry the isolated ClassicPhysics slice consumes directly.
+    const PPM = 10;
+    const px = (value: number): number => value * PPM;
+    // Map pixels are centered on the native map origin before the ppm divide.
+    const worldPos = (x: number, y: number): [number, number] => [px(x) - 365, px(y) - 250];
+    const vtolState = (overrides: Record<string, unknown> = {}): NativeMapPhysics =>
+      state({
+        shapes: [
+          { type: 'bx', c: [0, 0], a: 0, w: px(40), h: px(2), sk: false },
+          { type: 'bx', c: [0, 0], a: 0, w: px(0.4), h: px(0.4), sk: false },
+        ],
+        fixtures: [fixture(), fixture({ sh: 1 })],
+        bodies: [body({ p: worldPos(36.5, 24) }), body({ p: worldPos(40, 22.7), fx: [1] })],
+        bro: [0, 1],
+        ...overrides,
+      });
+    const vtolPlatforms = (): PhysicsPlatform[] => [
+      {
+        id: 0,
+        bodyId: 0,
+        shape: 'box',
+        x: 36.5,
+        y: 24,
+        width: 40,
+        height: 2,
+        angle: 0,
+        color: 0,
+        friction: 0.5,
+        restitution: 0.2,
+        lethal: false,
+      },
+      {
+        id: 1,
+        bodyId: 1,
+        shape: 'box',
+        x: 40,
+        y: 22.7,
+        width: 0.4,
+        height: 0.4,
+        angle: 0,
+        color: 0,
+        friction: 0.5,
+        restitution: 0.2,
+        lethal: false,
+      },
+    ];
+    const classicOptions = { fly: false, noCollision: false, quality: 1 as const, simulate: true, mode: 'v' as const };
+
+    function expectSameDisc(a: PhysicsDisc | undefined, b: PhysicsDisc | undefined, label: string): void {
+      expect(a, `${label}: unified output`).toBeDefined();
+      expect(b, `${label}: classic output`).toBeDefined();
+      for (const field of ['x', 'y', 'xv', 'yv', 'angle', 'angularVelocity', 'energy'] as const) {
+        expect(a![field], `${label}.${field}`).toBeCloseTo(b![field], 12);
+      }
+      expect(a!.vt, `${label}.vt`).toBe(b!.vt);
+      expect(a!.heavy, `${label}.heavy`).toBe(b!.heavy);
+      expect(a!.alive, `${label}.alive`).toBe(b!.alive);
+    }
+
+    it('matches ClassicPhysics across every native vt state, rotation, heavy input and balance', () => {
+      const world = makeWorld();
+      const physics = createClassicPhysics();
+      try {
+        // (bits -> vt) follows the native priority order in vtolMoveType.
+        const cases: Array<[number, number]> = [
+          [0, 0],
+          [4, 3],
+          [1 | 4, 2],
+          [2 | 4, 1],
+          [8, 4],
+          [1 | 8, 6],
+          [2 | 8, 5],
+          [1, 2],
+          [2, 1],
+          [1 | 2, 3],
+        ];
+        for (const [bits, vt] of cases) {
+          for (const balance of [0, 40, -50]) {
+            const start = disc(0, { angle: 0.4, angularVelocity: 0.5 });
+            const unified = world.step(vtolState(), [start], { 0: bits }, { mode: 'v', balances: [balance] });
+            const classic = physics.step(
+              [start],
+              vtolPlatforms(),
+              { 0: bits },
+              { ...classicOptions, balances: [balance] },
+            );
+            expect(unified.discs[0]!.vt, `bits ${bits}`).toBe(vt);
+            expectSameDisc(unified.discs[0], classic[0], `bits ${bits} balance ${balance}`);
+          }
+        }
+        // Heavy input drains the meter identically in both engines.
+        const heavyUnified = world.step(vtolState(), [disc(0)], { 0: 16 }, { mode: 'v' });
+        const heavyClassic = physics.step([disc(0)], vtolPlatforms(), { 0: 16 }, classicOptions);
+        expectSameDisc(heavyUnified.discs[0], heavyClassic[0], 'heavy');
+        expect(heavyUnified.discs[0]!.energy).toBe(990);
+        // Secondary input (bit 5) is not a VTOL input.
+        expect(() => world.step(vtolState(), [disc(0)], { 0: 32 }, { mode: 'v' })).toThrow(/secondary input/);
+      } finally {
+        physics.dispose();
+      }
+    });
+
+    it('preserves vt and applies no thrust during the countdown (simulate: false)', () => {
+      const world = makeWorld();
+      const physics = createClassicPhysics();
+      try {
+        const countdown = vtolState();
+        countdown.ftu = 5;
+        const start = disc(0, { vt: 3 });
+        const unified = world.step(countdown, [start], { 0: 4 }, { mode: 'v', simulate: false });
+        const classic = physics.step([start], vtolPlatforms(), { 0: 4 }, { ...classicOptions, simulate: false });
+        expect(unified.discs[0]!.vt).toBe(3);
+        expect(classic[0]!.vt).toBe(3);
+        expect(unified.discs[0]!.yv).toBeCloseTo(classic[0]!.yv, 12);
+        // A held previous state with no input holds vt only while simulating.
+        const held = world.step(vtolState(), [disc(0, { vt: 3 })], { 0: 0 }, { mode: 'v' });
+        expect(held.discs[0]!.vt).toBe(0);
+      } finally {
+        physics.dispose();
+      }
+    });
+
+    it('keeps wing contacts off cap zones while the disc body still captures', () => {
+      const world = makeWorld();
+      // A cap zone whose fixture is a tall block that the wings (but not the
+      // body) reach: the wing contact is disabled so it neither bounces nor
+      // counts toward capture.
+      const capState = vtolState({
+        fixtures: [fixture(), fixture({ sh: 1 }), fixture({ sh: 1 })],
+        bodies: [
+          body({ p: worldPos(36.5, 24) }),
+          body({ p: worldPos(40, 22.7), fx: [1] }),
+          body({ p: worldPos(33.2, 22.7), fx: [2] }),
+        ],
+        bro: [0, 1, 2],
+      });
+      // Wings span x ±1.3 from the disc center while the body radius is 1. A disc
+      // at x = 31.8 lets only the right wing (reaching 33.1) overlap the cap block
+      // at x = 33.2 (left edge 33.0); the body (reaching 32.8) misses it.
+      const wingOnly = disc(0, { x: 31.8, y: 22.7, yv: 0 });
+      // Without a cap zone the same wing genuinely collides with the solid block.
+      const solid = world.step(capState, [wingOnly], { 0: 0 }, { mode: 'v' });
+      expect(solid.capZoneContacts).toEqual([]);
+      expect(solid.discs[0]!.x).toBeLessThan(31.8);
+      // As a cap zone the wing contact is disabled and never counted.
+      const result = world.step(
+        capState,
+        [wingOnly],
+        { 0: 0 },
+        { mode: 'v' },
+        { authoredCapZones: [{ ty: 1, l: 10, i: 2 }] },
+      );
+      expect(result.capZoneContacts).toEqual([]);
+      expect(result.capZones[0]!.p).toBe(0);
+      expect(result.discs[0]!.x).toBe(31.8);
+      expect(result.discs[0]!.xv).toBe(0);
+      // Disc body contact with a cap zone still records the contact.
+      const bodyCap = world.step(
+        capState,
+        [disc(0, { x: 32.4, y: 22.7, yv: 0 })],
+        { 0: 0 },
+        { mode: 'v' },
+        { authoredCapZones: [{ ty: 1, l: 10, i: 2 }] },
+      );
+      expect(bodyCap.capZoneContacts.length).toBeGreaterThan(0);
+      expect(bodyCap.capZones[0]!.p).toBe(1);
+    });
+
+    it('simulates VTOL against dynamic map bodies and force zones', () => {
+      const world = makeWorld();
+      // A kinematic mover drifting horizontally pushes the wing/disc.
+      const dynamicState = vtolState({
+        bodies: [
+          body({ p: worldPos(36.5, 24) }),
+          body({ s: { ...body().s, type: 'k' }, p: worldPos(36.7, 22.7), lv: [-5, 0], fx: [1] }),
+        ],
+        bro: [0, 1],
+      });
+      // The kinematic block starts touching the disc's right side and sweeps
+      // left into it, dragging the disc along (negative xv) while VTOL thrust
+      // still lifts it.
+      const hovering = disc(0, { x: 36.5, y: 22.7 });
+      const pushed = world.step(dynamicState, [hovering], { 0: 4 }, { mode: 'v' });
+      expect(pushed.discs[0]!.yv).toBeLessThan(0);
+      expect(pushed.discs[0]!.xv).toBeLessThan(0);
+      expect(pushed.physics.bodies[1]!.p[0]).toBeCloseTo(36.7 - 5 / 30, 12);
+      // Active upward force zone: the disc is launched while VTOL thrust still applies.
+      const fzState = vtolState({
+        bodies: [
+          body({ p: worldPos(36.5, 24) }),
+          body({
+            p: worldPos(36.5, 24),
+            fx: [1],
+            fz: { on: true, x: 0, y: -30, d: true, p: true, a: true, t: 0, cf: 0 },
+          }),
+        ],
+        bro: [0, 1],
+      });
+      const forced = world.step(fzState, [disc(0, { y: 23.3 })], { 0: 4 }, { mode: 'v' });
+      expect(forced.discs[0]!.yv).toBeLessThan(0);
+      expect(forced.discs[0]!.y).toBeLessThan(23.3);
+    });
   });
 });

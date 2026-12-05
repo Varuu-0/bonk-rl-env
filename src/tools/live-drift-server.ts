@@ -1,11 +1,10 @@
 import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as path from 'node:path';
-import { createClassicPhysics, type ClassicPhysics } from '../core/classic-physics';
 import { createNativeClassicWorld, type NativeClassicWorld } from '../core/native-classic-world';
 import { createNativeFootballSession } from '../core/native-football-session';
-import { nativeMapToArena, nativeMapToStaticArena } from '../core/native-map-session';
-import { createNativeModeSession, type NativeClassicMode } from '../core/native-mode-session';
+import { nativeMapToArena } from '../core/native-map-session';
+import { type NativeClassicMode } from '../core/native-mode-session';
 import {
   createNativeSession,
   restoreNativeSessionCheckpoint,
@@ -244,7 +243,6 @@ function toCountdownTicks(ftu: number | undefined): 5 | 60 | 90 {
 }
 
 let pooledDynamicWorld: NativeClassicWorld | null = null;
-let pooledClassicPhysics: ClassicPhysics | null = null;
 
 function getPooledDynamicWorld(): NativeClassicWorld {
   if (!pooledDynamicWorld) {
@@ -252,19 +250,6 @@ function getPooledDynamicWorld(): NativeClassicWorld {
     pooledDynamicWorld = { step: inner.step, dispose: () => {} };
   }
   return pooledDynamicWorld;
-}
-
-function getPooledClassicPhysics(): ClassicPhysics {
-  if (!pooledClassicPhysics) {
-    const inner = createClassicPhysics();
-    pooledClassicPhysics = {
-      step: inner.step,
-      stepWorld: inner.stepWorld,
-      stepDetailed: inner.stepDetailed,
-      dispose: () => {},
-    };
-  }
-  return pooledClassicPhysics;
 }
 
 function resolveMatchedSeed(
@@ -324,26 +309,6 @@ function createSessionFromReset(
   const teamsEnabled = Boolean(payload.teamsEnabled) || players.some((p) => p.team > 1);
   const classicMode: NativeClassicMode = VALID_MODES.has(mode as NativeClassicMode) ? (mode as NativeClassicMode) : 'b';
   const countdownTicks = toCountdownTicks(payload.ftu);
-
-  if (classicMode === 'v') {
-    const staticArena = nativeMapToStaticArena(payload.map);
-    const resolvedSeed = resolveSeed
-      ? resolveMatchedSeed(staticArena.spawns, players, seed, teamsEnabled, payload.discs)
-      : seed;
-    return {
-      session: createNativeModeSession({
-        arena: staticArena,
-        players,
-        seed: resolvedSeed,
-        teamsEnabled,
-        roundsToWin,
-        countdownTicks,
-        mode: classicMode,
-        physicsFactory: getPooledClassicPhysics,
-      }),
-      resolvedSeed,
-    };
-  }
 
   const arena = nativeMapToArena(payload.map, classicMode);
   const resolvedSeed = resolveSeed

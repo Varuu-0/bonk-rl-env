@@ -10452,1160 +10452,6 @@
   var TPS = 30;
   var DT = 1 / TPS;
 
-  // src/core/classic-physics.ts
-  var GRAVITY_Y = 20;
-  var BASE_DENSITY = 1 / Math.PI;
-  var MAX_FORCE = 12;
-  var FLY_FORCE = 20;
-  var HEAVY_MULTIPLIER = 3.7;
-  var DISC_DENSITY_FRICTION = 1337e-6;
-  var DISC_RESTITUTION = 0.95;
-  var DISC_LINEAR_DAMPING = 0.01;
-  var DISC_ANGULAR_DAMPING = 3.4;
-  var STATIC_CATEGORY = 4;
-  var WORLD_HALF_WIDTH = 730 / 2;
-  var WORLD_HALF_HEIGHT = 500 / 2;
-  var WORLD_FLOOR = 500;
-  var WORLD_RADIUS = 850;
-  var CANONICAL_DECIMAL_ID = /^(?:0|[1-9][0-9]*)$/;
-  var INPUT_LEFT = 1;
-  var INPUT_RIGHT = 2;
-  var INPUT_UP = 4;
-  var INPUT_DOWN = 8;
-  var INPUT_HEAVY = 16;
-  var INPUT_SECONDARY = 32;
-  var FOOT_HALF_WIDTH = 0.3;
-  var FOOT_HALF_HEIGHT = 0.2;
-  var FOOT_OFFSET_X = -1;
-  var FOOT_OFFSET_Y = 0;
-  var WING_DENSITY = 0.2;
-  var WING_FRICTION = 0.2;
-  var WING_RESTITUTION = 0.7;
-  var VTOL_IMPULSE = -0.8;
-  var VTOL_WEAK_IMPULSE = 0.2;
-  var ARROW_SPEED_BASE = 15;
-  var ARROW_MIN_ANGLE_SPEED = 4;
-  var ARROW_LIFETIME = 150;
-  var ARROW_HALF_WIDTH = 0.5;
-  var ARROW_HALF_HEIGHT = 0.25;
-  var ARROW_DENSITY = 2.5;
-  var ARROW_FRICTION = 0.5;
-  var ARROW_RESTITUTION = 1;
-  var ARROW_FIRE_ENERGY = 500;
-  var GRAPPLE_ENERGY_THRESHOLD = 500;
-  var GRAPPLE_ENERGY_DRAIN = 4;
-  var GRAPPLE_ENERGY_RECHARGE = 3;
-  var GRAPPLE_QUERY_RADIUS = 10;
-  var GRAPPLE_BREAK_IMPULSE = 300;
-  var GRAPPLE_SLACK_FREQUENCY = 0.01;
-  var GRAPPLE_SWING_FREQUENCY = 2;
-  var GRAPPLE_SWING_DAMPING = 0;
-  var PROJECTILE_FIELDS = /* @__PURE__ */ new Set(["x", "y", "xv", "yv", "a", "av", "fte", "did", "shid", "type", "team", "shootTeam"]);
-  var VTOL_VT = Object.freeze({
-    none: 0,
-    left: 1,
-    right: 2,
-    both: 3,
-    downboth: 4,
-    downleft: 5,
-    downright: 6
-  });
-  function vtolMoveType(bits) {
-    const up = (bits & INPUT_UP) !== 0;
-    const down = (bits & INPUT_DOWN) !== 0;
-    const left = (bits & INPUT_LEFT) !== 0;
-    const right = (bits & INPUT_RIGHT) !== 0;
-    if (up && left) return "right";
-    if (up && right) return "left";
-    if (up) return "both";
-    if (down && left) return "downright";
-    if (down && right) return "downleft";
-    if (down) return "downboth";
-    if (left && right) return "both";
-    if (left) return "right";
-    if (right) return "left";
-    return "none";
-  }
-  function wrapDegrees(value) {
-    return (value % 360 + 360) % 360;
-  }
-  function invalid(reason) {
-    throw new Error(`Invalid Classic physics input: ${reason}`);
-  }
-  function isRecord(value) {
-    if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-    const prototype = Object.getPrototypeOf(value);
-    return prototype === Object.prototype || prototype === null;
-  }
-  function ownData(value, key, label) {
-    const descriptor = Object.getOwnPropertyDescriptor(value, key);
-    if (descriptor === void 0 || !("value" in descriptor)) invalid(`${label}.${key} must be an own data property`);
-    return descriptor.value;
-  }
-  function finite(value, label) {
-    if (typeof value !== "number" || !Number.isFinite(value)) invalid(`${label} must be a finite number`);
-    return value;
-  }
-  function nonNegativeInteger(value, label) {
-    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
-      invalid(`${label} must be a nonnegative safe integer`);
-    }
-    return value;
-  }
-  function safeInteger(value, label) {
-    if (typeof value !== "number" || !Number.isSafeInteger(value)) invalid(`${label} must be a safe integer`);
-    return value;
-  }
-  function readBalances(value) {
-    if (!Array.isArray(value)) invalid("options.balances must be an array");
-    const balances = [];
-    for (let index = 0; index < value.length; index++) {
-      const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
-      if (descriptor === void 0) {
-        balances[index] = 0;
-        continue;
-      }
-      if (!("value" in descriptor)) invalid(`options.balances[${index}] must be an own data property`);
-      const balance = descriptor.value;
-      if (typeof balance !== "number" || !Number.isInteger(balance) || balance < -100 || balance > 100) {
-        invalid(`options.balances[${index}] must be an integer from -100 to 100`);
-      }
-      balances[index] = balance;
-    }
-    return balances;
-  }
-  function readOptions(value) {
-    if (!isRecord(value)) invalid("options must be a plain object");
-    for (const key of Reflect.ownKeys(value)) {
-      if (typeof key !== "string" || ![
-        "fly",
-        "noCollision",
-        "quality",
-        "simulate",
-        "balances",
-        "mode",
-        "teams",
-        "teamCollision",
-        "respawn",
-        "ppm"
-      ].includes(key)) {
-        invalid(`options has unsupported field ${String(key)}`);
-      }
-    }
-    const fly = ownData(value, "fly", "options");
-    const noCollision = ownData(value, "noCollision", "options");
-    const quality = ownData(value, "quality", "options");
-    const simulate = ownData(value, "simulate", "options");
-    const balances = Object.prototype.hasOwnProperty.call(value, "balances") ? readBalances(ownData(value, "balances", "options")) : [];
-    if (typeof fly !== "boolean") invalid("options.fly must be a boolean");
-    if (typeof noCollision !== "boolean") invalid("options.noCollision must be a boolean");
-    if (quality !== 1 && quality !== 2) invalid("options.quality must be 1 or 2");
-    if (typeof simulate !== "boolean") invalid("options.simulate must be a boolean");
-    const mode = Object.prototype.hasOwnProperty.call(value, "mode") ? ownData(value, "mode", "options") : "b";
-    if (mode !== "b" && mode !== "ar" && mode !== "ard" && mode !== "v" && mode !== "sp" && mode !== "bs")
-      invalid("options.mode is unsupported");
-    const teamsValue = Object.prototype.hasOwnProperty.call(value, "teams") ? ownData(value, "teams", "options") : void 0;
-    if (teamsValue !== void 0 && !Array.isArray(teamsValue)) invalid("options.teams must be an array");
-    const teams = [];
-    if (teamsValue !== void 0) {
-      for (let index = 0; index < teamsValue.length; index++) {
-        const descriptor = Object.getOwnPropertyDescriptor(teamsValue, String(index));
-        if (descriptor === void 0) continue;
-        if (!("value" in descriptor)) invalid(`options.teams[${index}] must be an own data property`);
-        teams[index] = safeInteger(descriptor.value, `options.teams[${index}]`);
-      }
-    }
-    const rawTeamCollision = Object.prototype.hasOwnProperty.call(value, "teamCollision") ? ownData(value, "teamCollision", "options") : false;
-    if (typeof rawTeamCollision !== "boolean") invalid("options.teamCollision must be a boolean");
-    const teamCollision = rawTeamCollision;
-    const rawRespawn = Object.prototype.hasOwnProperty.call(value, "respawn") ? ownData(value, "respawn", "options") : false;
-    if (typeof rawRespawn !== "boolean") invalid("options.respawn must be a boolean");
-    const rawPpm = Object.prototype.hasOwnProperty.call(value, "ppm") ? ownData(value, "ppm", "options") : void 0;
-    if (rawPpm !== void 0 && (typeof rawPpm !== "number" || !Number.isFinite(rawPpm) || rawPpm < 2 || rawPpm > 300)) {
-      invalid("options.ppm must be a finite number in [2, 300]");
-    }
-    return {
-      fly,
-      noCollision,
-      quality,
-      simulate,
-      balances,
-      mode,
-      teams,
-      teamCollision,
-      respawn: rawRespawn,
-      ppm: rawPpm
-    };
-  }
-  function readDiscs(value) {
-    if (!Array.isArray(value)) invalid("discs must be an array");
-    const seen = /* @__PURE__ */ new Set();
-    const discs = value.map((raw, index) => {
-      const label = `discs[${index}]`;
-      if (!isRecord(raw)) invalid(`${label} must be a plain object`);
-      const id = nonNegativeInteger(ownData(raw, "id", label), `${label}.id`);
-      if (seen.has(id)) invalid(`duplicate disc id ${id}`);
-      seen.add(id);
-      const x = finite(ownData(raw, "x", label), `${label}.x`);
-      const y = finite(ownData(raw, "y", label), `${label}.y`);
-      const xv = finite(ownData(raw, "xv", label), `${label}.xv`);
-      const yv = finite(ownData(raw, "yv", label), `${label}.yv`);
-      const angle = finite(ownData(raw, "angle", label), `${label}.angle`);
-      const angularVelocity = finite(ownData(raw, "angularVelocity", label), `${label}.angularVelocity`);
-      const radius = finite(ownData(raw, "radius", label), `${label}.radius`);
-      if (radius <= 0) invalid(`${label}.radius must be positive`);
-      const energy = finite(ownData(raw, "energy", label), `${label}.energy`);
-      const heavy = ownData(raw, "heavy", label);
-      const alive = ownData(raw, "alive", label);
-      if (typeof heavy !== "boolean") invalid(`${label}.heavy must be a boolean`);
-      if (typeof alive !== "boolean") invalid(`${label}.alive must be a boolean`);
-      const lhid = safeInteger(ownData(raw, "lhid", label), `${label}.lhid`);
-      const lht = safeInteger(ownData(raw, "lht", label), `${label}.lht`);
-      if (lht < 0 || lht > 120) invalid(`${label}.lht must be an integer in [0, 120]`);
-      const ds = raw.ds === void 0 ? 0 : safeInteger(ownData(raw, "ds", label), `${label}.ds`);
-      const da = raw.da === void 0 ? 270 : finite(ownData(raw, "da", label), `${label}.da`);
-      const vt = raw.vt === void 0 ? 0 : safeInteger(ownData(raw, "vt", label), `${label}.vt`);
-      if (ds < 0 || ds > 100 || da < 0 || da >= 360 || vt < 0 || vt > 6)
-        invalid(`${label} has invalid native mode state`);
-      const rawSwing = Object.prototype.hasOwnProperty.call(raw, "swing") ? ownData(raw, "swing", label) : void 0;
-      let swing;
-      if (rawSwing !== void 0) {
-        if (!isRecord(rawSwing)) invalid(`${label}.swing must be a plain object`);
-        for (const key of Reflect.ownKeys(rawSwing)) {
-          if (typeof key !== "string" || !["b", "p", "l"].includes(key))
-            invalid(`${label}.swing has unsupported field ${String(key)}`);
-        }
-        const swingB = nonNegativeInteger(ownData(rawSwing, "b", `${label}.swing`), `${label}.swing.b`);
-        const swingP = ownData(rawSwing, "p", `${label}.swing`);
-        if (!Array.isArray(swingP) || swingP.length !== 2) invalid(`${label}.swing.p must contain two numbers`);
-        const swingL = finite(ownData(rawSwing, "l", `${label}.swing`), `${label}.swing.l`);
-        if (swingL < 0) invalid(`${label}.swing.l must be nonnegative`);
-        swing = {
-          b: swingB,
-          p: [finite(swingP[0], `${label}.swing.p[0]`), finite(swingP[1], `${label}.swing.p[1]`)],
-          l: swingL
-        };
-      }
-      const hasSpawn = (key) => Object.prototype.hasOwnProperty.call(raw, key);
-      const sx = hasSpawn("sx") ? finite(ownData(raw, "sx", label), `${label}.sx`) : x;
-      const sy = hasSpawn("sy") ? finite(ownData(raw, "sy", label), `${label}.sy`) : y;
-      const sxv = hasSpawn("sxv") ? finite(ownData(raw, "sxv", label), `${label}.sxv`) : xv;
-      const syv = hasSpawn("syv") ? finite(ownData(raw, "syv", label), `${label}.syv`) : yv;
-      const ni = hasSpawn("ni") ? ownData(raw, "ni", label) : false;
-      if (typeof ni !== "boolean") invalid(`${label}.ni must be a boolean`);
-      return {
-        id,
-        x,
-        y,
-        xv,
-        yv,
-        angle,
-        angularVelocity,
-        radius,
-        energy,
-        heavy,
-        alive,
-        lhid,
-        lht,
-        sx,
-        sy,
-        sxv,
-        syv,
-        ni,
-        ds,
-        da,
-        vt,
-        ...swing === void 0 ? {} : { swing }
-      };
-    });
-    for (const disc of discs) {
-      if (disc.lhid === disc.id) {
-        invalid(`discs[lhid=${disc.lhid}] must be -1 or another native player id`);
-      }
-    }
-    return discs;
-  }
-  function readProjectiles(value, label) {
-    if (!Array.isArray(value)) invalid(`${label} must be an array`);
-    return value.map((raw, index) => {
-      const item = `${label}[${index}]`;
-      if (raw === void 0) return void 0;
-      if (!isRecord(raw)) invalid(`${item} must be a plain object`);
-      for (const key of Reflect.ownKeys(raw)) {
-        if (typeof key !== "string" || !PROJECTILE_FIELDS.has(key)) {
-          invalid(`${item} has unsupported field ${String(key)}`);
-        }
-      }
-      if (ownData(raw, "type", item) !== "arrow") invalid(`${item}.type is unsupported`);
-      const hasDid = Object.prototype.hasOwnProperty.call(raw, "did");
-      const hasShid = Object.prototype.hasOwnProperty.call(raw, "shid");
-      if (hasDid === hasShid) invalid(`${item} must provide exactly one of did or shid`);
-      const did = nonNegativeInteger(hasDid ? ownData(raw, "did", item) : ownData(raw, "shid", item), `${item}.did`);
-      const hasTeam = Object.prototype.hasOwnProperty.call(raw, "team");
-      const hasShootTeam = Object.prototype.hasOwnProperty.call(raw, "shootTeam");
-      if (hasTeam && hasShootTeam) invalid(`${item} must not provide both team and shootTeam`);
-      const team = hasTeam ? safeInteger(ownData(raw, "team", item), `${item}.team`) : hasShootTeam ? safeInteger(ownData(raw, "shootTeam", item), `${item}.shootTeam`) : 0;
-      return {
-        x: finite(ownData(raw, "x", item), `${item}.x`),
-        y: finite(ownData(raw, "y", item), `${item}.y`),
-        a: finite(ownData(raw, "a", item), `${item}.a`),
-        av: finite(ownData(raw, "av", item), `${item}.av`),
-        did,
-        xv: finite(ownData(raw, "xv", item), `${item}.xv`),
-        yv: finite(ownData(raw, "yv", item), `${item}.yv`),
-        fte: nonNegativeInteger(ownData(raw, "fte", item), `${item}.fte`),
-        type: "arrow",
-        team
-      };
-    });
-  }
-  function readFrame(value) {
-    if (value === void 0) return {};
-    if (!isRecord(value)) invalid("frame must be a plain object");
-    for (const key of Reflect.ownKeys(value)) {
-      if (typeof key !== "string" || key !== "projectiles") {
-        invalid(`frame has unsupported field ${String(key)}`);
-      }
-    }
-    if (!Object.prototype.hasOwnProperty.call(value, "projectiles")) return {};
-    return { projectiles: readProjectiles(ownData(value, "projectiles", "frame"), "frame.projectiles") };
-  }
-  function readPlatforms(value) {
-    if (!Array.isArray(value)) invalid("platforms must be an array");
-    return value.map((raw, index) => {
-      const label = `platforms[${index}]`;
-      if (!isRecord(raw)) invalid(`${label} must be a plain object`);
-      const id = nonNegativeInteger(ownData(raw, "id", label), `${label}.id`);
-      const bodyId = nonNegativeInteger(ownData(raw, "bodyId", label), `${label}.bodyId`);
-      const shape = ownData(raw, "shape", label);
-      if (shape !== "box" && shape !== "circle" && shape !== "polygon")
-        invalid(`${label}.shape must be "box", "circle" or "polygon"`);
-      const x = finite(ownData(raw, "x", label), `${label}.x`);
-      const y = finite(ownData(raw, "y", label), `${label}.y`);
-      const angle = finite(ownData(raw, "angle", label), `${label}.angle`);
-      const color = finite(ownData(raw, "color", label), `${label}.color`);
-      const friction = finite(ownData(raw, "friction", label), `${label}.friction`);
-      const restitution = finite(ownData(raw, "restitution", label), `${label}.restitution`);
-      if (friction > 1) invalid(`${label}.friction must be at most 1`);
-      if (restitution < 0) invalid(`${label}.restitution must be non-negative`);
-      const lethal = ownData(raw, "lethal", label);
-      if (typeof lethal !== "boolean") invalid(`${label}.lethal must be a boolean`);
-      const rawCapZone = Object.prototype.hasOwnProperty.call(raw, "capZone") ? ownData(raw, "capZone", label) : void 0;
-      const rawCapType = Object.prototype.hasOwnProperty.call(raw, "capType") ? ownData(raw, "capType", label) : void 0;
-      const capZone = rawCapZone === void 0 ? void 0 : nonNegativeInteger(rawCapZone, `${label}.capZone`);
-      const capType = rawCapType === void 0 ? void 0 : nonNegativeInteger(rawCapType, `${label}.capType`);
-      if (capZone === void 0 !== (capType === void 0))
-        invalid(`${label} capZone and capType must be supplied together`);
-      const rawNoGrapple = Object.prototype.hasOwnProperty.call(raw, "noGrapple") ? ownData(raw, "noGrapple", label) : void 0;
-      const rawInnerGrapple = Object.prototype.hasOwnProperty.call(raw, "innerGrapple") ? ownData(raw, "innerGrapple", label) : void 0;
-      if (rawNoGrapple !== void 0 && typeof rawNoGrapple !== "boolean")
-        invalid(`${label}.noGrapple must be a boolean`);
-      if (rawInnerGrapple !== void 0 && typeof rawInnerGrapple !== "boolean")
-        invalid(`${label}.innerGrapple must be a boolean`);
-      const grappleFlags = {
-        ...rawNoGrapple === void 0 ? {} : { noGrapple: rawNoGrapple },
-        ...rawInnerGrapple === void 0 ? {} : { innerGrapple: rawInnerGrapple }
-      };
-      const transformKeys = ["bodyX", "bodyY", "bodyAngle", "localX", "localY", "localAngle"];
-      const transforms = {};
-      const transformCount = transformKeys.filter((key) => Object.prototype.hasOwnProperty.call(raw, key)).length;
-      if (transformCount !== 0 && transformCount !== transformKeys.length) {
-        invalid(`${label} must provide all transforms or omit all of them`);
-      }
-      if (transformCount === transformKeys.length) {
-        for (const key of transformKeys) transforms[key] = finite(ownData(raw, key, label), `${label}.${key}`);
-      }
-      if (shape === "box") {
-        const width = finite(ownData(raw, "width", label), `${label}.width`);
-        const height = finite(ownData(raw, "height", label), `${label}.height`);
-        if (width <= 0 || height <= 0) invalid(`${label} box dimensions must be positive`);
-        return {
-          id,
-          bodyId,
-          shape,
-          x,
-          y,
-          width,
-          height,
-          angle,
-          color,
-          friction,
-          restitution,
-          lethal,
-          capZone,
-          capType,
-          ...transforms,
-          ...grappleFlags
-        };
-      }
-      if (shape === "polygon") {
-        const rawVertices = ownData(raw, "vertices", label);
-        if (!Array.isArray(rawVertices) || rawVertices.length < 3 || rawVertices.length > 100)
-          invalid(`${label}.vertices must contain 3..100 points`);
-        const vertices = rawVertices.map((rawVertex, index2) => {
-          if (!Array.isArray(rawVertex) || rawVertex.length !== 2)
-            invalid(`${label}.vertices[${index2}] must contain two numbers`);
-          return [
-            finite(rawVertex[0], `${label}.vertices[${index2}][0]`),
-            finite(rawVertex[1], `${label}.vertices[${index2}][1]`)
-          ];
-        });
-        return {
-          id,
-          bodyId,
-          shape,
-          x,
-          y,
-          vertices,
-          angle,
-          color,
-          friction,
-          restitution,
-          lethal,
-          capZone,
-          capType,
-          ...transforms,
-          ...grappleFlags
-        };
-      }
-      const radius = finite(ownData(raw, "radius", label), `${label}.radius`);
-      if (radius <= 0) invalid(`${label}.radius must be positive`);
-      return {
-        id,
-        bodyId,
-        shape,
-        x,
-        y,
-        radius,
-        angle,
-        color,
-        friction,
-        restitution,
-        lethal,
-        capZone,
-        capType,
-        ...transforms,
-        ...grappleFlags
-      };
-    });
-  }
-  function readInputs(value, discs) {
-    if (!isRecord(value)) invalid("inputs must be a plain object keyed by disc id");
-    if (Object.getOwnPropertySymbols(value).length > 0) invalid("symbol input keys are not supported");
-    const known = new Set(discs.map((disc) => disc.id));
-    const inputs = /* @__PURE__ */ new Map();
-    for (const key of Object.getOwnPropertyNames(value)) {
-      if (!CANONICAL_DECIMAL_ID.test(key)) invalid(`input key ${JSON.stringify(key)} is not a canonical decimal disc id`);
-      const id = Number(key);
-      if (!known.has(id)) invalid(`input for unknown disc id ${key}`);
-      const raw = ownData(value, key, "inputs");
-      if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 0 || raw > 63) {
-        invalid(`input for disc ${key} must be an integer in [0, 63]`);
-      }
-      inputs.set(id, raw);
-    }
-    for (const disc of discs) {
-      if (!inputs.has(disc.id)) invalid(`missing input for disc ${disc.id}`);
-    }
-    return inputs;
-  }
-  function platformTransforms(platform) {
-    if (platform.bodyX === void 0) {
-      return {
-        bodyX: platform.x,
-        bodyY: platform.y,
-        bodyAngle: platform.angle,
-        localX: 0,
-        localY: 0,
-        localAngle: 0
-      };
-    }
-    return {
-      bodyX: platform.bodyX,
-      bodyY: platform.bodyY,
-      bodyAngle: platform.bodyAngle,
-      localX: platform.localX,
-      localY: platform.localY,
-      localAngle: platform.localAngle
-    };
-  }
-  function clamp(value, minimum, maximum) {
-    return Math.max(Math.min(value, maximum), minimum);
-  }
-  function canonicalRadius(balance) {
-    return 1 + clamp((balance ?? 0) / 100, -0.95, 1);
-  }
-  function sortedDiscsForRelease(discs) {
-    return discs.slice().sort((a, b) => a.id - b.id);
-  }
-  function createClassicPhysics() {
-    const B = createBackend();
-    const Vec2 = B.Common.Math.b2Vec2;
-    let world = new B.Dynamics.b2World(new Vec2(0, GRAVITY_Y));
-    world.SetWarmStarting(false);
-    const listener = new B.Dynamics.b2ContactListener();
-    let lethalHits = /* @__PURE__ */ new Set();
-    let contactDiscs = /* @__PURE__ */ new Map();
-    let contactNoCollision = false;
-    let contactMode = "b";
-    let contactTeams = [];
-    let contactTeamCollision = false;
-    let swingCollideDestroyEvents = [];
-    let retainedSwings = /* @__PURE__ */ new Set();
-    let arrowContacts = [];
-    let capZoneContacts = [];
-    let capZoneTeamGoals = [];
-    const arrowContact = (contact, arrow, other) => {
-      if (other && other.type === "disc") {
-        const disc = contactDiscs.get(other.arrayID);
-        if (other.arrayID === arrow.discID || contactTeamCollision && disc && (contactTeams[disc.id] ?? 1) === arrow.team) {
-          contact.SetEnabled(false);
-          return;
-        }
-        arrow.hitDiscsThisStep.push(other.arrayID);
-        arrowContacts.push({ projectile: arrow.arrayID, disc: other.arrayID, world: false });
-        if (contactMode === "ard") lethalHits.add(other.arrayID);
-        return;
-      }
-      arrow.hitWorldThisStep = true;
-      arrowContacts.push({ projectile: arrow.arrayID, disc: null, world: true });
-    };
-    listener.BeginContact = (contact) => {
-      const fixtureA = contact.GetFixtureA();
-      const fixtureB = contact.GetFixtureB();
-      const dataA = fixtureA.GetUserData();
-      const dataB = fixtureB.GetUserData();
-      const bodyA = fixtureA.GetBody().GetUserData();
-      const bodyB = fixtureB.GetBody().GetUserData();
-      for (let index = 0; index < 2; index++) {
-        const subjectData = index === 0 ? dataA : dataB;
-        const body = index === 0 ? bodyA : bodyB;
-        const other = index === 0 ? bodyB : bodyA;
-        const otherData = index === 0 ? dataB : dataA;
-        if (body && body.type === "disc" && otherData && otherData.death === true) lethalHits.add(body.arrayID);
-        if (body && body.type === "disc" && other && other.type === "phys" && otherData && otherData.capzone === true) {
-          if (otherData.capType === 1 && subjectData && subjectData.type === "discbody") {
-            capZoneContacts.push({ zone: otherData.capID, fixtureId: otherData.fixtureID, disc: body.arrayID });
-            contact.SetEnabled(false);
-          } else if (subjectData && subjectData.type === "discwing") {
-            contact.SetEnabled(false);
-          }
-        }
-        if (body && body.type === "arrow" && other && other.type === "phys" && otherData && otherData.capzone === true) {
-          contact.SetEnabled(false);
-        }
-        if (body && body.type === "phys" && other && other.type === "phys" && otherData && otherData.capzone === true && otherData.capType !== 1) {
-          capZoneTeamGoals.push({ zone: otherData.capID, team: otherData.capType });
-          contact.SetEnabled(false);
-        }
-        if (body && body.type === "disc" && other && other.type === "disc") {
-          const discA = contactDiscs.get(body.arrayID);
-          const discB = contactDiscs.get(other.arrayID);
-          if (contactNoCollision || contactTeamCollision && discA && discB && (contactTeams[discA.id] ?? 1) === (contactTeams[discB.id] ?? 1)) {
-            contact.SetEnabled(false);
-          } else if (discA !== void 0 && discB !== void 0) {
-            if (discA.swing !== void 0 && retainedSwings.has(discA.id)) swingCollideDestroyEvents.push(discA.id);
-            if (discB.swing !== void 0 && retainedSwings.has(discB.id)) swingCollideDestroyEvents.push(discB.id);
-            discA.lhid = discB.id;
-            discB.lhid = discA.id;
-            discA.lht = 120;
-            discB.lht = 120;
-          }
-        }
-        if (body && body.type === "arrow") arrowContact(contact, body, other);
-      }
-    };
-    listener.PostSolve = (contact, impulse) => {
-      const bodyA = contact.GetFixtureA().GetBody();
-      const bodyB = contact.GetFixtureB().GetBody();
-      const dataA = bodyA.GetUserData();
-      const dataB = bodyB.GetUserData();
-      if (dataA?.type === "disc" && dataB?.type === "phys") dataA.impulsesThisStep += impulse.normalImpulses[0];
-      else if (dataA?.type === "phys" && dataB?.type === "disc") dataB.impulsesThisStep += impulse.normalImpulses[0];
-    };
-    let disposed = false;
-    function stepWorld(rawDiscs, rawPlatforms, rawInputs, rawOptions, rawFrame) {
-      if (disposed) throw new Error("Classic physics instance has been disposed");
-      const discs = readDiscs(rawDiscs);
-      const platforms = readPlatforms(rawPlatforms);
-      const transforms = platforms.map(platformTransforms);
-      const inputs = readInputs(rawInputs, discs);
-      const options = readOptions(rawOptions);
-      const frame = readFrame(rawFrame);
-      const projectiles = frame.projectiles?.map((projectile) => projectile === void 0 ? void 0 : { ...projectile }) ?? [];
-      if (projectiles.length > 0 && options.mode !== "ar" && options.mode !== "ard")
-        invalid("projectiles require Arrow mode");
-      if (options.mode !== "ar" && options.mode !== "ard" && options.mode !== "sp") {
-        for (const bits of inputs.values())
-          if (bits & INPUT_SECONDARY) invalid("secondary input requires Arrow or Grapple mode");
-      }
-      const releasedArrows = [];
-      if (options.simulate && (options.mode === "ar" || options.mode === "ard")) {
-        for (const disc of sortedDiscsForRelease(discs)) {
-          const bits = inputs.get(disc.id);
-          if (disc.alive && (bits & INPUT_SECONDARY) === 0 && disc.ds > 0) {
-            const angle = disc.da * (Math.PI / 180);
-            const speed = ARROW_SPEED_BASE + disc.ds;
-            releasedArrows.push({
-              x: disc.x + safeCos(angle),
-              y: disc.y + safeSin(angle),
-              a: angle,
-              av: 0,
-              did: disc.id,
-              xv: safeCos(angle) * speed,
-              yv: safeSin(angle) * speed,
-              fte: ARROW_LIFETIME,
-              type: "arrow",
-              team: options.teams[disc.id] ?? 1
-            });
-          }
-        }
-      }
-      const radii = new Map(discs.map((disc) => [disc.id, canonicalRadius(options.balances?.[disc.id])]));
-      for (const disc of discs) {
-        if (disc.lht !== 0) disc.lht -= 1;
-        if (disc.lht === 0) disc.lhid = -1;
-      }
-      const bodyTransforms = /* @__PURE__ */ new Map();
-      for (let index = 0; index < platforms.length; index++) {
-        const platform = platforms[index];
-        const transform = transforms[index];
-        const key = JSON.stringify([transform.bodyX, transform.bodyY, transform.bodyAngle]);
-        const existing = bodyTransforms.get(platform.bodyId);
-        if (existing !== void 0 && existing !== key) {
-          invalid("Shared static body requires matching explicit local transforms");
-        }
-        bodyTransforms.set(platform.bodyId, key);
-      }
-      world.novakReset();
-      if (world.GetGravity().y !== GRAVITY_Y) world.SetGravity(new Vec2(0, GRAVITY_Y));
-      contactDiscs = new Map(discs.map((disc) => [disc.id, disc]));
-      contactNoCollision = options.noCollision;
-      contactMode = options.mode;
-      contactTeams = options.teams;
-      contactTeamCollision = options.teamCollision;
-      swingCollideDestroyEvents = [];
-      retainedSwings = /* @__PURE__ */ new Set();
-      arrowContacts = [];
-      capZoneContacts = [];
-      capZoneTeamGoals = [];
-      world.SetContactListener(listener);
-      lethalHits = /* @__PURE__ */ new Set();
-      const Body = B.Dynamics.b2Body;
-      const CircleShape = B.Collision.Shapes.b2CircleShape;
-      const PolygonShape = B.Collision.Shapes.b2PolygonShape;
-      const BodyDef = B.Dynamics.b2BodyDef;
-      const FixtureDef = B.Dynamics.b2FixtureDef;
-      const sortedDiscs = discs.slice().sort((left, right) => left.id - right.id);
-      const created = /* @__PURE__ */ new Map();
-      const energies = /* @__PURE__ */ new Map();
-      const firedSwings = /* @__PURE__ */ new Set();
-      const arrowDrawStates = /* @__PURE__ */ new Map();
-      const vtolMoves = /* @__PURE__ */ new Map();
-      const projectileBodies = /* @__PURE__ */ new Map();
-      const projectileRecords = /* @__PURE__ */ new Map();
-      const releasedIds = new Set(releasedArrows.map((arrow) => arrow.did));
-      for (const [index, arrow] of projectiles.entries()) {
-        if (!arrow) continue;
-        const definition = new BodyDef();
-        definition.type = Body.b2_dynamicBody;
-        definition.position.Set(arrow.x, arrow.y);
-        const velocity = new Vec2(arrow.xv, arrow.yv);
-        if (velocity.Length() > ARROW_MIN_ANGLE_SPEED) {
-          definition.angle = safeATan2(arrow.yv, arrow.xv);
-          definition.angularVelocity = 0;
-        } else {
-          definition.angle = arrow.a;
-          definition.angularVelocity = arrow.av;
-        }
-        definition.angularDamping = 0;
-        definition.bullet = true;
-        definition.userData = {
-          type: arrow.type,
-          arrayID: index,
-          discID: arrow.did,
-          hitDiscsThisStep: [],
-          hitWorldThisStep: false,
-          destroyThisStep: false,
-          team: arrow.team,
-          fte: arrow.fte
-        };
-        const body = world.CreateBody(definition);
-        const shape = new PolygonShape();
-        shape.SetAsOrientedBox(ARROW_HALF_WIDTH, ARROW_HALF_HEIGHT, new Vec2(0, 0), 0);
-        const fixture = new FixtureDef();
-        fixture.shape = shape;
-        fixture.density = ARROW_DENSITY;
-        fixture.friction = ARROW_FRICTION;
-        fixture.restitution = ARROW_RESTITUTION;
-        fixture.userData = { type: arrow.type, arrayID: index };
-        body.CreateFixture(fixture);
-        body.SetLinearVelocity(velocity);
-        projectileBodies.set(index, body);
-        projectileRecords.set(index, definition.userData);
-      }
-      for (const disc of sortedDiscs) {
-        if (!disc.alive) continue;
-        const bits = inputs.get(disc.id);
-        const radius = radii.get(disc.id);
-        const heavy = (bits & INPUT_HEAVY) !== 0;
-        const arrowDrawing = (options.mode === "ar" || options.mode === "ard") && disc.ds !== 0;
-        arrowDrawStates.set(disc.id, arrowDrawing);
-        let energy = clamp(disc.energy, 0, 1e3);
-        const retainedSwing = options.mode === "sp" && disc.swing !== void 0 && (bits & INPUT_SECONDARY) !== 0;
-        if (retainedSwing) retainedSwings.add(disc.id);
-        if (options.mode === "b" || options.mode === "v") {
-          if (heavy) energy = Math.max(0, energy - 10);
-          else energy = Math.min(1e3, energy + 5);
-        } else if (options.mode === "sp") {
-          if (retainedSwing) {
-            energy = Math.max(0, energy - GRAPPLE_ENERGY_DRAIN);
-            if (energy < GRAPPLE_ENERGY_THRESHOLD) {
-              energy = 0;
-              disc.swing = void 0;
-            }
-          } else {
-            energy = Math.min(1e3, energy + GRAPPLE_ENERGY_RECHARGE);
-          }
-        } else if (options.simulate && (options.mode === "ar" || options.mode === "ard")) {
-          energy = Math.min(1e3, energy + 8);
-        }
-        if (releasedIds.has(disc.id)) {
-          energy = ARROW_FIRE_ENERGY;
-          disc.ds = 0;
-        }
-        energies.set(disc.id, releasedIds.has(disc.id) ? ARROW_FIRE_ENERGY : energy);
-        if (options.simulate && (options.mode === "ar" || options.mode === "ard") && (bits & INPUT_SECONDARY) !== 0 && energy === 1e3) {
-          if (disc.ds < 100) disc.ds = disc.ds + 1;
-          if ((bits & INPUT_LEFT) !== 0) disc.da = wrapDegrees(disc.da - 5);
-          if ((bits & INPUT_RIGHT) !== 0) disc.da = wrapDegrees(disc.da + 5);
-        }
-        if (options.mode === "v" && options.simulate) {
-          const move = vtolMoveType(bits);
-          vtolMoves.set(disc.id, move);
-          disc.vt = VTOL_VT[move];
-        }
-        const density = heavy && !arrowDrawing && options.mode !== "bs" ? BASE_DENSITY + HEAVY_MULTIPLIER * (energy / 1e3) * BASE_DENSITY : BASE_DENSITY;
-        const bodyDefinition = new BodyDef();
-        bodyDefinition.type = Body.b2_dynamicBody;
-        bodyDefinition.position.Set(disc.x, disc.y);
-        bodyDefinition.fixedRotation = options.mode !== "v";
-        bodyDefinition.linearDamping = DISC_LINEAR_DAMPING;
-        bodyDefinition.linearVelocity.Set(disc.xv, disc.yv);
-        bodyDefinition.angularVelocity = disc.angularVelocity;
-        bodyDefinition.angle = disc.angle;
-        bodyDefinition.angularDamping = DISC_ANGULAR_DAMPING;
-        bodyDefinition.bullet = true;
-        bodyDefinition.userData = { type: "disc", arrayID: disc.id, impulsesThisStep: 0 };
-        const body = world.CreateBody(bodyDefinition);
-        const fixtureDefinition = new FixtureDef();
-        fixtureDefinition.shape = new CircleShape(radius);
-        fixtureDefinition.density = density;
-        fixtureDefinition.friction = DISC_DENSITY_FRICTION;
-        fixtureDefinition.restitution = DISC_RESTITUTION;
-        fixtureDefinition.filter.categoryBits = 1;
-        fixtureDefinition.filter.maskBits = 65535;
-        fixtureDefinition.filter.groupIndex = 0;
-        fixtureDefinition.userData = { type: "discbody" };
-        body.CreateFixture(fixtureDefinition);
-        if (options.mode === "v") {
-          for (const offsetX of [FOOT_OFFSET_X, -FOOT_OFFSET_X]) {
-            const wingDefinition = new FixtureDef();
-            const wingShape = new PolygonShape();
-            wingShape.SetAsOrientedBox(
-              FOOT_HALF_WIDTH * radius,
-              FOOT_HALF_HEIGHT * radius,
-              new Vec2(offsetX * radius, FOOT_OFFSET_Y * radius),
-              0
-            );
-            wingDefinition.shape = wingShape;
-            wingDefinition.density = WING_DENSITY;
-            wingDefinition.friction = WING_FRICTION;
-            wingDefinition.restitution = WING_RESTITUTION;
-            wingDefinition.filter.categoryBits = 1;
-            wingDefinition.filter.maskBits = 65535;
-            wingDefinition.filter.groupIndex = 0;
-            wingDefinition.userData = { type: "discwing" };
-            body.CreateFixture(wingDefinition);
-          }
-        }
-        body.SetLinearVelocity(new Vec2(disc.xv, disc.yv));
-        created.set(disc.id, body);
-      }
-      const staticBodies = /* @__PURE__ */ new Map();
-      for (let platformIndex = 0; platformIndex < platforms.length; platformIndex++) {
-        const platform = platforms[platformIndex];
-        const transform = transforms[platformIndex];
-        let body = staticBodies.get(platform.bodyId);
-        if (!body) {
-          const bodyDefinition = new BodyDef();
-          bodyDefinition.type = Body.b2_staticBody;
-          bodyDefinition.position.Set(transform.bodyX, transform.bodyY);
-          bodyDefinition.angle = transform.bodyAngle;
-          bodyDefinition.userData = { type: "phys", arrayID: platform.bodyId };
-          body = world.CreateBody(bodyDefinition);
-          staticBodies.set(platform.bodyId, body);
-        }
-        const fixtureDefinition = new FixtureDef();
-        if (platform.shape === "box") {
-          const shape = new PolygonShape();
-          const halfWidth = platform.width / 2;
-          const halfHeight = platform.height / 2;
-          const cos = safeCos(transform.localAngle);
-          const sin = safeSin(transform.localAngle);
-          const vertices = [
-            [halfWidth, -halfHeight],
-            [halfWidth, halfHeight],
-            [-halfWidth, halfHeight],
-            [-halfWidth, -halfHeight]
-          ].map(([x, y]) => new Vec2(cos * x - sin * y + transform.localX, sin * x + cos * y + transform.localY));
-          shape.SetAsArray(vertices);
-          fixtureDefinition.shape = shape;
-        } else if (platform.shape === "circle") {
-          fixtureDefinition.shape = new CircleShape(platform.radius);
-          fixtureDefinition.shape.SetLocalPosition(new Vec2(transform.localX, transform.localY));
-        } else {
-          const shape = new PolygonShape();
-          shape.SetAsArray(platform.vertices.map(([x, y]) => new Vec2(x + transform.localX, y + transform.localY)));
-          fixtureDefinition.shape = shape;
-        }
-        fixtureDefinition.friction = platform.friction;
-        fixtureDefinition.restitution = platform.restitution;
-        fixtureDefinition.filter.categoryBits = STATIC_CATEGORY;
-        fixtureDefinition.filter.maskBits = 65535;
-        fixtureDefinition.filter.groupIndex = 0;
-        fixtureDefinition.userData = {
-          type: "phys",
-          death: platform.lethal,
-          fixtureID: platform.id,
-          ...platform.capZone === void 0 ? {} : { capzone: true, capID: platform.capZone, capType: platform.capType },
-          ...platform.noGrapple === true ? { noGrapple: true } : {},
-          ...platform.innerGrapple === true ? { innerGrapple: true } : {}
-        };
-        body.CreateFixture(fixtureDefinition);
-      }
-      if (options.mode === "sp") {
-        for (const disc of sortedDiscs) {
-          if (!disc.alive || disc.swing === void 0 || !retainedSwings.has(disc.id)) continue;
-          const discBody = created.get(disc.id);
-          const targetBody = staticBodies.get(disc.swing.b);
-          if (discBody === void 0 || targetBody === void 0) continue;
-          const anchorWorld = targetBody.GetWorldPoint(new Vec2(disc.swing.p[0], disc.swing.p[1]));
-          const discPosition = discBody.GetPosition();
-          const distanceFromPlayer = Math.sqrt(
-            (discPosition.x - anchorWorld.x) ** 2 + (discPosition.y - anchorWorld.y) ** 2
-          );
-          const jointDefinition = new B.Dynamics.Joints.b2DistanceJointDef();
-          jointDefinition.bodyA = discBody;
-          jointDefinition.bodyB = targetBody;
-          jointDefinition.localAnchorA.Set(0, 0);
-          jointDefinition.localAnchorB.Set(disc.swing.p[0], disc.swing.p[1]);
-          jointDefinition.length = disc.swing.l;
-          jointDefinition.frequencyHz = distanceFromPlayer < disc.swing.l ? GRAPPLE_SLACK_FREQUENCY : GRAPPLE_SWING_FREQUENCY;
-          jointDefinition.dampingRatio = GRAPPLE_SWING_DAMPING;
-          jointDefinition.collideConnected = true;
-          world.CreateJoint(jointDefinition);
-        }
-      }
-      if (options.simulate) {
-        for (const disc of sortedDiscs) {
-          if (!disc.alive) continue;
-          const bits = inputs.get(disc.id);
-          const body = created.get(disc.id);
-          const radius = radii.get(disc.id);
-          const radiusSquared = Math.PI * radius * radius / (Math.PI * 1 * 1);
-          const arrowDrawing = arrowDrawStates.get(disc.id);
-          if (options.mode !== "v" && !arrowDrawing) {
-            const force = new Vec2(0, 0);
-            const maximum = (options.fly ? FLY_FORCE : MAX_FORCE) * radiusSquared;
-            if ((bits & INPUT_UP) !== 0) force.y = -maximum;
-            else if ((bits & INPUT_DOWN) !== 0) force.y = maximum;
-            if ((bits & INPUT_LEFT) !== 0) force.x = -maximum;
-            else if ((bits & INPUT_RIGHT) !== 0) force.x = maximum;
-            if ((bits & INPUT_HEAVY) !== 0) force.Multiply(0.7);
-            body.ApplyForce(force, body.GetWorldCenter());
-          }
-          if (options.mode === "v" && options.simulate) {
-            const move = vtolMoves.get(disc.id) ?? "none";
-            if (move !== "none") {
-              const down = move === "downboth" || move === "downleft" || move === "downright";
-              const strength = (down ? -VTOL_IMPULSE : VTOL_IMPULSE) * radiusSquared;
-              const weakStrength = strength * VTOL_WEAK_IMPULSE;
-              const fullImpulse = body.GetWorldVector(new Vec2(0, strength));
-              const weakImpulse = body.GetWorldVector(new Vec2(0, weakStrength));
-              const leftPoint = body.GetWorldPoint(
-                new Vec2(FOOT_OFFSET_X * radiusSquared, FOOT_OFFSET_Y * radiusSquared)
-              );
-              const rightPoint = body.GetWorldPoint(
-                new Vec2(-FOOT_OFFSET_X * radiusSquared, FOOT_OFFSET_Y * radiusSquared)
-              );
-              if (move === "both" || move === "downboth") {
-                body.ApplyImpulse(fullImpulse, leftPoint);
-                body.ApplyImpulse(fullImpulse, rightPoint);
-              } else if (move === "left" || move === "downright") {
-                body.ApplyImpulse(fullImpulse, leftPoint);
-                body.ApplyImpulse(weakImpulse, rightPoint);
-              } else {
-                body.ApplyImpulse(weakImpulse, leftPoint);
-                body.ApplyImpulse(fullImpulse, rightPoint);
-              }
-            }
-          }
-          if (options.mode === "sp" && disc.swing === void 0 && (bits & INPUT_SECONDARY) !== 0 && energies.get(disc.id) > GRAPPLE_ENERGY_THRESHOLD) {
-            const discPosition = new Vec2(disc.x, disc.y);
-            const candidates = [];
-            const aabb = new B.Collision.b2AABB();
-            aabb.lowerBound = new Vec2(discPosition.x - GRAPPLE_QUERY_RADIUS, discPosition.y - GRAPPLE_QUERY_RADIUS);
-            aabb.upperBound = new Vec2(discPosition.x + GRAPPLE_QUERY_RADIUS, discPosition.y + GRAPPLE_QUERY_RADIUS);
-            world.QueryAABB((fixture) => {
-              const bodyData = fixture.GetBody().GetUserData();
-              const fixtureData = fixture.GetUserData();
-              if (bodyData?.type !== "phys" || fixtureData?.capzone === true || fixtureData?.noGrapple === true)
-                return true;
-              candidates.push(fixture);
-              return true;
-            }, aabb);
-            const scored = [];
-            for (const fixture of candidates) {
-              const shape = fixture.GetShape();
-              const targetBody = fixture.GetBody();
-              if (shape.GetType() === 0) {
-                const center = targetBody.GetWorldPoint(shape.GetLocalPosition());
-                const offset = new Vec2(discPosition.x - center.x, discPosition.y - center.y);
-                const centerDistance = offset.Length();
-                const hitLength = centerDistance - shape.GetRadius();
-                if (hitLength < GRAPPLE_QUERY_RADIUS) {
-                  const hitRatio = centerDistance > 0 ? hitLength / centerDistance : 0;
-                  const anchor = new Vec2(discPosition.x - offset.x * hitRatio, discPosition.y - offset.y * hitRatio);
-                  scored.push({ body: targetBody, fixture, wp: anchor, d: hitLength });
-                }
-              } else {
-                const vertices = shape.GetVertices();
-                for (let vertexIndex = 0; vertexIndex < vertices.length; vertexIndex++) {
-                  const nextIndex = vertexIndex + 1 >= vertices.length ? 0 : vertexIndex + 1;
-                  const start = targetBody.GetWorldPoint(vertices[vertexIndex]);
-                  const end = targetBody.GetWorldPoint(vertices[nextIndex]);
-                  const segmentX = end.x - start.x;
-                  const segmentY = end.y - start.y;
-                  const lengthSquared = segmentX * segmentX + segmentY * segmentY;
-                  let ratio = lengthSquared > 0 ? ((discPosition.x - start.x) * segmentX + (discPosition.y - start.y) * segmentY) / lengthSquared : 0;
-                  ratio = Math.max(0, Math.min(1, ratio));
-                  const projection = new Vec2(start.x + segmentX * ratio, start.y + segmentY * ratio);
-                  const distance = Math.sqrt((projection.x - discPosition.x) ** 2 + (projection.y - discPosition.y) ** 2);
-                  if (distance < GRAPPLE_QUERY_RADIUS) {
-                    scored.push({ body: targetBody, fixture, wp: projection, d: distance });
-                  }
-                }
-              }
-            }
-            scored.sort((left, right) => left.d - right.d);
-            for (const candidate of scored) {
-              if (candidate.fixture.GetUserData()?.innerGrapple === true || candidate.fixture.TestPoint(discPosition) === false) {
-                const localPoint = candidate.body.GetLocalPoint(candidate.wp);
-                disc.swing = {
-                  b: candidate.body.GetUserData().arrayID,
-                  p: [localPoint.x, localPoint.y],
-                  l: Math.sqrt((candidate.wp.x - discPosition.x) ** 2 + (candidate.wp.y - discPosition.y) ** 2)
-                };
-                firedSwings.add(disc.id);
-                break;
-              }
-            }
-          }
-          if ((bits & INPUT_UP) !== 0 && Math.abs(body.GetLinearVelocity().y) < 4) {
-            const start = new Vec2(disc.x, disc.y);
-            const end = new Vec2(disc.x, disc.y + (radius + 0.15));
-            world.RayCast(
-              (fixture) => {
-                const bodyData = fixture.GetBody().GetUserData();
-                if (!bodyData || bodyData.type !== "phys") return -1;
-                const fixtureData = fixture.GetUserData();
-                const maskBits = fixture.GetFilterData().maskBits;
-                const collidesWithDisc = (1 & maskBits) === 1;
-                if (!fixtureData || fixtureData.death === true || !collidesWithDisc) return -1;
-                body.GetLinearVelocity().y -= 10;
-                return 0;
-              },
-              start,
-              end
-            );
-          }
-        }
-        const velocityIterations = options.quality === 2 ? 15 : 2;
-        const positionIterations = options.quality === 2 ? 15 : 6;
-        world.Step(DT, velocityIterations, positionIterations);
-      }
-      world.ClearForces();
-      const deathCauses = /* @__PURE__ */ new Map();
-      for (const disc of discs) {
-        if (!disc.alive || !lethalHits.has(disc.id)) continue;
-        deathCauses.set(disc.id, options.mode === "ard" ? "arrow" : "lethal-contact");
-      }
-      if (options.ppm !== void 0) {
-        const floor = WORLD_FLOOR / options.ppm;
-        const radius = WORLD_RADIUS / options.ppm;
-        const centerX = WORLD_HALF_WIDTH / options.ppm;
-        const centerY = WORLD_HALF_HEIGHT / options.ppm;
-        for (const disc of discs) {
-          if (!disc.alive) continue;
-          const body = created.get(disc.id);
-          if (body === void 0) continue;
-          const position = body.GetPosition();
-          const radial = Math.sqrt((position.x - centerX) ** 2 + (position.y - centerY) ** 2);
-          if (position.y > floor || radial > radius) deathCauses.set(disc.id, "out-of-world");
-        }
-      }
-      const output = discs.map((disc) => {
-        const body = created.get(disc.id);
-        if (body === void 0) {
-          return { ...disc, radius: radii.get(disc.id), ni: false };
-        }
-        const cause = deathCauses.get(disc.id);
-        const respawned = cause !== void 0 && cause !== "capture" && options.respawn === true;
-        const x = respawned ? disc.sx : body.GetPosition().x;
-        const y = respawned ? disc.sy : body.GetPosition().y;
-        const xv = respawned ? disc.sxv : body.GetLinearVelocity().x;
-        const yv = respawned ? disc.syv : body.GetLinearVelocity().y;
-        let swing;
-        let energy = energies.get(disc.id);
-        if (options.mode === "sp") {
-          if (retainedSwings.has(disc.id)) {
-            const impulse = body.GetUserData().impulsesThisStep;
-            if (!swingCollideDestroyEvents.includes(disc.id) && impulse < GRAPPLE_BREAK_IMPULSE) {
-              swing = disc.swing;
-            } else {
-              energy = 0;
-            }
-          } else if (firedSwings.has(disc.id)) {
-            swing = disc.swing;
-          }
-          if (respawned) swing = void 0;
-        }
-        return {
-          id: disc.id,
-          x,
-          y,
-          xv,
-          yv,
-          angle: body.GetAngle(),
-          angularVelocity: body.GetAngularVelocity(),
-          radius: radii.get(disc.id),
-          energy,
-          heavy: (inputs.get(disc.id) & INPUT_HEAVY) !== 0,
-          alive: disc.alive && (cause === void 0 || respawned),
-          lhid: disc.lhid,
-          lht: disc.lht,
-          sx: disc.sx,
-          sy: disc.sy,
-          sxv: disc.sxv,
-          syv: disc.syv,
-          ni: respawned,
-          ds: disc.ds,
-          da: disc.da,
-          vt: disc.vt,
-          ...swing === void 0 ? {} : { swing }
-        };
-      });
-      const outputProjectiles = Array.from(
-        { length: projectiles.length },
-        () => void 0
-      );
-      projectiles.forEach((arrow, index) => {
-        if (!arrow) return;
-        const record5 = projectileRecords.get(index);
-        const body = projectileBodies.get(index);
-        if (!body || !record5 || record5.destroyThisStep || record5.fte <= 0) return;
-        outputProjectiles[index] = {
-          x: body.GetPosition().x,
-          y: body.GetPosition().y,
-          xv: body.GetLinearVelocity().x,
-          yv: body.GetLinearVelocity().y,
-          a: body.GetAngle(),
-          av: body.GetAngularVelocity(),
-          did: arrow.did,
-          fte: Math.max(0, arrow.fte - 1),
-          type: arrow.type,
-          team: arrow.team
-        };
-      });
-      while (outputProjectiles.length > 0 && outputProjectiles[outputProjectiles.length - 1] === void 0)
-        outputProjectiles.pop();
-      outputProjectiles.push(...releasedArrows);
-      const outputPlatforms = Object.freeze(
-        platforms.map((platform, index) => {
-          const transform = transforms[index];
-          const body = staticBodies.get(platform.bodyId);
-          const position = body.GetPosition();
-          const bodyX = position.x;
-          const bodyY = position.y;
-          const bodyAngle = body.GetAngle();
-          const cos = safeCos(bodyAngle);
-          const sin = safeSin(bodyAngle);
-          return Object.freeze({
-            id: platform.id,
-            bodyId: platform.bodyId,
-            shape: platform.shape,
-            ...platform.shape === "box" ? { width: platform.width, height: platform.height } : platform.shape === "circle" ? { radius: platform.radius } : { vertices: platform.vertices.map((vertex) => [...vertex]) },
-            bodyX,
-            bodyY,
-            bodyAngle,
-            localX: transform.localX,
-            localY: transform.localY,
-            localAngle: transform.localAngle,
-            x: bodyX + cos * transform.localX - sin * transform.localY,
-            y: bodyY + sin * transform.localX + cos * transform.localY,
-            angle: bodyAngle + transform.localAngle,
-            color: platform.color,
-            friction: platform.friction,
-            restitution: platform.restitution,
-            lethal: platform.lethal,
-            ...platform.capZone === void 0 ? {} : { capZone: platform.capZone, capType: platform.capType },
-            ...platform.noGrapple === true ? { noGrapple: true } : {},
-            ...platform.innerGrapple === true ? { innerGrapple: true } : {}
-          });
-        })
-      );
-      while (world.GetBodyList()) world.DestroyBody(world.GetBodyList());
-      while (world.GetJointList()) world.DestroyJoint(world.GetJointList());
-      const hits = output.filter((disc) => disc.lht > 0 && disc.lhid >= 0).map((disc) => Object.freeze({ player: disc.id, other: disc.lhid }));
-      const deaths = Array.from(deathCauses, ([id, cause]) => {
-        const body = created.get(id);
-        const position = body?.GetPosition();
-        const velocity = body?.GetLinearVelocity();
-        return Object.freeze({
-          id,
-          cause,
-          ...body === void 0 ? {} : { x: position.x, y: position.y, xv: velocity.x, yv: velocity.y }
-        });
-      });
-      return {
-        discs: output,
-        platforms: outputPlatforms,
-        projectiles: outputProjectiles,
-        arrowContacts,
-        capZoneContacts,
-        capZoneTeamGoals,
-        hits,
-        deaths
-      };
-    }
-    function step(discs, platforms, inputs, options, frame) {
-      return stepWorld(discs, platforms, inputs, options, frame).discs;
-    }
-    return {
-      step,
-      stepWorld,
-      stepDetailed: stepWorld,
-      dispose() {
-        if (disposed) return;
-        disposed = true;
-        lethalHits = /* @__PURE__ */ new Set();
-        world.novakReset();
-        world = null;
-      }
-    };
-  }
-
   // src/core/native-map-state.ts
   function fail(reason) {
     throw new Error(`Invalid native map state: ${reason}`);
@@ -12162,7 +11008,7 @@
   }
 
   // src/core/native-world.ts
-  function invalid2(reason) {
+  function invalid(reason) {
     throw new Error(`Invalid native world input: ${reason}`);
   }
   function nativeShapeExtent(shape, shapeIndex, shrink) {
@@ -12263,10 +11109,10 @@
         bodies[index] = body;
         for (const fixtureIndex of state.fx) {
           const fixtureState = physics.fixtures[fixtureIndex];
-          if (!fixtureState) invalid2(`body ${index} references missing fixture ${fixtureIndex}`);
+          if (!fixtureState) invalid(`body ${index} references missing fixture ${fixtureIndex}`);
           if (fixtureState.np) continue;
           const shape = shapes[fixtureState.sh];
-          if (!shape) invalid2(`fixture ${fixtureIndex} references missing shape ${fixtureState.sh}`);
+          if (!shape) invalid(`fixture ${fixtureIndex} references missing shape ${fixtureState.sh}`);
           const fixture = new FixtureDef();
           const baseFriction = fixtureState.fr !== null ? fixtureState.fr : state.s.fric;
           const negative = fixtureState.fp !== null ? fixtureState.fp : state.s.fricp;
@@ -12311,7 +11157,7 @@
     function createJoint(joint, bodies, ground) {
       const bodyA = joint.ba === -1 ? ground : bodies[joint.ba];
       const bodyB = joint.bb === -1 ? ground : bodies[joint.bb];
-      if (!bodyA || !bodyB) invalid2("joint references a missing body");
+      if (!bodyA || !bodyB) invalid("joint references a missing body");
       if (joint.type === "rv") {
         const definition2 = new RevoluteJointDef();
         definition2.bodyA = bodyA;
@@ -12435,20 +11281,20 @@
       return world.CreateJoint(definition);
     }
     function readOptions3(options, physics) {
-      if (options === null || typeof options !== "object" || Array.isArray(options)) invalid2("options must be an object");
+      if (options === null || typeof options !== "object" || Array.isArray(options)) invalid("options must be an object");
       for (const key of Reflect.ownKeys(options)) {
         if (typeof key !== "string" || !["simulate", "quality", "deltaMs", "stepScale"].includes(key))
-          invalid2(`unsupported option ${String(key)}`);
+          invalid(`unsupported option ${String(key)}`);
       }
       const simulate = options.simulate ?? physics.ftu === -1;
       const quality = options.quality ?? 1;
       const deltaMs = options.deltaMs ?? 30;
       const stepScale = options.stepScale ?? 1;
-      if (typeof simulate !== "boolean") invalid2("simulate must be boolean");
-      if (quality !== 1 && quality !== 2) invalid2("quality must be 1 or 2");
-      if (!Number.isFinite(deltaMs) || deltaMs === 0) invalid2("deltaMs must be finite and nonzero");
+      if (typeof simulate !== "boolean") invalid("simulate must be boolean");
+      if (quality !== 1 && quality !== 2) invalid("quality must be 1 or 2");
+      if (!Number.isFinite(deltaMs) || deltaMs === 0) invalid("deltaMs must be finite and nonzero");
       if (!Number.isSafeInteger(stepScale) || stepScale < 1 || stepScale > 120)
-        invalid2("stepScale must be an integer in [1, 120]");
+        invalid("stepScale must be an integer in [1, 120]");
       return { simulate, quality, deltaMs, stepScale };
     }
     function step(rawPhysics, rawOptions = {}, composition = {}) {
@@ -12459,10 +11305,10 @@
       );
       const options = readOptions3(rawOptions, physics);
       if (composition === null || typeof composition !== "object" || Array.isArray(composition))
-        invalid2("composition must be an object");
+        invalid("composition must be an object");
       for (const key of Reflect.ownKeys(composition)) {
         if (typeof key !== "string" || !["build", "afterMap", "buildProjectiles", "beforeStep", "extract", "afterExtract"].includes(key))
-          invalid2(`unsupported composition callback ${String(key)}`);
+          invalid(`unsupported composition callback ${String(key)}`);
       }
       for (const callback of [
         composition.build,
@@ -12472,7 +11318,7 @@
         composition.extract,
         composition.afterExtract
       ]) {
-        if (callback !== void 0 && typeof callback !== "function") invalid2("composition callbacks must be functions");
+        if (callback !== void 0 && typeof callback !== "function") invalid("composition callbacks must be functions");
       }
       const applyConstantForce = physics.ftu === -1;
       const output = cloneNativeMapPhysics(physics);
@@ -12613,41 +11459,75 @@
     "radialBounds",
     "knownPlayerIds"
   ]);
-  var CANONICAL_DECIMAL_ID2 = /^(?:0|[1-9][0-9]*)$/;
-  var INPUT_LEFT2 = 1;
-  var INPUT_RIGHT2 = 2;
-  var INPUT_UP2 = 4;
-  var INPUT_DOWN2 = 8;
-  var INPUT_HEAVY2 = 16;
-  var INPUT_SECONDARY2 = 32;
-  var ARROW_SPEED_BASE2 = 15;
+  var CANONICAL_DECIMAL_ID = /^(?:0|[1-9][0-9]*)$/;
+  var INPUT_LEFT = 1;
+  var INPUT_RIGHT = 2;
+  var INPUT_UP = 4;
+  var INPUT_DOWN = 8;
+  var INPUT_HEAVY = 16;
+  var INPUT_SECONDARY = 32;
+  var ARROW_SPEED_BASE = 15;
   var ARROW_SPAWN_OFFSET = 1;
-  var ARROW_MIN_ANGLE_SPEED2 = 4;
-  var ARROW_LIFETIME2 = 150;
-  var ARROW_HALF_WIDTH2 = 0.5;
-  var ARROW_HALF_HEIGHT2 = 0.25;
-  var ARROW_DENSITY2 = 2.5;
-  var ARROW_FRICTION2 = 0.5;
-  var ARROW_RESTITUTION2 = 1;
-  var ARROW_FIRE_ENERGY2 = 500;
+  var ARROW_MIN_ANGLE_SPEED = 4;
+  var ARROW_LIFETIME = 150;
+  var ARROW_HALF_WIDTH = 0.5;
+  var ARROW_HALF_HEIGHT = 0.25;
+  var ARROW_DENSITY = 2.5;
+  var ARROW_FRICTION = 0.5;
+  var ARROW_RESTITUTION = 1;
+  var ARROW_FIRE_ENERGY = 500;
   var ARROW_ENERGY_RECHARGE = 8;
-  var PROJECTILE_FIELDS2 = /* @__PURE__ */ new Set(["x", "y", "xv", "yv", "a", "av", "fte", "did", "shid", "type", "team", "shootTeam"]);
-  function wrapDegrees2(value) {
+  var FOOT_HALF_WIDTH = 0.3;
+  var FOOT_HALF_HEIGHT = 0.2;
+  var FOOT_OFFSET_X = -1;
+  var FOOT_OFFSET_Y = 0;
+  var WING_DENSITY = 0.2;
+  var WING_FRICTION = 0.2;
+  var WING_RESTITUTION = 0.7;
+  var VTOL_IMPULSE = -0.8;
+  var VTOL_WEAK_IMPULSE = 0.2;
+  var PROJECTILE_FIELDS = /* @__PURE__ */ new Set(["x", "y", "xv", "yv", "a", "av", "fte", "did", "shid", "type", "team", "shootTeam"]);
+  var VTOL_VT = Object.freeze({
+    none: 0,
+    left: 1,
+    right: 2,
+    both: 3,
+    downboth: 4,
+    downleft: 5,
+    downright: 6
+  });
+  function vtolMoveType(bits) {
+    const up = (bits & INPUT_UP) !== 0;
+    const down = (bits & INPUT_DOWN) !== 0;
+    const left = (bits & INPUT_LEFT) !== 0;
+    const right = (bits & INPUT_RIGHT) !== 0;
+    if (up && left) return "right";
+    if (up && right) return "left";
+    if (up) return "both";
+    if (down && left) return "downright";
+    if (down && right) return "downleft";
+    if (down) return "downboth";
+    if (left && right) return "both";
+    if (left) return "right";
+    if (right) return "left";
+    return "none";
+  }
+  function wrapDegrees(value) {
     return (value % 360 + 360) % 360;
   }
-  function invalid3(reason) {
+  function invalid2(reason) {
     throw new Error(`Invalid native Classic world input: ${reason}`);
   }
   function record2(value, label) {
-    if (value === null || typeof value !== "object" || Array.isArray(value)) invalid3(`${label} must be a plain object`);
+    if (value === null || typeof value !== "object" || Array.isArray(value)) invalid2(`${label} must be a plain object`);
     const prototype = Object.getPrototypeOf(value);
-    if (prototype !== Object.prototype && prototype !== null) invalid3(`${label} must be a plain object`);
-    if (Object.getOwnPropertySymbols(value).length > 0) invalid3(`${label} must not contain symbol fields`);
+    if (prototype !== Object.prototype && prototype !== null) invalid2(`${label} must be a plain object`);
+    if (Object.getOwnPropertySymbols(value).length > 0) invalid2(`${label} must not contain symbol fields`);
     return value;
   }
   function own2(value, key, label) {
     const descriptor = Object.getOwnPropertyDescriptor(value, key);
-    if (descriptor === void 0 || !("value" in descriptor)) invalid3(`${label}.${key} must be an own data property`);
+    if (descriptor === void 0 || !("value" in descriptor)) invalid2(`${label}.${key} must be an own data property`);
     return descriptor.value;
   }
   function has(value, key) {
@@ -12655,78 +11535,79 @@
   }
   function fields(value, allowed, label) {
     for (const key of Reflect.ownKeys(value)) {
-      if (typeof key !== "string" || !allowed.has(key)) invalid3(`${label} has unsupported field ${String(key)}`);
+      if (typeof key !== "string" || !allowed.has(key)) invalid2(`${label} has unsupported field ${String(key)}`);
     }
   }
-  function finite2(value, label) {
-    if (typeof value !== "number" || !Number.isFinite(value)) invalid3(`${label} must be finite`);
+  function finite(value, label) {
+    if (typeof value !== "number" || !Number.isFinite(value)) invalid2(`${label} must be finite`);
     return value;
   }
   function integer2(value, label) {
-    if (!Number.isSafeInteger(value)) invalid3(`${label} must be a safe integer`);
+    if (!Number.isSafeInteger(value)) invalid2(`${label} must be a safe integer`);
     return value;
   }
   function boolean(value, label) {
-    if (typeof value !== "boolean") invalid3(`${label} must be boolean`);
+    if (typeof value !== "boolean") invalid2(`${label} must be boolean`);
     return value;
   }
-  function nonNegativeInteger2(value, label) {
+  function nonNegativeInteger(value, label) {
     const result = integer2(value, label);
-    if (result < 0) invalid3(`${label} must be nonnegative`);
+    if (result < 0) invalid2(`${label} must be nonnegative`);
     return result;
   }
   function optionalNumber(raw, key, fallback, label) {
-    return has(raw, key) ? finite2(own2(raw, key, label), `${label}.${key}`) : fallback;
+    return has(raw, key) ? finite(own2(raw, key, label), `${label}.${key}`) : fallback;
   }
-  function readDiscs2(value, knownPlayerIds = [], mode = "b") {
-    if (!Array.isArray(value)) invalid3("discs must be an array");
+  function readDiscs(value, knownPlayerIds = [], mode = "b") {
+    if (!Array.isArray(value)) invalid2("discs must be an array");
     const seen = /* @__PURE__ */ new Set();
     const discs = new Array(value.length);
     for (let index = 0; index < value.length; index++) {
       const entryDescriptor = Object.getOwnPropertyDescriptor(value, String(index));
       if (entryDescriptor === void 0) continue;
-      if (!("value" in entryDescriptor)) invalid3(`discs[${index}] must be an own data property`);
+      if (!("value" in entryDescriptor)) invalid2(`discs[${index}] must be an own data property`);
       const entry = entryDescriptor.value;
       if (entry === void 0 || entry === null) continue;
       const label = `discs[${index}]`;
       const raw = record2(entry, label);
       fields(raw, DISC_FIELDS, label);
-      const id = nonNegativeInteger2(own2(raw, "id", label), `${label}.id`);
-      if (id !== index) invalid3(`${label}.id must equal its native sparse disc-table index ${index}`);
-      if (seen.has(id)) invalid3(`duplicate disc id ${id}`);
+      const id = nonNegativeInteger(own2(raw, "id", label), `${label}.id`);
+      if (id !== index) invalid2(`${label}.id must equal its native sparse disc-table index ${index}`);
+      if (seen.has(id)) invalid2(`duplicate disc id ${id}`);
       seen.add(id);
-      const radius = finite2(own2(raw, "radius", label), `${label}.radius`);
-      if (radius <= 0) invalid3(`${label}.radius must be positive`);
+      const radius = finite(own2(raw, "radius", label), `${label}.radius`);
+      if (radius <= 0) invalid2(`${label}.radius must be positive`);
       const alive = boolean(own2(raw, "alive", label), `${label}.alive`);
-      if (!alive) invalid3(`${label}.alive=false must be represented by an omitted native disc-table entry`);
+      if (!alive) invalid2(`${label}.alive=false must be represented by an omitted native disc-table entry`);
       const lht = integer2(own2(raw, "lht", label), `${label}.lht`);
-      if (lht < 0 || lht > 120) invalid3(`${label}.lht must be in [0, 120]`);
+      if (lht < 0 || lht > 120) invalid2(`${label}.lht must be in [0, 120]`);
       const ds = has(raw, "ds") ? integer2(own2(raw, "ds", label), `${label}.ds`) : 0;
       const da = optionalNumber(raw, "da", 270, label);
       const vt = has(raw, "vt") ? integer2(own2(raw, "vt", label), `${label}.vt`) : 0;
       if (ds < 0 || ds > 100 || da < 0 || da >= 360 || vt < 0 || vt > 6)
-        invalid3(`${label} has invalid native mode state`);
-      if (ds !== 0 && mode !== "ar" && mode !== "ard" || vt !== 0) invalid3(`${label} has non-Classic draw/VTOL state`);
+        invalid2(`${label} has invalid native mode state`);
+      if (ds !== 0 && mode !== "ar" && mode !== "ard" || vt !== 0 && mode !== "v")
+        invalid2(`${label} has non-Classic draw/VTOL state`);
       const rawSwing = has(raw, "swing") ? own2(raw, "swing", label) : void 0;
       let swing;
       if (rawSwing !== void 0) {
         const swingRecord = record2(rawSwing, `${label}.swing`);
         fields(swingRecord, /* @__PURE__ */ new Set(["b", "p", "l"]), `${label}.swing`);
-        const swingB = nonNegativeInteger2(own2(swingRecord, "b", `${label}.swing`), `${label}.swing.b`);
+        const swingB = nonNegativeInteger(own2(swingRecord, "b", `${label}.swing`), `${label}.swing.b`);
         const swingP = own2(swingRecord, "p", `${label}.swing`);
-        if (!Array.isArray(swingP) || swingP.length !== 2) invalid3(`${label}.swing.p must contain two numbers`);
-        const swingL = finite2(own2(swingRecord, "l", `${label}.swing`), `${label}.swing.l`);
-        if (swingL < 0) invalid3(`${label}.swing.l must be nonnegative`);
+        if (!Array.isArray(swingP) || swingP.length !== 2) invalid2(`${label}.swing.p must contain two numbers`);
+        const swingL = finite(own2(swingRecord, "l", `${label}.swing`), `${label}.swing.l`);
+        if (swingL < 0) invalid2(`${label}.swing.l must be nonnegative`);
         swing = {
           b: swingB,
-          p: [finite2(swingP[0], `${label}.swing.p[0]`), finite2(swingP[1], `${label}.swing.p[1]`)],
+          p: [finite(swingP[0], `${label}.swing.p[0]`), finite(swingP[1], `${label}.swing.p[1]`)],
           l: swingL
         };
       }
-      const x = finite2(own2(raw, "x", label), `${label}.x`);
-      const y = finite2(own2(raw, "y", label), `${label}.y`);
-      const xv = finite2(own2(raw, "xv", label), `${label}.xv`);
-      const yv = finite2(own2(raw, "yv", label), `${label}.yv`);
+      const x = finite(own2(raw, "x", label), `${label}.x`);
+      const y = finite(own2(raw, "y", label), `${label}.y`);
+      const xv = finite(own2(raw, "xv", label), `${label}.xv`);
+      const yv = finite(own2(raw, "yv", label), `${label}.yv`);
       const ni = has(raw, "ni") ? boolean(own2(raw, "ni", label), `${label}.ni`) : false;
       discs[index] = {
         id,
@@ -12734,10 +11615,10 @@
         y,
         xv,
         yv,
-        angle: finite2(own2(raw, "angle", label), `${label}.angle`),
-        angularVelocity: finite2(own2(raw, "angularVelocity", label), `${label}.angularVelocity`),
+        angle: finite(own2(raw, "angle", label), `${label}.angle`),
+        angularVelocity: finite(own2(raw, "angularVelocity", label), `${label}.angularVelocity`),
         radius,
-        energy: finite2(own2(raw, "energy", label), `${label}.energy`),
+        energy: finite(own2(raw, "energy", label), `${label}.energy`),
         heavy: boolean(own2(raw, "heavy", label), `${label}.heavy`),
         alive,
         lhid: integer2(own2(raw, "lhid", label), `${label}.lhid`),
@@ -12756,13 +11637,13 @@
     for (const disc of discs) {
       if (!disc) continue;
       if (disc.lhid !== -1 && (!seen.has(disc.lhid) && !knownPlayerIds.includes(disc.lhid) || disc.lhid === disc.id)) {
-        invalid3(`disc ${disc.id}.lhid must be -1 or another player known at round entry`);
+        invalid2(`disc ${disc.id}.lhid must be -1 or another player known at round entry`);
       }
     }
     return discs;
   }
   function readNumericArray(value, label, balances) {
-    if (!Array.isArray(value)) invalid3(`${label} must be an array`);
+    if (!Array.isArray(value)) invalid2(`${label} must be an array`);
     const output = [];
     for (let index = 0; index < value.length; index++) {
       const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
@@ -12770,25 +11651,25 @@
         if (balances) output[index] = 0;
         continue;
       }
-      if (!("value" in descriptor)) invalid3(`${label}[${index}] must be an own data property`);
+      if (!("value" in descriptor)) invalid2(`${label}[${index}] must be an own data property`);
       const entry = integer2(descriptor.value, `${label}[${index}]`);
-      if (balances && (entry < -100 || entry > 100)) invalid3(`${label}[${index}] must be in [-100, 100]`);
+      if (balances && (entry < -100 || entry > 100)) invalid2(`${label}[${index}] must be in [-100, 100]`);
       output[index] = entry;
     }
     return output;
   }
-  function readOptions2(value) {
+  function readOptions(value) {
     const raw = value === void 0 ? {} : record2(value, "options");
     fields(raw, OPTION_FIELDS, "options");
     const rawMode = has(raw, "mode") ? own2(raw, "mode", "options") : "b";
-    if (rawMode !== "b" && rawMode !== "sp" && rawMode !== "bs" && rawMode !== "ar" && rawMode !== "ard")
-      invalid3("only Classic mode b, Arrow modes ar/ard, Grapple mode sp and Simple mode bs are supported");
+    if (rawMode !== "b" && rawMode !== "sp" && rawMode !== "bs" && rawMode !== "ar" && rawMode !== "ard" && rawMode !== "v")
+      invalid2("only Classic mode b, Arrow modes ar/ard, Grapple mode sp, Simple mode bs and VTOL mode v are supported");
     const quality = has(raw, "quality") ? own2(raw, "quality", "options") : 1;
-    if (quality !== 1 && quality !== 2) invalid3("options.quality must be 1 or 2");
+    if (quality !== 1 && quality !== 2) invalid2("options.quality must be 1 or 2");
     const deltaMs = optionalNumber(raw, "deltaMs", 30, "options");
-    if (deltaMs === 0) invalid3("options.deltaMs must be nonzero");
+    if (deltaMs === 0) invalid2("options.deltaMs must be nonzero");
     const stepScale = has(raw, "stepScale") ? integer2(own2(raw, "stepScale", "options"), "options.stepScale") : 1;
-    if (stepScale < 1 || stepScale > 120) invalid3("options.stepScale must be in [1, 120]");
+    if (stepScale < 1 || stepScale > 120) invalid2("options.stepScale must be in [1, 120]");
     return {
       simulate: has(raw, "simulate") ? boolean(own2(raw, "simulate", "options"), "options.simulate") : void 0,
       quality,
@@ -12805,22 +11686,22 @@
       mode: rawMode
     };
   }
-  function readInputs2(value, discs, mode) {
+  function readInputs(value, discs, mode) {
     const raw = record2(value, "inputs");
     const known = new Set(discs.filter((disc) => disc !== void 0).map((disc) => disc.id));
     const inputs = /* @__PURE__ */ new Map();
     const allowSecondary = mode === "sp" || mode === "ar" || mode === "ard";
     for (const key of Object.getOwnPropertyNames(raw)) {
-      if (!CANONICAL_DECIMAL_ID2.test(key)) invalid3(`input key ${JSON.stringify(key)} is not a canonical decimal disc id`);
+      if (!CANONICAL_DECIMAL_ID.test(key)) invalid2(`input key ${JSON.stringify(key)} is not a canonical decimal disc id`);
       const id = Number(key);
-      if (!known.has(id)) invalid3(`input for unknown disc ${key}`);
+      if (!known.has(id)) invalid2(`input for unknown disc ${key}`);
       const bits = integer2(own2(raw, key, "inputs"), `inputs.${key}`);
-      if (bits < 0 || bits > 63) invalid3(`inputs.${key} must be in [0, 63]`);
-      if ((bits & INPUT_SECONDARY2) !== 0 && !allowSecondary)
-        invalid3(`inputs.${key} uses secondary input, which modes b and bs do not support`);
+      if (bits < 0 || bits > 63) invalid2(`inputs.${key} must be in [0, 63]`);
+      if ((bits & INPUT_SECONDARY) !== 0 && !allowSecondary)
+        invalid2(`inputs.${key} uses secondary input, which modes b, bs and v do not support`);
       inputs.set(id, bits);
     }
-    for (const disc of discs) if (disc && !inputs.has(disc.id)) invalid3(`missing input for disc ${disc.id}`);
+    for (const disc of discs) if (disc && !inputs.has(disc.id)) invalid2(`missing input for disc ${disc.id}`);
     return inputs;
   }
   function readAuthoredZone(value, index) {
@@ -12828,14 +11709,14 @@
     const raw = record2(value, label);
     fields(raw, /* @__PURE__ */ new Set(["ty", "l", "i", "n"]), label);
     const ty = integer2(own2(raw, "ty", label), `${label}.ty`);
-    if (ty < 1 || ty > 5) invalid3(`${label}.ty must be in [1, 5]`);
-    const l = finite2(own2(raw, "l", label), `${label}.l`);
-    if (l < 0) invalid3(`${label}.l must be nonnegative`);
-    if (has(raw, "n") && typeof own2(raw, "n", label) !== "string") invalid3(`${label}.n must be a string`);
+    if (ty < 1 || ty > 5) invalid2(`${label}.ty must be in [1, 5]`);
+    const l = finite(own2(raw, "l", label), `${label}.l`);
+    if (l < 0) invalid2(`${label}.l must be nonnegative`);
+    if (has(raw, "n") && typeof own2(raw, "n", label) !== "string") invalid2(`${label}.n must be a string`);
     return { ty, l, i: integer2(own2(raw, "i", label), `${label}.i`), ...has(raw, "n") ? { n: raw.n } : {} };
   }
   function createNativeClassicCapZones(authored, physics) {
-    if (!Array.isArray(authored)) invalid3("authored cap zones must be an array");
+    if (!Array.isArray(authored)) invalid2("authored cap zones must be an array");
     const output = [];
     const seen = /* @__PURE__ */ new Set();
     for (let index = 0; index < authored.length; index++) {
@@ -12847,23 +11728,23 @@
     return output;
   }
   function readLiveZones(value, fixtures) {
-    if (!Array.isArray(value)) invalid3("frame.capZones must be an array");
+    if (!Array.isArray(value)) invalid2("frame.capZones must be an array");
     const seen = /* @__PURE__ */ new Set();
     return value.map((entry, index) => {
       const label = `frame.capZones[${index}]`;
       const raw = record2(entry, label);
       fields(raw, /* @__PURE__ */ new Set(["ty", "p", "l", "i", "o", "ot", "f"]), label);
       const ty = integer2(own2(raw, "ty", label), `${label}.ty`);
-      if (ty < 1 || ty > 5) invalid3(`${label}.ty must be in [1, 5]`);
+      if (ty < 1 || ty > 5) invalid2(`${label}.ty must be in [1, 5]`);
       const i = integer2(own2(raw, "i", label), `${label}.i`);
-      if (seen.has(i)) invalid3(`${label}.i duplicates fixture ${i}`);
-      if (!fixtures[i]) invalid3(`${label}.i references missing fixture ${i}`);
+      if (seen.has(i)) invalid2(`${label}.i duplicates fixture ${i}`);
+      if (!fixtures[i]) invalid2(`${label}.i references missing fixture ${i}`);
       seen.add(i);
-      const p = finite2(own2(raw, "p", label), `${label}.p`);
-      const l = finite2(own2(raw, "l", label), `${label}.l`);
-      if (p < 0 || l < 0) invalid3(`${label}.p/l must be nonnegative`);
+      const p = finite(own2(raw, "p", label), `${label}.p`);
+      const l = finite(own2(raw, "l", label), `${label}.l`);
+      if (p < 0 || l < 0) invalid2(`${label}.p/l must be nonnegative`);
       const f = integer2(own2(raw, "f", label), `${label}.f`);
-      if (f < -1 || f > 20) invalid3(`${label}.f must be in [-1, 20]`);
+      if (f < -1 || f > 20) invalid2(`${label}.f must be in [-1, 20]`);
       return {
         ty,
         p,
@@ -12875,45 +11756,45 @@
       };
     });
   }
-  function readProjectiles2(value, label) {
-    if (!Array.isArray(value)) invalid3(`${label} must be an array`);
+  function readProjectiles(value, label) {
+    if (!Array.isArray(value)) invalid2(`${label} must be an array`);
     return value.map((entry, index) => {
       const item = `${label}[${index}]`;
       if (entry === void 0) return void 0;
       const raw = record2(entry, item);
-      fields(raw, PROJECTILE_FIELDS2, item);
-      if (own2(raw, "type", item) !== "arrow") invalid3(`${item}.type is unsupported`);
+      fields(raw, PROJECTILE_FIELDS, item);
+      if (own2(raw, "type", item) !== "arrow") invalid2(`${item}.type is unsupported`);
       const hasDid = has(raw, "did");
       const hasShid = has(raw, "shid");
-      if (hasDid === hasShid) invalid3(`${item} must provide exactly one of did or shid`);
-      const did = nonNegativeInteger2(hasDid ? own2(raw, "did", item) : own2(raw, "shid", item), `${item}.did`);
+      if (hasDid === hasShid) invalid2(`${item} must provide exactly one of did or shid`);
+      const did = nonNegativeInteger(hasDid ? own2(raw, "did", item) : own2(raw, "shid", item), `${item}.did`);
       const hasTeam = has(raw, "team");
       const hasShootTeam = has(raw, "shootTeam");
-      if (hasTeam && hasShootTeam) invalid3(`${item} must not provide both team and shootTeam`);
+      if (hasTeam && hasShootTeam) invalid2(`${item} must not provide both team and shootTeam`);
       const team = hasTeam ? integer2(own2(raw, "team", item), `${item}.team`) : hasShootTeam ? integer2(own2(raw, "shootTeam", item), `${item}.shootTeam`) : 0;
       return {
-        x: finite2(own2(raw, "x", item), `${item}.x`),
-        y: finite2(own2(raw, "y", item), `${item}.y`),
-        a: finite2(own2(raw, "a", item), `${item}.a`),
-        av: finite2(own2(raw, "av", item), `${item}.av`),
+        x: finite(own2(raw, "x", item), `${item}.x`),
+        y: finite(own2(raw, "y", item), `${item}.y`),
+        a: finite(own2(raw, "a", item), `${item}.a`),
+        av: finite(own2(raw, "av", item), `${item}.av`),
         did,
-        xv: finite2(own2(raw, "xv", item), `${item}.xv`),
-        yv: finite2(own2(raw, "yv", item), `${item}.yv`),
-        fte: nonNegativeInteger2(own2(raw, "fte", item), `${item}.fte`),
+        xv: finite(own2(raw, "xv", item), `${item}.xv`),
+        yv: finite(own2(raw, "yv", item), `${item}.yv`),
+        fte: nonNegativeInteger(own2(raw, "fte", item), `${item}.fte`),
         type: "arrow",
         team
       };
     });
   }
-  function readFrame2(value, physics, mode) {
+  function readFrame(value, physics, mode) {
     const raw = value === void 0 ? {} : record2(value, "frame");
     fields(raw, /* @__PURE__ */ new Set(["capZones", "authoredCapZones", "projectiles"]), "frame");
     if (has(raw, "capZones") && has(raw, "authoredCapZones"))
-      invalid3("frame.capZones and authoredCapZones are mutually exclusive");
+      invalid2("frame.capZones and authoredCapZones are mutually exclusive");
     const rawProjectiles = has(raw, "projectiles") ? own2(raw, "projectiles", "frame") : void 0;
-    const projectiles = rawProjectiles === void 0 ? [] : readProjectiles2(rawProjectiles, "frame.projectiles");
+    const projectiles = rawProjectiles === void 0 ? [] : readProjectiles(rawProjectiles, "frame.projectiles");
     if (projectiles.length > 0 && mode !== "ar" && mode !== "ard") {
-      invalid3("frame.projectiles are only valid in Arrow modes ar and ard");
+      invalid2("frame.projectiles are only valid in Arrow modes ar and ard");
     }
     const capZones = has(raw, "authoredCapZones") ? createNativeClassicCapZones(
       own2(raw, "authoredCapZones", "frame"),
@@ -12921,8 +11802,8 @@
     ) : has(raw, "capZones") ? readLiveZones(own2(raw, "capZones", "frame"), physics.fixtures) : [];
     return { capZones, projectiles };
   }
-  var BASE_DENSITY2 = 1 / Math.PI;
-  function canonicalRadius2(balance) {
+  var BASE_DENSITY = 1 / Math.PI;
+  function canonicalRadius(balance) {
     return 1 + Math.max(Math.min((balance ?? 0) / 100, 1), -0.95);
   }
   function createNativeClassicWorld() {
@@ -12930,12 +11811,12 @@
     let disposed = false;
     function step(rawPhysics, rawDiscs, rawInputs, rawOptions = {}, rawFrame) {
       if (disposed) throw new Error("Native Classic world instance has been disposed");
-      const options = readOptions2(rawOptions);
-      const discs = readDiscs2(rawDiscs, options.knownPlayerIds, options.mode);
-      const inputs = readInputs2(rawInputs, discs, options.mode);
-      const { capZones, projectiles } = readFrame2(rawFrame, rawPhysics, options.mode);
+      const options = readOptions(rawOptions);
+      const discs = readDiscs(rawDiscs, options.knownPlayerIds, options.mode);
+      const inputs = readInputs(rawInputs, discs, options.mode);
+      const { capZones, projectiles } = readFrame(rawFrame, rawPhysics, options.mode);
       if (rawPhysics.ftu !== void 0 && options.simulate !== void 0 && options.simulate !== (rawPhysics.ftu === -1)) {
-        invalid3("options.simulate must agree with physics.ftu; omit it to use the native countdown gate");
+        invalid2("options.simulate must agree with physics.ftu; omit it to use the native countdown gate");
       }
       const simulate = options.simulate ?? rawPhysics.ftu === -1;
       for (const body of rawPhysics.bodies) {
@@ -12954,9 +11835,9 @@
       if (simulate && isArrowMode) {
         for (const disc of sorted) {
           const bits = inputs.get(disc.id);
-          if (disc.alive && (bits & INPUT_SECONDARY2) === 0 && disc.ds > 0) {
+          if (disc.alive && (bits & INPUT_SECONDARY) === 0 && disc.ds > 0) {
             const angle = disc.da * (Math.PI / 180);
-            const speed = ARROW_SPEED_BASE2 + disc.ds;
+            const speed = ARROW_SPEED_BASE + disc.ds;
             releasedArrows.push({
               x: disc.x + safeCos(angle) * ARROW_SPAWN_OFFSET,
               y: disc.y + safeSin(angle) * ARROW_SPAWN_OFFSET,
@@ -12965,7 +11846,7 @@
               did: disc.id,
               xv: safeCos(angle) * speed,
               yv: safeSin(angle) * speed,
-              fte: ARROW_LIFETIME2,
+              fte: ARROW_LIFETIME,
               type: "arrow",
               team: options.teams[disc.id] ?? 1
             });
@@ -13009,7 +11890,8 @@
               deaths: [],
               retainedSwings: /* @__PURE__ */ new Set(),
               firedSwings: /* @__PURE__ */ new Set(),
-              swingCollideDestroyEvents: []
+              swingCollideDestroyEvents: [],
+              vtolMoves: /* @__PURE__ */ new Map()
             };
             const listener = new B.Dynamics.b2ContactListener();
             listener.BeginContact = (contact) => {
@@ -13027,19 +11909,23 @@
                 if (body?.type === "disc" && other?.type === "phys" && otherData?.death === true) {
                   carrier.deathCauses.set(body.arrayID, 1);
                 }
-                if (body?.type === "disc" && other?.type === "phys" && otherData?.capzone === true && otherData.capType === 1 && subjectData?.type === "discbody") {
-                  carrier.capZoneContacts.push({
-                    zone: otherData.capID,
-                    fixtureId: otherData.arrayID,
-                    disc: body.arrayID
-                  });
-                  const zone = otherData.capID;
-                  const team = body.team;
-                  const byTeam = carrier.contacts[zone] ?? (carrier.contacts[zone] = []);
-                  const entry = byTeam[team] ?? (byTeam[team] = { count: 0, players: [] });
-                  entry.count++;
-                  entry.players.push(body.arrayID);
-                  contact.SetEnabled(false);
+                if (body?.type === "disc" && other?.type === "phys" && otherData?.capzone === true) {
+                  if (otherData.capType === 1 && subjectData?.type === "discbody") {
+                    carrier.capZoneContacts.push({
+                      zone: otherData.capID,
+                      fixtureId: otherData.arrayID,
+                      disc: body.arrayID
+                    });
+                    const zone = otherData.capID;
+                    const team = body.team;
+                    const byTeam = carrier.contacts[zone] ?? (carrier.contacts[zone] = []);
+                    const entry = byTeam[team] ?? (byTeam[team] = { count: 0, players: [] });
+                    entry.count++;
+                    entry.players.push(body.arrayID);
+                    contact.SetEnabled(false);
+                  } else if (subjectData?.type === "discwing") {
+                    contact.SetEnabled(false);
+                  }
                 }
                 if (body?.type === "arrow" && other?.type === "phys" && otherData?.capzone === true) {
                   contact.SetEnabled(false);
@@ -13129,11 +12015,11 @@
             for (const disc of sorted) {
               if (!disc.alive) continue;
               const bits = inputs.get(disc.id);
-              const heavy = (bits & INPUT_HEAVY2) !== 0;
-              const radius = canonicalRadius2(options.balances[disc.id]);
+              const heavy = (bits & INPUT_HEAVY) !== 0;
+              const radius = canonicalRadius(options.balances[disc.id]);
               const arrowDrawing = isArrowMode && disc.ds !== 0;
               carrier.arrowDrawStates.set(disc.id, arrowDrawing);
-              const retainedSwing = options.mode === "sp" && disc.swing !== void 0 && (bits & INPUT_SECONDARY2) !== 0;
+              const retainedSwing = options.mode === "sp" && disc.swing !== void 0 && (bits & INPUT_SECONDARY) !== 0;
               if (retainedSwing) carrier.retainedSwings.add(disc.id);
               let energy = disc.energy;
               if (options.mode === "sp") {
@@ -13152,21 +12038,26 @@
                 energy = heavy ? Math.max(0, disc.energy - 10) : Math.min(1e3, disc.energy + 5);
               }
               if (releasedIds.has(disc.id)) {
-                energy = ARROW_FIRE_ENERGY2;
+                energy = ARROW_FIRE_ENERGY;
                 disc.ds = 0;
               }
-              if (simulate && isArrowMode && (bits & INPUT_SECONDARY2) !== 0 && energy === 1e3) {
+              if (simulate && isArrowMode && (bits & INPUT_SECONDARY) !== 0 && energy === 1e3) {
                 if (disc.ds < 100) disc.ds = disc.ds + 1;
-                if ((bits & INPUT_LEFT2) !== 0) disc.da = wrapDegrees2(disc.da - 5);
-                if ((bits & INPUT_RIGHT2) !== 0) disc.da = wrapDegrees2(disc.da + 5);
+                if ((bits & INPUT_LEFT) !== 0) disc.da = wrapDegrees(disc.da - 5);
+                if ((bits & INPUT_RIGHT) !== 0) disc.da = wrapDegrees(disc.da + 5);
               }
-              const density = heavy && !arrowDrawing && options.mode !== "bs" ? BASE_DENSITY2 + 3.7 * (energy / 1e3) * BASE_DENSITY2 : BASE_DENSITY2;
+              if (options.mode === "v" && simulate) {
+                const move = vtolMoveType(bits);
+                carrier.vtolMoves.set(disc.id, move);
+                disc.vt = VTOL_VT[move];
+              }
+              const density = heavy && !arrowDrawing && options.mode !== "bs" ? BASE_DENSITY + 3.7 * (energy / 1e3) * BASE_DENSITY : BASE_DENSITY;
               radii.set(disc.id, radius);
               energies.set(disc.id, energy);
               const definition = new B.Dynamics.b2BodyDef();
               definition.type = B.Dynamics.b2Body.b2_dynamicBody;
               definition.position.Set(disc.x, disc.y);
-              definition.fixedRotation = true;
+              definition.fixedRotation = options.mode !== "v";
               definition.linearDamping = 0.01;
               definition.linearVelocity.Set(disc.xv, disc.yv);
               definition.angularVelocity = disc.angularVelocity;
@@ -13190,6 +12081,27 @@
               fixture.filter.groupIndex = 0;
               fixture.userData = { type: "discbody" };
               body.CreateFixture(fixture);
+              if (options.mode === "v") {
+                for (const offsetX of [FOOT_OFFSET_X, -FOOT_OFFSET_X]) {
+                  const wing = new B.Dynamics.b2FixtureDef();
+                  const wingShape = new B.Collision.Shapes.b2PolygonShape();
+                  wingShape.SetAsOrientedBox(
+                    FOOT_HALF_WIDTH * radius,
+                    FOOT_HALF_HEIGHT * radius,
+                    new Vec2(offsetX * radius, FOOT_OFFSET_Y * radius),
+                    0
+                  );
+                  wing.shape = wingShape;
+                  wing.density = WING_DENSITY;
+                  wing.friction = WING_FRICTION;
+                  wing.restitution = WING_RESTITUTION;
+                  wing.filter.categoryBits = 1;
+                  wing.filter.maskBits = 65535;
+                  wing.filter.groupIndex = 0;
+                  wing.userData = { type: "discwing" };
+                  body.CreateFixture(wing);
+                }
+              }
               body.SetLinearVelocity(new Vec2(disc.xv, disc.yv));
               bodies.set(disc.id, body);
             }
@@ -13243,7 +12155,7 @@
               definition.type = Body.b2_dynamicBody;
               definition.position.Set(arrow.x, arrow.y);
               const velocity = new Vec2(arrow.xv, arrow.yv);
-              if (velocity.Length() > ARROW_MIN_ANGLE_SPEED2) {
+              if (velocity.Length() > ARROW_MIN_ANGLE_SPEED) {
                 definition.angle = safeATan2(arrow.yv, arrow.xv);
                 definition.angularVelocity = 0;
               } else {
@@ -13264,12 +12176,12 @@
               };
               const body = context.world.CreateBody(definition);
               const shape = new PolygonShape();
-              shape.SetAsOrientedBox(ARROW_HALF_WIDTH2, ARROW_HALF_HEIGHT2, new Vec2(0, 0), 0);
+              shape.SetAsOrientedBox(ARROW_HALF_WIDTH, ARROW_HALF_HEIGHT, new Vec2(0, 0), 0);
               const fixture = new FixtureDef();
               fixture.shape = shape;
-              fixture.density = ARROW_DENSITY2;
-              fixture.friction = ARROW_FRICTION2;
-              fixture.restitution = ARROW_RESTITUTION2;
+              fixture.density = ARROW_DENSITY;
+              fixture.friction = ARROW_FRICTION;
+              fixture.restitution = ARROW_RESTITUTION;
               fixture.isSensor = false;
               fixture.userData = { type: arrow.type, arrayID: index };
               body.CreateFixture(fixture);
@@ -13287,15 +12199,41 @@
               const bits = inputs.get(disc.id);
               const radius = carrier.radii.get(disc.id);
               const radiusSquared = Math.PI * radius * radius / (Math.PI * 1 * 1);
-              if (!carrier.arrowDrawStates.get(disc.id)) {
+              if (options.mode !== "v" && !carrier.arrowDrawStates.get(disc.id)) {
                 const maximum = (options.fly ? 20 : 12) * radiusSquared;
                 const force = new Vec2(0, 0);
-                if ((bits & INPUT_UP2) !== 0) force.y = -maximum;
-                else if ((bits & INPUT_DOWN2) !== 0) force.y = maximum;
-                if ((bits & INPUT_LEFT2) !== 0) force.x = -maximum;
-                else if ((bits & INPUT_RIGHT2) !== 0) force.x = maximum;
-                if ((bits & INPUT_HEAVY2) !== 0) force.Multiply(0.7);
+                if ((bits & INPUT_UP) !== 0) force.y = -maximum;
+                else if ((bits & INPUT_DOWN) !== 0) force.y = maximum;
+                if ((bits & INPUT_LEFT) !== 0) force.x = -maximum;
+                else if ((bits & INPUT_RIGHT) !== 0) force.x = maximum;
+                if ((bits & INPUT_HEAVY) !== 0) force.Multiply(0.7);
                 body.ApplyForce(force, body.GetWorldCenter());
+              }
+              if (options.mode === "v") {
+                const move = carrier.vtolMoves.get(disc.id) ?? "none";
+                if (move !== "none") {
+                  const down = move === "downboth" || move === "downleft" || move === "downright";
+                  const strength = (down ? -VTOL_IMPULSE : VTOL_IMPULSE) * radiusSquared;
+                  const weakStrength = strength * VTOL_WEAK_IMPULSE;
+                  const fullImpulse = body.GetWorldVector(new Vec2(0, strength));
+                  const weakImpulse = body.GetWorldVector(new Vec2(0, weakStrength));
+                  const leftPoint = body.GetWorldPoint(
+                    new Vec2(FOOT_OFFSET_X * radiusSquared, FOOT_OFFSET_Y * radiusSquared)
+                  );
+                  const rightPoint = body.GetWorldPoint(
+                    new Vec2(-FOOT_OFFSET_X * radiusSquared, FOOT_OFFSET_Y * radiusSquared)
+                  );
+                  if (move === "both" || move === "downboth") {
+                    body.ApplyImpulse(fullImpulse, leftPoint);
+                    body.ApplyImpulse(fullImpulse, rightPoint);
+                  } else if (move === "left" || move === "downright") {
+                    body.ApplyImpulse(fullImpulse, leftPoint);
+                    body.ApplyImpulse(weakImpulse, rightPoint);
+                  } else {
+                    body.ApplyImpulse(weakImpulse, leftPoint);
+                    body.ApplyImpulse(fullImpulse, rightPoint);
+                  }
+                }
               }
               if ((bits & 4) !== 0 && Math.abs(body.GetLinearVelocity().y) < 4) {
                 const start = new Vec2(disc.x, disc.y);
@@ -13315,7 +12253,7 @@
                   end
                 );
               }
-              if (options.mode === "sp" && disc.swing === void 0 && (bits & INPUT_SECONDARY2) !== 0 && carrier.energies.get(disc.id) > 500) {
+              if (options.mode === "sp" && disc.swing === void 0 && (bits & INPUT_SECONDARY) !== 0 && carrier.energies.get(disc.id) > 500) {
                 const discPosition = new Vec2(disc.x, disc.y);
                 const candidates = [];
                 const aabb = new context.backend.Collision.b2AABB();
@@ -13572,7 +12510,7 @@
 
   // src/core/football-physics.ts
   var GRAVITY_X = 0;
-  var GRAVITY_Y2 = 0;
+  var GRAVITY_Y = 0;
   var PPM = 11;
   var PITCH_WIDTH = 730;
   var PITCH_HEIGHT = 500;
@@ -13611,29 +12549,29 @@
   var VELOCITY_ITERATIONS = 2;
   var POSITION_ITERATIONS = 6;
   var MAX_ID = 4294967295;
-  function invalid4(reason) {
+  function invalid3(reason) {
     throw new Error(`Invalid football physics input: ${reason}`);
   }
-  function isRecord2(value) {
+  function isRecord(value) {
     if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
     const prototype = Object.getPrototypeOf(value);
     return prototype === Object.prototype || prototype === null;
   }
-  function ownData2(value, key, label) {
+  function ownData(value, key, label) {
     const descriptor = Object.getOwnPropertyDescriptor(value, key);
-    if (descriptor === void 0 || !("value" in descriptor)) invalid4(`${label}.${key} must be an own data property`);
+    if (descriptor === void 0 || !("value" in descriptor)) invalid3(`${label}.${key} must be an own data property`);
     return descriptor.value;
   }
-  function finite3(value, label) {
-    if (typeof value !== "number" || !Number.isFinite(value)) invalid4(`${label} must be a finite number`);
+  function finite2(value, label) {
+    if (typeof value !== "number" || !Number.isFinite(value)) invalid3(`${label} must be a finite number`);
     return value;
   }
   function integer3(value, label) {
-    if (typeof value !== "number" || !Number.isSafeInteger(value)) invalid4(`${label} must be a safe integer`);
+    if (typeof value !== "number" || !Number.isSafeInteger(value)) invalid3(`${label} must be a safe integer`);
     return value;
   }
   function boolean2(value, label) {
-    if (typeof value !== "boolean") invalid4(`${label} must be a boolean`);
+    if (typeof value !== "boolean") invalid3(`${label} must be a boolean`);
     return value;
   }
   var STATE_FIELDS = /* @__PURE__ */ new Set([
@@ -13660,128 +12598,128 @@
   var SOUND_FIELDS = /* @__PURE__ */ new Set(["i", "v", "p", "f", "pl"]);
   var INPUT_FIELDS = /* @__PURE__ */ new Set(["left", "right", "up", "down", "action", "action2"]);
   function readPlayers(value) {
-    if (!Array.isArray(value)) invalid4("state.players must be an array");
+    if (!Array.isArray(value)) invalid3("state.players must be an array");
     const players = [];
     const seen = /* @__PURE__ */ new Set();
     for (let index = 0; index < value.length; index++) {
       const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
       if (descriptor === void 0 || descriptor.value === void 0) continue;
-      if (!("value" in descriptor)) invalid4(`state.players[${index}] must be an own data property`);
+      if (!("value" in descriptor)) invalid3(`state.players[${index}] must be an own data property`);
       const raw = descriptor.value;
       const label = `state.players[${index}]`;
-      if (!isRecord2(raw)) invalid4(`${label} must be a plain object`);
-      const id = integer3(ownData2(raw, "id", label), `${label}.id`);
-      const team = integer3(ownData2(raw, "team", label), `${label}.team`);
-      if (id < 0 || id > MAX_ID) invalid4(`${label}.id must be in [0, ${MAX_ID}]`);
-      if (seen.has(id)) invalid4(`${label}.id ${id} is duplicated`);
+      if (!isRecord(raw)) invalid3(`${label} must be a plain object`);
+      const id = integer3(ownData(raw, "id", label), `${label}.id`);
+      const team = integer3(ownData(raw, "team", label), `${label}.team`);
+      if (id < 0 || id > MAX_ID) invalid3(`${label}.id must be in [0, ${MAX_ID}]`);
+      if (seen.has(id)) invalid3(`${label}.id ${id} is duplicated`);
       seen.add(id);
       players[index] = { id, team };
     }
     return players;
   }
-  function readDiscs3(value, players) {
-    if (!Array.isArray(value)) invalid4("state.discs must be an array");
+  function readDiscs2(value, players) {
+    if (!Array.isArray(value)) invalid3("state.discs must be an array");
     const discs = [];
     for (let index = 0; index < value.length; index++) {
       const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
       if (descriptor === void 0 || descriptor.value === void 0) continue;
-      if (!("value" in descriptor)) invalid4(`state.discs[${index}] must be an own data property`);
+      if (!("value" in descriptor)) invalid3(`state.discs[${index}] must be an own data property`);
       const raw = descriptor.value;
       const label = `state.discs[${index}]`;
-      if (!isRecord2(raw)) invalid4(`${label} must be a plain object`);
+      if (!isRecord(raw)) invalid3(`${label} must be a plain object`);
       for (const key of Reflect.ownKeys(raw)) {
-        if (typeof key !== "string" || !DISC_FIELDS2.has(key)) invalid4(`${label} has unsupported field ${String(key)}`);
+        if (typeof key !== "string" || !DISC_FIELDS2.has(key)) invalid3(`${label} has unsupported field ${String(key)}`);
       }
-      if (!players[index]) invalid4(`${label} has no matching players[${index}] entry`);
+      if (!players[index]) invalid3(`${label} has no matching players[${index}] entry`);
       discs[index] = Object.freeze({
-        x: finite3(ownData2(raw, "x", label), `${label}.x`),
-        y: finite3(ownData2(raw, "y", label), `${label}.y`),
-        xv: finite3(ownData2(raw, "xv", label), `${label}.xv`),
-        yv: finite3(ownData2(raw, "yv", label), `${label}.yv`),
-        team: integer3(ownData2(raw, "team", label), `${label}.team`),
-        kickReady: boolean2(ownData2(raw, "kickReady", label), `${label}.kickReady`)
+        x: finite2(ownData(raw, "x", label), `${label}.x`),
+        y: finite2(ownData(raw, "y", label), `${label}.y`),
+        xv: finite2(ownData(raw, "xv", label), `${label}.xv`),
+        yv: finite2(ownData(raw, "yv", label), `${label}.yv`),
+        team: integer3(ownData(raw, "team", label), `${label}.team`),
+        kickReady: boolean2(ownData(raw, "kickReady", label), `${label}.kickReady`)
       });
     }
     return discs;
   }
   function readSounds(value) {
-    if (!Array.isArray(value)) invalid4("state.sts must be an array");
+    if (!Array.isArray(value)) invalid3("state.sts must be an array");
     return value.map((raw, index) => {
       const label = `state.sts[${index}]`;
-      if (!isRecord2(raw)) invalid4(`${label} must be a plain object`);
+      if (!isRecord(raw)) invalid3(`${label} must be a plain object`);
       for (const key of Reflect.ownKeys(raw)) {
-        if (typeof key !== "string" || !SOUND_FIELDS.has(key)) invalid4(`${label} has unsupported field ${String(key)}`);
+        if (typeof key !== "string" || !SOUND_FIELDS.has(key)) invalid3(`${label} has unsupported field ${String(key)}`);
       }
-      const i = ownData2(raw, "i", label);
-      if (typeof i !== "string") invalid4(`${label}.i must be a string`);
-      const f = integer3(ownData2(raw, "f", label), `${label}.f`);
-      if (f < 0) invalid4(`${label}.f must be nonnegative`);
+      const i = ownData(raw, "i", label);
+      if (typeof i !== "string") invalid3(`${label}.i must be a string`);
+      const f = integer3(ownData(raw, "f", label), `${label}.f`);
+      if (f < 0) invalid3(`${label}.f must be nonnegative`);
       const sound = { i, f };
       if (Object.prototype.hasOwnProperty.call(raw, "v")) {
-        const v = ownData2(raw, "v", label);
-        if (typeof v !== "number" || !Number.isFinite(v)) invalid4(`${label}.v must be a finite number`);
+        const v = ownData(raw, "v", label);
+        if (typeof v !== "number" || !Number.isFinite(v)) invalid3(`${label}.v must be a finite number`);
         sound.v = v;
       }
       if (Object.prototype.hasOwnProperty.call(raw, "p")) {
-        const p = ownData2(raw, "p", label);
-        if (typeof p !== "string") invalid4(`${label}.p must be a string`);
+        const p = ownData(raw, "p", label);
+        if (typeof p !== "string") invalid3(`${label}.p must be a string`);
         sound.p = p;
       }
       return Object.freeze(sound);
     });
   }
   function readState(value) {
-    if (!isRecord2(value)) invalid4("state must be a plain object");
+    if (!isRecord(value)) invalid3("state must be a plain object");
     for (const key of Reflect.ownKeys(value)) {
-      if (typeof key !== "string" || !STATE_FIELDS.has(key)) invalid4(`state has unsupported field ${String(key)}`);
+      if (typeof key !== "string" || !STATE_FIELDS.has(key)) invalid3(`state has unsupported field ${String(key)}`);
     }
-    const scores = ownData2(value, "scores", "state");
-    if (!Array.isArray(scores) || scores.length !== 4) invalid4("state.scores must be an array of four entries");
+    const scores = ownData(value, "scores", "state");
+    if (!Array.isArray(scores) || scores.length !== 4) invalid3("state.scores must be an array of four entries");
     const scoreValues = [];
     for (let index = 0; index < scores.length; index++) {
-      const score = finite3(
-        ownData2(scores, String(index), "state.scores"),
+      const score = finite2(
+        ownData(scores, String(index), "state.scores"),
         `state.scores[${index}]`
       );
-      if (score < 0) invalid4(`state.scores[${index}] must be nonnegative`);
+      if (score < 0) invalid3(`state.scores[${index}] must be nonnegative`);
       scoreValues.push(score);
     }
-    const goalHeight = integer3(ownData2(value, "goalHeight", "state"), "state.goalHeight");
-    const borderThickness = integer3(ownData2(value, "borderThickness", "state"), "state.borderThickness");
+    const goalHeight = integer3(ownData(value, "goalHeight", "state"), "state.goalHeight");
+    const borderThickness = integer3(ownData(value, "borderThickness", "state"), "state.borderThickness");
     const borderThicknessXInner = integer3(
-      ownData2(value, "borderThicknessXInner", "state"),
+      ownData(value, "borderThicknessXInner", "state"),
       "state.borderThicknessXInner"
     );
     const borderThicknessYInner = integer3(
-      ownData2(value, "borderThicknessYInner", "state"),
+      ownData(value, "borderThicknessYInner", "state"),
       "state.borderThicknessYInner"
     );
-    const ppm = finite3(ownData2(value, "ppm", "state"), "state.ppm");
-    if (ppm <= 0) invalid4("state.ppm must be positive");
-    const fte = integer3(ownData2(value, "fte", "state"), "state.fte");
-    const ftu = integer3(ownData2(value, "ftu", "state"), "state.ftu");
-    const lscr = integer3(ownData2(value, "lscr", "state"), "state.lscr");
-    const ni = boolean2(ownData2(value, "ni", "state"), "state.ni");
-    if (fte < -1) invalid4("state.fte must be at least -1");
-    if (ftu < -1) invalid4("state.ftu must be at least -1");
-    const rawBall = ownData2(value, "ball", "state");
-    if (!isRecord2(rawBall)) invalid4("state.ball must be a plain object");
+    const ppm = finite2(ownData(value, "ppm", "state"), "state.ppm");
+    if (ppm <= 0) invalid3("state.ppm must be positive");
+    const fte = integer3(ownData(value, "fte", "state"), "state.fte");
+    const ftu = integer3(ownData(value, "ftu", "state"), "state.ftu");
+    const lscr = integer3(ownData(value, "lscr", "state"), "state.lscr");
+    const ni = boolean2(ownData(value, "ni", "state"), "state.ni");
+    if (fte < -1) invalid3("state.fte must be at least -1");
+    if (ftu < -1) invalid3("state.ftu must be at least -1");
+    const rawBall = ownData(value, "ball", "state");
+    if (!isRecord(rawBall)) invalid3("state.ball must be a plain object");
     for (const key of Reflect.ownKeys(rawBall)) {
-      if (typeof key !== "string" || !BALL_FIELDS.has(key)) invalid4(`state.ball has unsupported field ${String(key)}`);
+      if (typeof key !== "string" || !BALL_FIELDS.has(key)) invalid3(`state.ball has unsupported field ${String(key)}`);
     }
     const ball = Object.freeze({
-      x: finite3(ownData2(rawBall, "x", "state.ball"), "state.ball.x"),
-      y: finite3(ownData2(rawBall, "y", "state.ball"), "state.ball.y"),
-      xv: finite3(ownData2(rawBall, "xv", "state.ball"), "state.ball.xv"),
-      yv: finite3(ownData2(rawBall, "yv", "state.ball"), "state.ball.yv")
+      x: finite2(ownData(rawBall, "x", "state.ball"), "state.ball.x"),
+      y: finite2(ownData(rawBall, "y", "state.ball"), "state.ball.y"),
+      xv: finite2(ownData(rawBall, "xv", "state.ball"), "state.ball.xv"),
+      yv: finite2(ownData(rawBall, "yv", "state.ball"), "state.ball.yv")
     });
-    const seed = integer3(ownData2(value, "seed", "state"), "state.seed");
-    if (seed < 0 || seed > MAX_ID) invalid4(`state.seed must be in [0, ${MAX_ID}]`);
-    const players = readPlayers(ownData2(value, "players", "state"));
-    const discs = readDiscs3(ownData2(value, "discs", "state"), players);
-    const sts = readSounds(ownData2(value, "sts", "state"));
-    const rc = Object.prototype.hasOwnProperty.call(value, "rc") ? integer3(ownData2(value, "rc", "state"), "state.rc") : void 0;
-    const playersLeft = Object.prototype.hasOwnProperty.call(value, "playersLeft") ? readPlayersLeft(ownData2(value, "playersLeft", "state"), players) : void 0;
+    const seed = integer3(ownData(value, "seed", "state"), "state.seed");
+    if (seed < 0 || seed > MAX_ID) invalid3(`state.seed must be in [0, ${MAX_ID}]`);
+    const players = readPlayers(ownData(value, "players", "state"));
+    const discs = readDiscs2(ownData(value, "discs", "state"), players);
+    const sts = readSounds(ownData(value, "sts", "state"));
+    const rc = Object.prototype.hasOwnProperty.call(value, "rc") ? integer3(ownData(value, "rc", "state"), "state.rc") : void 0;
+    const playersLeft = Object.prototype.hasOwnProperty.call(value, "playersLeft") ? readPlayersLeft(ownData(value, "playersLeft", "state"), players) : void 0;
     return {
       scores: scoreValues,
       goalHeight,
@@ -13803,52 +12741,52 @@
     };
   }
   function readPlayersLeft(value, players) {
-    if (!Array.isArray(value)) invalid4("state.playersLeft must be an array");
+    if (!Array.isArray(value)) invalid3("state.playersLeft must be an array");
     const result = [];
     for (let index = 0; index < value.length; index++) {
-      const entry = ownData2(value, String(index), "state.playersLeft");
+      const entry = ownData(value, String(index), "state.playersLeft");
       if (typeof entry !== "number" || !Number.isInteger(entry) || entry < 0)
-        invalid4(`state.playersLeft[${index}] must be a nonnegative integer`);
+        invalid3(`state.playersLeft[${index}] must be a nonnegative integer`);
       result.push(entry);
     }
     return Object.freeze(result);
   }
-  function readInputs3(value, players) {
-    if (!isRecord2(value)) invalid4("inputs must be a plain object keyed by player index");
-    if (Object.getOwnPropertySymbols(value).length > 0) invalid4("symbol input keys are not supported");
+  function readInputs2(value, players) {
+    if (!isRecord(value)) invalid3("inputs must be a plain object keyed by player index");
+    if (Object.getOwnPropertySymbols(value).length > 0) invalid3("symbol input keys are not supported");
     const known = /* @__PURE__ */ new Set();
     for (let index = 0; index < players.length; index++) if (players[index]) known.add(index);
     const inputs = /* @__PURE__ */ new Map();
     for (const key of Object.getOwnPropertyNames(value)) {
       if (!/^(?:0|[1-9][0-9]*)$/.test(key))
-        invalid4(`input key ${JSON.stringify(key)} is not a canonical decimal player index`);
+        invalid3(`input key ${JSON.stringify(key)} is not a canonical decimal player index`);
       const index = Number(key);
-      if (!known.has(index)) invalid4(`input for unknown player index ${key}`);
-      const raw = ownData2(value, key, "inputs");
-      if (!isRecord2(raw)) invalid4(`inputs[${key}] must be a plain object`);
+      if (!known.has(index)) invalid3(`input for unknown player index ${key}`);
+      const raw = ownData(value, key, "inputs");
+      if (!isRecord(raw)) invalid3(`inputs[${key}] must be a plain object`);
       for (const field of Reflect.ownKeys(raw)) {
         if (typeof field !== "string" || !INPUT_FIELDS.has(field))
-          invalid4(`inputs[${key}] has unsupported field ${String(field)}`);
+          invalid3(`inputs[${key}] has unsupported field ${String(field)}`);
       }
       inputs.set(
         index,
         Object.freeze({
-          left: boolean2(ownData2(raw, "left", `inputs[${key}]`), `inputs[${key}].left`),
-          right: boolean2(ownData2(raw, "right", `inputs[${key}]`), `inputs[${key}].right`),
-          up: boolean2(ownData2(raw, "up", `inputs[${key}]`), `inputs[${key}].up`),
-          down: boolean2(ownData2(raw, "down", `inputs[${key}]`), `inputs[${key}].down`),
-          action: boolean2(ownData2(raw, "action", `inputs[${key}]`), `inputs[${key}].action`),
-          action2: boolean2(ownData2(raw, "action2", `inputs[${key}]`), `inputs[${key}].action2`)
+          left: boolean2(ownData(raw, "left", `inputs[${key}]`), `inputs[${key}].left`),
+          right: boolean2(ownData(raw, "right", `inputs[${key}]`), `inputs[${key}].right`),
+          up: boolean2(ownData(raw, "up", `inputs[${key}]`), `inputs[${key}].up`),
+          down: boolean2(ownData(raw, "down", `inputs[${key}]`), `inputs[${key}].down`),
+          action: boolean2(ownData(raw, "action", `inputs[${key}]`), `inputs[${key}].action`),
+          action2: boolean2(ownData(raw, "action2", `inputs[${key}]`), `inputs[${key}].action2`)
         })
       );
     }
     for (const index of known) {
-      if (!inputs.has(index)) invalid4(`missing input for player index ${index}`);
+      if (!inputs.has(index)) invalid3(`missing input for player index ${index}`);
     }
     return inputs;
   }
   function createFootballState(players, seed) {
-    if (!Array.isArray(players)) invalid4("players must be an array");
+    if (!Array.isArray(players)) invalid3("players must be an array");
     const validated = readPlayers(players);
     const playerCount = [0, 0, 0, 0];
     const discs = [];
@@ -13897,7 +12835,7 @@
   function createFootballPhysics() {
     const B = createBackend();
     const Vec2 = B.Common.Math.b2Vec2;
-    let world = new B.Dynamics.b2World(new Vec2(GRAVITY_X, GRAVITY_Y2));
+    let world = new B.Dynamics.b2World(new Vec2(GRAVITY_X, GRAVITY_Y));
     world.SetWarmStarting(false);
     const listener = {};
     let soundsThisStep = [];
@@ -13928,7 +12866,7 @@
     function step(rawState, rawInputs) {
       if (disposed) throw new Error("Football physics instance has been disposed");
       const state = readState(rawState);
-      const inputs = readInputs3(rawInputs, state.players);
+      const inputs = readInputs2(rawInputs, state.players);
       soundsThisStep = [];
       world.novakReset();
       world.SetContactListener(listener);
@@ -14227,6 +13165,1160 @@
         if (disposed) return;
         disposed = true;
         soundsThisStep = [];
+        world.novakReset();
+        world = null;
+      }
+    };
+  }
+
+  // src/core/classic-physics.ts
+  var GRAVITY_Y2 = 20;
+  var BASE_DENSITY2 = 1 / Math.PI;
+  var MAX_FORCE = 12;
+  var FLY_FORCE = 20;
+  var HEAVY_MULTIPLIER = 3.7;
+  var DISC_DENSITY_FRICTION = 1337e-6;
+  var DISC_RESTITUTION = 0.95;
+  var DISC_LINEAR_DAMPING = 0.01;
+  var DISC_ANGULAR_DAMPING = 3.4;
+  var STATIC_CATEGORY = 4;
+  var WORLD_HALF_WIDTH = 730 / 2;
+  var WORLD_HALF_HEIGHT = 500 / 2;
+  var WORLD_FLOOR = 500;
+  var WORLD_RADIUS = 850;
+  var CANONICAL_DECIMAL_ID2 = /^(?:0|[1-9][0-9]*)$/;
+  var INPUT_LEFT2 = 1;
+  var INPUT_RIGHT2 = 2;
+  var INPUT_UP2 = 4;
+  var INPUT_DOWN2 = 8;
+  var INPUT_HEAVY2 = 16;
+  var INPUT_SECONDARY2 = 32;
+  var FOOT_HALF_WIDTH2 = 0.3;
+  var FOOT_HALF_HEIGHT2 = 0.2;
+  var FOOT_OFFSET_X2 = -1;
+  var FOOT_OFFSET_Y2 = 0;
+  var WING_DENSITY2 = 0.2;
+  var WING_FRICTION2 = 0.2;
+  var WING_RESTITUTION2 = 0.7;
+  var VTOL_IMPULSE2 = -0.8;
+  var VTOL_WEAK_IMPULSE2 = 0.2;
+  var ARROW_SPEED_BASE2 = 15;
+  var ARROW_MIN_ANGLE_SPEED2 = 4;
+  var ARROW_LIFETIME2 = 150;
+  var ARROW_HALF_WIDTH2 = 0.5;
+  var ARROW_HALF_HEIGHT2 = 0.25;
+  var ARROW_DENSITY2 = 2.5;
+  var ARROW_FRICTION2 = 0.5;
+  var ARROW_RESTITUTION2 = 1;
+  var ARROW_FIRE_ENERGY2 = 500;
+  var GRAPPLE_ENERGY_THRESHOLD = 500;
+  var GRAPPLE_ENERGY_DRAIN = 4;
+  var GRAPPLE_ENERGY_RECHARGE = 3;
+  var GRAPPLE_QUERY_RADIUS = 10;
+  var GRAPPLE_BREAK_IMPULSE = 300;
+  var GRAPPLE_SLACK_FREQUENCY = 0.01;
+  var GRAPPLE_SWING_FREQUENCY = 2;
+  var GRAPPLE_SWING_DAMPING = 0;
+  var PROJECTILE_FIELDS2 = /* @__PURE__ */ new Set(["x", "y", "xv", "yv", "a", "av", "fte", "did", "shid", "type", "team", "shootTeam"]);
+  var VTOL_VT2 = Object.freeze({
+    none: 0,
+    left: 1,
+    right: 2,
+    both: 3,
+    downboth: 4,
+    downleft: 5,
+    downright: 6
+  });
+  function vtolMoveType2(bits) {
+    const up = (bits & INPUT_UP2) !== 0;
+    const down = (bits & INPUT_DOWN2) !== 0;
+    const left = (bits & INPUT_LEFT2) !== 0;
+    const right = (bits & INPUT_RIGHT2) !== 0;
+    if (up && left) return "right";
+    if (up && right) return "left";
+    if (up) return "both";
+    if (down && left) return "downright";
+    if (down && right) return "downleft";
+    if (down) return "downboth";
+    if (left && right) return "both";
+    if (left) return "right";
+    if (right) return "left";
+    return "none";
+  }
+  function wrapDegrees2(value) {
+    return (value % 360 + 360) % 360;
+  }
+  function invalid4(reason) {
+    throw new Error(`Invalid Classic physics input: ${reason}`);
+  }
+  function isRecord2(value) {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+    const prototype = Object.getPrototypeOf(value);
+    return prototype === Object.prototype || prototype === null;
+  }
+  function ownData2(value, key, label) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (descriptor === void 0 || !("value" in descriptor)) invalid4(`${label}.${key} must be an own data property`);
+    return descriptor.value;
+  }
+  function finite3(value, label) {
+    if (typeof value !== "number" || !Number.isFinite(value)) invalid4(`${label} must be a finite number`);
+    return value;
+  }
+  function nonNegativeInteger2(value, label) {
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+      invalid4(`${label} must be a nonnegative safe integer`);
+    }
+    return value;
+  }
+  function safeInteger(value, label) {
+    if (typeof value !== "number" || !Number.isSafeInteger(value)) invalid4(`${label} must be a safe integer`);
+    return value;
+  }
+  function readBalances(value) {
+    if (!Array.isArray(value)) invalid4("options.balances must be an array");
+    const balances = [];
+    for (let index = 0; index < value.length; index++) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+      if (descriptor === void 0) {
+        balances[index] = 0;
+        continue;
+      }
+      if (!("value" in descriptor)) invalid4(`options.balances[${index}] must be an own data property`);
+      const balance = descriptor.value;
+      if (typeof balance !== "number" || !Number.isInteger(balance) || balance < -100 || balance > 100) {
+        invalid4(`options.balances[${index}] must be an integer from -100 to 100`);
+      }
+      balances[index] = balance;
+    }
+    return balances;
+  }
+  function readOptions2(value) {
+    if (!isRecord2(value)) invalid4("options must be a plain object");
+    for (const key of Reflect.ownKeys(value)) {
+      if (typeof key !== "string" || ![
+        "fly",
+        "noCollision",
+        "quality",
+        "simulate",
+        "balances",
+        "mode",
+        "teams",
+        "teamCollision",
+        "respawn",
+        "ppm"
+      ].includes(key)) {
+        invalid4(`options has unsupported field ${String(key)}`);
+      }
+    }
+    const fly = ownData2(value, "fly", "options");
+    const noCollision = ownData2(value, "noCollision", "options");
+    const quality = ownData2(value, "quality", "options");
+    const simulate = ownData2(value, "simulate", "options");
+    const balances = Object.prototype.hasOwnProperty.call(value, "balances") ? readBalances(ownData2(value, "balances", "options")) : [];
+    if (typeof fly !== "boolean") invalid4("options.fly must be a boolean");
+    if (typeof noCollision !== "boolean") invalid4("options.noCollision must be a boolean");
+    if (quality !== 1 && quality !== 2) invalid4("options.quality must be 1 or 2");
+    if (typeof simulate !== "boolean") invalid4("options.simulate must be a boolean");
+    const mode = Object.prototype.hasOwnProperty.call(value, "mode") ? ownData2(value, "mode", "options") : "b";
+    if (mode !== "b" && mode !== "ar" && mode !== "ard" && mode !== "v" && mode !== "sp" && mode !== "bs")
+      invalid4("options.mode is unsupported");
+    const teamsValue = Object.prototype.hasOwnProperty.call(value, "teams") ? ownData2(value, "teams", "options") : void 0;
+    if (teamsValue !== void 0 && !Array.isArray(teamsValue)) invalid4("options.teams must be an array");
+    const teams = [];
+    if (teamsValue !== void 0) {
+      for (let index = 0; index < teamsValue.length; index++) {
+        const descriptor = Object.getOwnPropertyDescriptor(teamsValue, String(index));
+        if (descriptor === void 0) continue;
+        if (!("value" in descriptor)) invalid4(`options.teams[${index}] must be an own data property`);
+        teams[index] = safeInteger(descriptor.value, `options.teams[${index}]`);
+      }
+    }
+    const rawTeamCollision = Object.prototype.hasOwnProperty.call(value, "teamCollision") ? ownData2(value, "teamCollision", "options") : false;
+    if (typeof rawTeamCollision !== "boolean") invalid4("options.teamCollision must be a boolean");
+    const teamCollision = rawTeamCollision;
+    const rawRespawn = Object.prototype.hasOwnProperty.call(value, "respawn") ? ownData2(value, "respawn", "options") : false;
+    if (typeof rawRespawn !== "boolean") invalid4("options.respawn must be a boolean");
+    const rawPpm = Object.prototype.hasOwnProperty.call(value, "ppm") ? ownData2(value, "ppm", "options") : void 0;
+    if (rawPpm !== void 0 && (typeof rawPpm !== "number" || !Number.isFinite(rawPpm) || rawPpm < 2 || rawPpm > 300)) {
+      invalid4("options.ppm must be a finite number in [2, 300]");
+    }
+    return {
+      fly,
+      noCollision,
+      quality,
+      simulate,
+      balances,
+      mode,
+      teams,
+      teamCollision,
+      respawn: rawRespawn,
+      ppm: rawPpm
+    };
+  }
+  function readDiscs3(value) {
+    if (!Array.isArray(value)) invalid4("discs must be an array");
+    const seen = /* @__PURE__ */ new Set();
+    const discs = value.map((raw, index) => {
+      const label = `discs[${index}]`;
+      if (!isRecord2(raw)) invalid4(`${label} must be a plain object`);
+      const id = nonNegativeInteger2(ownData2(raw, "id", label), `${label}.id`);
+      if (seen.has(id)) invalid4(`duplicate disc id ${id}`);
+      seen.add(id);
+      const x = finite3(ownData2(raw, "x", label), `${label}.x`);
+      const y = finite3(ownData2(raw, "y", label), `${label}.y`);
+      const xv = finite3(ownData2(raw, "xv", label), `${label}.xv`);
+      const yv = finite3(ownData2(raw, "yv", label), `${label}.yv`);
+      const angle = finite3(ownData2(raw, "angle", label), `${label}.angle`);
+      const angularVelocity = finite3(ownData2(raw, "angularVelocity", label), `${label}.angularVelocity`);
+      const radius = finite3(ownData2(raw, "radius", label), `${label}.radius`);
+      if (radius <= 0) invalid4(`${label}.radius must be positive`);
+      const energy = finite3(ownData2(raw, "energy", label), `${label}.energy`);
+      const heavy = ownData2(raw, "heavy", label);
+      const alive = ownData2(raw, "alive", label);
+      if (typeof heavy !== "boolean") invalid4(`${label}.heavy must be a boolean`);
+      if (typeof alive !== "boolean") invalid4(`${label}.alive must be a boolean`);
+      const lhid = safeInteger(ownData2(raw, "lhid", label), `${label}.lhid`);
+      const lht = safeInteger(ownData2(raw, "lht", label), `${label}.lht`);
+      if (lht < 0 || lht > 120) invalid4(`${label}.lht must be an integer in [0, 120]`);
+      const ds = raw.ds === void 0 ? 0 : safeInteger(ownData2(raw, "ds", label), `${label}.ds`);
+      const da = raw.da === void 0 ? 270 : finite3(ownData2(raw, "da", label), `${label}.da`);
+      const vt = raw.vt === void 0 ? 0 : safeInteger(ownData2(raw, "vt", label), `${label}.vt`);
+      if (ds < 0 || ds > 100 || da < 0 || da >= 360 || vt < 0 || vt > 6)
+        invalid4(`${label} has invalid native mode state`);
+      const rawSwing = Object.prototype.hasOwnProperty.call(raw, "swing") ? ownData2(raw, "swing", label) : void 0;
+      let swing;
+      if (rawSwing !== void 0) {
+        if (!isRecord2(rawSwing)) invalid4(`${label}.swing must be a plain object`);
+        for (const key of Reflect.ownKeys(rawSwing)) {
+          if (typeof key !== "string" || !["b", "p", "l"].includes(key))
+            invalid4(`${label}.swing has unsupported field ${String(key)}`);
+        }
+        const swingB = nonNegativeInteger2(ownData2(rawSwing, "b", `${label}.swing`), `${label}.swing.b`);
+        const swingP = ownData2(rawSwing, "p", `${label}.swing`);
+        if (!Array.isArray(swingP) || swingP.length !== 2) invalid4(`${label}.swing.p must contain two numbers`);
+        const swingL = finite3(ownData2(rawSwing, "l", `${label}.swing`), `${label}.swing.l`);
+        if (swingL < 0) invalid4(`${label}.swing.l must be nonnegative`);
+        swing = {
+          b: swingB,
+          p: [finite3(swingP[0], `${label}.swing.p[0]`), finite3(swingP[1], `${label}.swing.p[1]`)],
+          l: swingL
+        };
+      }
+      const hasSpawn = (key) => Object.prototype.hasOwnProperty.call(raw, key);
+      const sx = hasSpawn("sx") ? finite3(ownData2(raw, "sx", label), `${label}.sx`) : x;
+      const sy = hasSpawn("sy") ? finite3(ownData2(raw, "sy", label), `${label}.sy`) : y;
+      const sxv = hasSpawn("sxv") ? finite3(ownData2(raw, "sxv", label), `${label}.sxv`) : xv;
+      const syv = hasSpawn("syv") ? finite3(ownData2(raw, "syv", label), `${label}.syv`) : yv;
+      const ni = hasSpawn("ni") ? ownData2(raw, "ni", label) : false;
+      if (typeof ni !== "boolean") invalid4(`${label}.ni must be a boolean`);
+      return {
+        id,
+        x,
+        y,
+        xv,
+        yv,
+        angle,
+        angularVelocity,
+        radius,
+        energy,
+        heavy,
+        alive,
+        lhid,
+        lht,
+        sx,
+        sy,
+        sxv,
+        syv,
+        ni,
+        ds,
+        da,
+        vt,
+        ...swing === void 0 ? {} : { swing }
+      };
+    });
+    for (const disc of discs) {
+      if (disc.lhid === disc.id) {
+        invalid4(`discs[lhid=${disc.lhid}] must be -1 or another native player id`);
+      }
+    }
+    return discs;
+  }
+  function readProjectiles2(value, label) {
+    if (!Array.isArray(value)) invalid4(`${label} must be an array`);
+    return value.map((raw, index) => {
+      const item = `${label}[${index}]`;
+      if (raw === void 0) return void 0;
+      if (!isRecord2(raw)) invalid4(`${item} must be a plain object`);
+      for (const key of Reflect.ownKeys(raw)) {
+        if (typeof key !== "string" || !PROJECTILE_FIELDS2.has(key)) {
+          invalid4(`${item} has unsupported field ${String(key)}`);
+        }
+      }
+      if (ownData2(raw, "type", item) !== "arrow") invalid4(`${item}.type is unsupported`);
+      const hasDid = Object.prototype.hasOwnProperty.call(raw, "did");
+      const hasShid = Object.prototype.hasOwnProperty.call(raw, "shid");
+      if (hasDid === hasShid) invalid4(`${item} must provide exactly one of did or shid`);
+      const did = nonNegativeInteger2(hasDid ? ownData2(raw, "did", item) : ownData2(raw, "shid", item), `${item}.did`);
+      const hasTeam = Object.prototype.hasOwnProperty.call(raw, "team");
+      const hasShootTeam = Object.prototype.hasOwnProperty.call(raw, "shootTeam");
+      if (hasTeam && hasShootTeam) invalid4(`${item} must not provide both team and shootTeam`);
+      const team = hasTeam ? safeInteger(ownData2(raw, "team", item), `${item}.team`) : hasShootTeam ? safeInteger(ownData2(raw, "shootTeam", item), `${item}.shootTeam`) : 0;
+      return {
+        x: finite3(ownData2(raw, "x", item), `${item}.x`),
+        y: finite3(ownData2(raw, "y", item), `${item}.y`),
+        a: finite3(ownData2(raw, "a", item), `${item}.a`),
+        av: finite3(ownData2(raw, "av", item), `${item}.av`),
+        did,
+        xv: finite3(ownData2(raw, "xv", item), `${item}.xv`),
+        yv: finite3(ownData2(raw, "yv", item), `${item}.yv`),
+        fte: nonNegativeInteger2(ownData2(raw, "fte", item), `${item}.fte`),
+        type: "arrow",
+        team
+      };
+    });
+  }
+  function readFrame2(value) {
+    if (value === void 0) return {};
+    if (!isRecord2(value)) invalid4("frame must be a plain object");
+    for (const key of Reflect.ownKeys(value)) {
+      if (typeof key !== "string" || key !== "projectiles") {
+        invalid4(`frame has unsupported field ${String(key)}`);
+      }
+    }
+    if (!Object.prototype.hasOwnProperty.call(value, "projectiles")) return {};
+    return { projectiles: readProjectiles2(ownData2(value, "projectiles", "frame"), "frame.projectiles") };
+  }
+  function readPlatforms(value) {
+    if (!Array.isArray(value)) invalid4("platforms must be an array");
+    return value.map((raw, index) => {
+      const label = `platforms[${index}]`;
+      if (!isRecord2(raw)) invalid4(`${label} must be a plain object`);
+      const id = nonNegativeInteger2(ownData2(raw, "id", label), `${label}.id`);
+      const bodyId = nonNegativeInteger2(ownData2(raw, "bodyId", label), `${label}.bodyId`);
+      const shape = ownData2(raw, "shape", label);
+      if (shape !== "box" && shape !== "circle" && shape !== "polygon")
+        invalid4(`${label}.shape must be "box", "circle" or "polygon"`);
+      const x = finite3(ownData2(raw, "x", label), `${label}.x`);
+      const y = finite3(ownData2(raw, "y", label), `${label}.y`);
+      const angle = finite3(ownData2(raw, "angle", label), `${label}.angle`);
+      const color = finite3(ownData2(raw, "color", label), `${label}.color`);
+      const friction = finite3(ownData2(raw, "friction", label), `${label}.friction`);
+      const restitution = finite3(ownData2(raw, "restitution", label), `${label}.restitution`);
+      if (friction > 1) invalid4(`${label}.friction must be at most 1`);
+      if (restitution < 0) invalid4(`${label}.restitution must be non-negative`);
+      const lethal = ownData2(raw, "lethal", label);
+      if (typeof lethal !== "boolean") invalid4(`${label}.lethal must be a boolean`);
+      const rawCapZone = Object.prototype.hasOwnProperty.call(raw, "capZone") ? ownData2(raw, "capZone", label) : void 0;
+      const rawCapType = Object.prototype.hasOwnProperty.call(raw, "capType") ? ownData2(raw, "capType", label) : void 0;
+      const capZone = rawCapZone === void 0 ? void 0 : nonNegativeInteger2(rawCapZone, `${label}.capZone`);
+      const capType = rawCapType === void 0 ? void 0 : nonNegativeInteger2(rawCapType, `${label}.capType`);
+      if (capZone === void 0 !== (capType === void 0))
+        invalid4(`${label} capZone and capType must be supplied together`);
+      const rawNoGrapple = Object.prototype.hasOwnProperty.call(raw, "noGrapple") ? ownData2(raw, "noGrapple", label) : void 0;
+      const rawInnerGrapple = Object.prototype.hasOwnProperty.call(raw, "innerGrapple") ? ownData2(raw, "innerGrapple", label) : void 0;
+      if (rawNoGrapple !== void 0 && typeof rawNoGrapple !== "boolean")
+        invalid4(`${label}.noGrapple must be a boolean`);
+      if (rawInnerGrapple !== void 0 && typeof rawInnerGrapple !== "boolean")
+        invalid4(`${label}.innerGrapple must be a boolean`);
+      const grappleFlags = {
+        ...rawNoGrapple === void 0 ? {} : { noGrapple: rawNoGrapple },
+        ...rawInnerGrapple === void 0 ? {} : { innerGrapple: rawInnerGrapple }
+      };
+      const transformKeys = ["bodyX", "bodyY", "bodyAngle", "localX", "localY", "localAngle"];
+      const transforms = {};
+      const transformCount = transformKeys.filter((key) => Object.prototype.hasOwnProperty.call(raw, key)).length;
+      if (transformCount !== 0 && transformCount !== transformKeys.length) {
+        invalid4(`${label} must provide all transforms or omit all of them`);
+      }
+      if (transformCount === transformKeys.length) {
+        for (const key of transformKeys) transforms[key] = finite3(ownData2(raw, key, label), `${label}.${key}`);
+      }
+      if (shape === "box") {
+        const width = finite3(ownData2(raw, "width", label), `${label}.width`);
+        const height = finite3(ownData2(raw, "height", label), `${label}.height`);
+        if (width <= 0 || height <= 0) invalid4(`${label} box dimensions must be positive`);
+        return {
+          id,
+          bodyId,
+          shape,
+          x,
+          y,
+          width,
+          height,
+          angle,
+          color,
+          friction,
+          restitution,
+          lethal,
+          capZone,
+          capType,
+          ...transforms,
+          ...grappleFlags
+        };
+      }
+      if (shape === "polygon") {
+        const rawVertices = ownData2(raw, "vertices", label);
+        if (!Array.isArray(rawVertices) || rawVertices.length < 3 || rawVertices.length > 100)
+          invalid4(`${label}.vertices must contain 3..100 points`);
+        const vertices = rawVertices.map((rawVertex, index2) => {
+          if (!Array.isArray(rawVertex) || rawVertex.length !== 2)
+            invalid4(`${label}.vertices[${index2}] must contain two numbers`);
+          return [
+            finite3(rawVertex[0], `${label}.vertices[${index2}][0]`),
+            finite3(rawVertex[1], `${label}.vertices[${index2}][1]`)
+          ];
+        });
+        return {
+          id,
+          bodyId,
+          shape,
+          x,
+          y,
+          vertices,
+          angle,
+          color,
+          friction,
+          restitution,
+          lethal,
+          capZone,
+          capType,
+          ...transforms,
+          ...grappleFlags
+        };
+      }
+      const radius = finite3(ownData2(raw, "radius", label), `${label}.radius`);
+      if (radius <= 0) invalid4(`${label}.radius must be positive`);
+      return {
+        id,
+        bodyId,
+        shape,
+        x,
+        y,
+        radius,
+        angle,
+        color,
+        friction,
+        restitution,
+        lethal,
+        capZone,
+        capType,
+        ...transforms,
+        ...grappleFlags
+      };
+    });
+  }
+  function readInputs3(value, discs) {
+    if (!isRecord2(value)) invalid4("inputs must be a plain object keyed by disc id");
+    if (Object.getOwnPropertySymbols(value).length > 0) invalid4("symbol input keys are not supported");
+    const known = new Set(discs.map((disc) => disc.id));
+    const inputs = /* @__PURE__ */ new Map();
+    for (const key of Object.getOwnPropertyNames(value)) {
+      if (!CANONICAL_DECIMAL_ID2.test(key)) invalid4(`input key ${JSON.stringify(key)} is not a canonical decimal disc id`);
+      const id = Number(key);
+      if (!known.has(id)) invalid4(`input for unknown disc id ${key}`);
+      const raw = ownData2(value, key, "inputs");
+      if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 0 || raw > 63) {
+        invalid4(`input for disc ${key} must be an integer in [0, 63]`);
+      }
+      inputs.set(id, raw);
+    }
+    for (const disc of discs) {
+      if (!inputs.has(disc.id)) invalid4(`missing input for disc ${disc.id}`);
+    }
+    return inputs;
+  }
+  function platformTransforms(platform) {
+    if (platform.bodyX === void 0) {
+      return {
+        bodyX: platform.x,
+        bodyY: platform.y,
+        bodyAngle: platform.angle,
+        localX: 0,
+        localY: 0,
+        localAngle: 0
+      };
+    }
+    return {
+      bodyX: platform.bodyX,
+      bodyY: platform.bodyY,
+      bodyAngle: platform.bodyAngle,
+      localX: platform.localX,
+      localY: platform.localY,
+      localAngle: platform.localAngle
+    };
+  }
+  function clamp(value, minimum, maximum) {
+    return Math.max(Math.min(value, maximum), minimum);
+  }
+  function canonicalRadius2(balance) {
+    return 1 + clamp((balance ?? 0) / 100, -0.95, 1);
+  }
+  function sortedDiscsForRelease(discs) {
+    return discs.slice().sort((a, b) => a.id - b.id);
+  }
+  function createClassicPhysics() {
+    const B = createBackend();
+    const Vec2 = B.Common.Math.b2Vec2;
+    let world = new B.Dynamics.b2World(new Vec2(0, GRAVITY_Y2));
+    world.SetWarmStarting(false);
+    const listener = new B.Dynamics.b2ContactListener();
+    let lethalHits = /* @__PURE__ */ new Set();
+    let contactDiscs = /* @__PURE__ */ new Map();
+    let contactNoCollision = false;
+    let contactMode = "b";
+    let contactTeams = [];
+    let contactTeamCollision = false;
+    let swingCollideDestroyEvents = [];
+    let retainedSwings = /* @__PURE__ */ new Set();
+    let arrowContacts = [];
+    let capZoneContacts = [];
+    let capZoneTeamGoals = [];
+    const arrowContact = (contact, arrow, other) => {
+      if (other && other.type === "disc") {
+        const disc = contactDiscs.get(other.arrayID);
+        if (other.arrayID === arrow.discID || contactTeamCollision && disc && (contactTeams[disc.id] ?? 1) === arrow.team) {
+          contact.SetEnabled(false);
+          return;
+        }
+        arrow.hitDiscsThisStep.push(other.arrayID);
+        arrowContacts.push({ projectile: arrow.arrayID, disc: other.arrayID, world: false });
+        if (contactMode === "ard") lethalHits.add(other.arrayID);
+        return;
+      }
+      arrow.hitWorldThisStep = true;
+      arrowContacts.push({ projectile: arrow.arrayID, disc: null, world: true });
+    };
+    listener.BeginContact = (contact) => {
+      const fixtureA = contact.GetFixtureA();
+      const fixtureB = contact.GetFixtureB();
+      const dataA = fixtureA.GetUserData();
+      const dataB = fixtureB.GetUserData();
+      const bodyA = fixtureA.GetBody().GetUserData();
+      const bodyB = fixtureB.GetBody().GetUserData();
+      for (let index = 0; index < 2; index++) {
+        const subjectData = index === 0 ? dataA : dataB;
+        const body = index === 0 ? bodyA : bodyB;
+        const other = index === 0 ? bodyB : bodyA;
+        const otherData = index === 0 ? dataB : dataA;
+        if (body && body.type === "disc" && otherData && otherData.death === true) lethalHits.add(body.arrayID);
+        if (body && body.type === "disc" && other && other.type === "phys" && otherData && otherData.capzone === true) {
+          if (otherData.capType === 1 && subjectData && subjectData.type === "discbody") {
+            capZoneContacts.push({ zone: otherData.capID, fixtureId: otherData.fixtureID, disc: body.arrayID });
+            contact.SetEnabled(false);
+          } else if (subjectData && subjectData.type === "discwing") {
+            contact.SetEnabled(false);
+          }
+        }
+        if (body && body.type === "arrow" && other && other.type === "phys" && otherData && otherData.capzone === true) {
+          contact.SetEnabled(false);
+        }
+        if (body && body.type === "phys" && other && other.type === "phys" && otherData && otherData.capzone === true && otherData.capType !== 1) {
+          capZoneTeamGoals.push({ zone: otherData.capID, team: otherData.capType });
+          contact.SetEnabled(false);
+        }
+        if (body && body.type === "disc" && other && other.type === "disc") {
+          const discA = contactDiscs.get(body.arrayID);
+          const discB = contactDiscs.get(other.arrayID);
+          if (contactNoCollision || contactTeamCollision && discA && discB && (contactTeams[discA.id] ?? 1) === (contactTeams[discB.id] ?? 1)) {
+            contact.SetEnabled(false);
+          } else if (discA !== void 0 && discB !== void 0) {
+            if (discA.swing !== void 0 && retainedSwings.has(discA.id)) swingCollideDestroyEvents.push(discA.id);
+            if (discB.swing !== void 0 && retainedSwings.has(discB.id)) swingCollideDestroyEvents.push(discB.id);
+            discA.lhid = discB.id;
+            discB.lhid = discA.id;
+            discA.lht = 120;
+            discB.lht = 120;
+          }
+        }
+        if (body && body.type === "arrow") arrowContact(contact, body, other);
+      }
+    };
+    listener.PostSolve = (contact, impulse) => {
+      const bodyA = contact.GetFixtureA().GetBody();
+      const bodyB = contact.GetFixtureB().GetBody();
+      const dataA = bodyA.GetUserData();
+      const dataB = bodyB.GetUserData();
+      if (dataA?.type === "disc" && dataB?.type === "phys") dataA.impulsesThisStep += impulse.normalImpulses[0];
+      else if (dataA?.type === "phys" && dataB?.type === "disc") dataB.impulsesThisStep += impulse.normalImpulses[0];
+    };
+    let disposed = false;
+    function stepWorld(rawDiscs, rawPlatforms, rawInputs, rawOptions, rawFrame) {
+      if (disposed) throw new Error("Classic physics instance has been disposed");
+      const discs = readDiscs3(rawDiscs);
+      const platforms = readPlatforms(rawPlatforms);
+      const transforms = platforms.map(platformTransforms);
+      const inputs = readInputs3(rawInputs, discs);
+      const options = readOptions2(rawOptions);
+      const frame = readFrame2(rawFrame);
+      const projectiles = frame.projectiles?.map((projectile) => projectile === void 0 ? void 0 : { ...projectile }) ?? [];
+      if (projectiles.length > 0 && options.mode !== "ar" && options.mode !== "ard")
+        invalid4("projectiles require Arrow mode");
+      if (options.mode !== "ar" && options.mode !== "ard" && options.mode !== "sp") {
+        for (const bits of inputs.values())
+          if (bits & INPUT_SECONDARY2) invalid4("secondary input requires Arrow or Grapple mode");
+      }
+      const releasedArrows = [];
+      if (options.simulate && (options.mode === "ar" || options.mode === "ard")) {
+        for (const disc of sortedDiscsForRelease(discs)) {
+          const bits = inputs.get(disc.id);
+          if (disc.alive && (bits & INPUT_SECONDARY2) === 0 && disc.ds > 0) {
+            const angle = disc.da * (Math.PI / 180);
+            const speed = ARROW_SPEED_BASE2 + disc.ds;
+            releasedArrows.push({
+              x: disc.x + safeCos(angle),
+              y: disc.y + safeSin(angle),
+              a: angle,
+              av: 0,
+              did: disc.id,
+              xv: safeCos(angle) * speed,
+              yv: safeSin(angle) * speed,
+              fte: ARROW_LIFETIME2,
+              type: "arrow",
+              team: options.teams[disc.id] ?? 1
+            });
+          }
+        }
+      }
+      const radii = new Map(discs.map((disc) => [disc.id, canonicalRadius2(options.balances?.[disc.id])]));
+      for (const disc of discs) {
+        if (disc.lht !== 0) disc.lht -= 1;
+        if (disc.lht === 0) disc.lhid = -1;
+      }
+      const bodyTransforms = /* @__PURE__ */ new Map();
+      for (let index = 0; index < platforms.length; index++) {
+        const platform = platforms[index];
+        const transform = transforms[index];
+        const key = JSON.stringify([transform.bodyX, transform.bodyY, transform.bodyAngle]);
+        const existing = bodyTransforms.get(platform.bodyId);
+        if (existing !== void 0 && existing !== key) {
+          invalid4("Shared static body requires matching explicit local transforms");
+        }
+        bodyTransforms.set(platform.bodyId, key);
+      }
+      world.novakReset();
+      if (world.GetGravity().y !== GRAVITY_Y2) world.SetGravity(new Vec2(0, GRAVITY_Y2));
+      contactDiscs = new Map(discs.map((disc) => [disc.id, disc]));
+      contactNoCollision = options.noCollision;
+      contactMode = options.mode;
+      contactTeams = options.teams;
+      contactTeamCollision = options.teamCollision;
+      swingCollideDestroyEvents = [];
+      retainedSwings = /* @__PURE__ */ new Set();
+      arrowContacts = [];
+      capZoneContacts = [];
+      capZoneTeamGoals = [];
+      world.SetContactListener(listener);
+      lethalHits = /* @__PURE__ */ new Set();
+      const Body = B.Dynamics.b2Body;
+      const CircleShape = B.Collision.Shapes.b2CircleShape;
+      const PolygonShape = B.Collision.Shapes.b2PolygonShape;
+      const BodyDef = B.Dynamics.b2BodyDef;
+      const FixtureDef = B.Dynamics.b2FixtureDef;
+      const sortedDiscs = discs.slice().sort((left, right) => left.id - right.id);
+      const created = /* @__PURE__ */ new Map();
+      const energies = /* @__PURE__ */ new Map();
+      const firedSwings = /* @__PURE__ */ new Set();
+      const arrowDrawStates = /* @__PURE__ */ new Map();
+      const vtolMoves = /* @__PURE__ */ new Map();
+      const projectileBodies = /* @__PURE__ */ new Map();
+      const projectileRecords = /* @__PURE__ */ new Map();
+      const releasedIds = new Set(releasedArrows.map((arrow) => arrow.did));
+      for (const [index, arrow] of projectiles.entries()) {
+        if (!arrow) continue;
+        const definition = new BodyDef();
+        definition.type = Body.b2_dynamicBody;
+        definition.position.Set(arrow.x, arrow.y);
+        const velocity = new Vec2(arrow.xv, arrow.yv);
+        if (velocity.Length() > ARROW_MIN_ANGLE_SPEED2) {
+          definition.angle = safeATan2(arrow.yv, arrow.xv);
+          definition.angularVelocity = 0;
+        } else {
+          definition.angle = arrow.a;
+          definition.angularVelocity = arrow.av;
+        }
+        definition.angularDamping = 0;
+        definition.bullet = true;
+        definition.userData = {
+          type: arrow.type,
+          arrayID: index,
+          discID: arrow.did,
+          hitDiscsThisStep: [],
+          hitWorldThisStep: false,
+          destroyThisStep: false,
+          team: arrow.team,
+          fte: arrow.fte
+        };
+        const body = world.CreateBody(definition);
+        const shape = new PolygonShape();
+        shape.SetAsOrientedBox(ARROW_HALF_WIDTH2, ARROW_HALF_HEIGHT2, new Vec2(0, 0), 0);
+        const fixture = new FixtureDef();
+        fixture.shape = shape;
+        fixture.density = ARROW_DENSITY2;
+        fixture.friction = ARROW_FRICTION2;
+        fixture.restitution = ARROW_RESTITUTION2;
+        fixture.userData = { type: arrow.type, arrayID: index };
+        body.CreateFixture(fixture);
+        body.SetLinearVelocity(velocity);
+        projectileBodies.set(index, body);
+        projectileRecords.set(index, definition.userData);
+      }
+      for (const disc of sortedDiscs) {
+        if (!disc.alive) continue;
+        const bits = inputs.get(disc.id);
+        const radius = radii.get(disc.id);
+        const heavy = (bits & INPUT_HEAVY2) !== 0;
+        const arrowDrawing = (options.mode === "ar" || options.mode === "ard") && disc.ds !== 0;
+        arrowDrawStates.set(disc.id, arrowDrawing);
+        let energy = clamp(disc.energy, 0, 1e3);
+        const retainedSwing = options.mode === "sp" && disc.swing !== void 0 && (bits & INPUT_SECONDARY2) !== 0;
+        if (retainedSwing) retainedSwings.add(disc.id);
+        if (options.mode === "b" || options.mode === "v") {
+          if (heavy) energy = Math.max(0, energy - 10);
+          else energy = Math.min(1e3, energy + 5);
+        } else if (options.mode === "sp") {
+          if (retainedSwing) {
+            energy = Math.max(0, energy - GRAPPLE_ENERGY_DRAIN);
+            if (energy < GRAPPLE_ENERGY_THRESHOLD) {
+              energy = 0;
+              disc.swing = void 0;
+            }
+          } else {
+            energy = Math.min(1e3, energy + GRAPPLE_ENERGY_RECHARGE);
+          }
+        } else if (options.simulate && (options.mode === "ar" || options.mode === "ard")) {
+          energy = Math.min(1e3, energy + 8);
+        }
+        if (releasedIds.has(disc.id)) {
+          energy = ARROW_FIRE_ENERGY2;
+          disc.ds = 0;
+        }
+        energies.set(disc.id, releasedIds.has(disc.id) ? ARROW_FIRE_ENERGY2 : energy);
+        if (options.simulate && (options.mode === "ar" || options.mode === "ard") && (bits & INPUT_SECONDARY2) !== 0 && energy === 1e3) {
+          if (disc.ds < 100) disc.ds = disc.ds + 1;
+          if ((bits & INPUT_LEFT2) !== 0) disc.da = wrapDegrees2(disc.da - 5);
+          if ((bits & INPUT_RIGHT2) !== 0) disc.da = wrapDegrees2(disc.da + 5);
+        }
+        if (options.mode === "v" && options.simulate) {
+          const move = vtolMoveType2(bits);
+          vtolMoves.set(disc.id, move);
+          disc.vt = VTOL_VT2[move];
+        }
+        const density = heavy && !arrowDrawing && options.mode !== "bs" ? BASE_DENSITY2 + HEAVY_MULTIPLIER * (energy / 1e3) * BASE_DENSITY2 : BASE_DENSITY2;
+        const bodyDefinition = new BodyDef();
+        bodyDefinition.type = Body.b2_dynamicBody;
+        bodyDefinition.position.Set(disc.x, disc.y);
+        bodyDefinition.fixedRotation = options.mode !== "v";
+        bodyDefinition.linearDamping = DISC_LINEAR_DAMPING;
+        bodyDefinition.linearVelocity.Set(disc.xv, disc.yv);
+        bodyDefinition.angularVelocity = disc.angularVelocity;
+        bodyDefinition.angle = disc.angle;
+        bodyDefinition.angularDamping = DISC_ANGULAR_DAMPING;
+        bodyDefinition.bullet = true;
+        bodyDefinition.userData = { type: "disc", arrayID: disc.id, impulsesThisStep: 0 };
+        const body = world.CreateBody(bodyDefinition);
+        const fixtureDefinition = new FixtureDef();
+        fixtureDefinition.shape = new CircleShape(radius);
+        fixtureDefinition.density = density;
+        fixtureDefinition.friction = DISC_DENSITY_FRICTION;
+        fixtureDefinition.restitution = DISC_RESTITUTION;
+        fixtureDefinition.filter.categoryBits = 1;
+        fixtureDefinition.filter.maskBits = 65535;
+        fixtureDefinition.filter.groupIndex = 0;
+        fixtureDefinition.userData = { type: "discbody" };
+        body.CreateFixture(fixtureDefinition);
+        if (options.mode === "v") {
+          for (const offsetX of [FOOT_OFFSET_X2, -FOOT_OFFSET_X2]) {
+            const wingDefinition = new FixtureDef();
+            const wingShape = new PolygonShape();
+            wingShape.SetAsOrientedBox(
+              FOOT_HALF_WIDTH2 * radius,
+              FOOT_HALF_HEIGHT2 * radius,
+              new Vec2(offsetX * radius, FOOT_OFFSET_Y2 * radius),
+              0
+            );
+            wingDefinition.shape = wingShape;
+            wingDefinition.density = WING_DENSITY2;
+            wingDefinition.friction = WING_FRICTION2;
+            wingDefinition.restitution = WING_RESTITUTION2;
+            wingDefinition.filter.categoryBits = 1;
+            wingDefinition.filter.maskBits = 65535;
+            wingDefinition.filter.groupIndex = 0;
+            wingDefinition.userData = { type: "discwing" };
+            body.CreateFixture(wingDefinition);
+          }
+        }
+        body.SetLinearVelocity(new Vec2(disc.xv, disc.yv));
+        created.set(disc.id, body);
+      }
+      const staticBodies = /* @__PURE__ */ new Map();
+      for (let platformIndex = 0; platformIndex < platforms.length; platformIndex++) {
+        const platform = platforms[platformIndex];
+        const transform = transforms[platformIndex];
+        let body = staticBodies.get(platform.bodyId);
+        if (!body) {
+          const bodyDefinition = new BodyDef();
+          bodyDefinition.type = Body.b2_staticBody;
+          bodyDefinition.position.Set(transform.bodyX, transform.bodyY);
+          bodyDefinition.angle = transform.bodyAngle;
+          bodyDefinition.userData = { type: "phys", arrayID: platform.bodyId };
+          body = world.CreateBody(bodyDefinition);
+          staticBodies.set(platform.bodyId, body);
+        }
+        const fixtureDefinition = new FixtureDef();
+        if (platform.shape === "box") {
+          const shape = new PolygonShape();
+          const halfWidth = platform.width / 2;
+          const halfHeight = platform.height / 2;
+          const cos = safeCos(transform.localAngle);
+          const sin = safeSin(transform.localAngle);
+          const vertices = [
+            [halfWidth, -halfHeight],
+            [halfWidth, halfHeight],
+            [-halfWidth, halfHeight],
+            [-halfWidth, -halfHeight]
+          ].map(([x, y]) => new Vec2(cos * x - sin * y + transform.localX, sin * x + cos * y + transform.localY));
+          shape.SetAsArray(vertices);
+          fixtureDefinition.shape = shape;
+        } else if (platform.shape === "circle") {
+          fixtureDefinition.shape = new CircleShape(platform.radius);
+          fixtureDefinition.shape.SetLocalPosition(new Vec2(transform.localX, transform.localY));
+        } else {
+          const shape = new PolygonShape();
+          shape.SetAsArray(platform.vertices.map(([x, y]) => new Vec2(x + transform.localX, y + transform.localY)));
+          fixtureDefinition.shape = shape;
+        }
+        fixtureDefinition.friction = platform.friction;
+        fixtureDefinition.restitution = platform.restitution;
+        fixtureDefinition.filter.categoryBits = STATIC_CATEGORY;
+        fixtureDefinition.filter.maskBits = 65535;
+        fixtureDefinition.filter.groupIndex = 0;
+        fixtureDefinition.userData = {
+          type: "phys",
+          death: platform.lethal,
+          fixtureID: platform.id,
+          ...platform.capZone === void 0 ? {} : { capzone: true, capID: platform.capZone, capType: platform.capType },
+          ...platform.noGrapple === true ? { noGrapple: true } : {},
+          ...platform.innerGrapple === true ? { innerGrapple: true } : {}
+        };
+        body.CreateFixture(fixtureDefinition);
+      }
+      if (options.mode === "sp") {
+        for (const disc of sortedDiscs) {
+          if (!disc.alive || disc.swing === void 0 || !retainedSwings.has(disc.id)) continue;
+          const discBody = created.get(disc.id);
+          const targetBody = staticBodies.get(disc.swing.b);
+          if (discBody === void 0 || targetBody === void 0) continue;
+          const anchorWorld = targetBody.GetWorldPoint(new Vec2(disc.swing.p[0], disc.swing.p[1]));
+          const discPosition = discBody.GetPosition();
+          const distanceFromPlayer = Math.sqrt(
+            (discPosition.x - anchorWorld.x) ** 2 + (discPosition.y - anchorWorld.y) ** 2
+          );
+          const jointDefinition = new B.Dynamics.Joints.b2DistanceJointDef();
+          jointDefinition.bodyA = discBody;
+          jointDefinition.bodyB = targetBody;
+          jointDefinition.localAnchorA.Set(0, 0);
+          jointDefinition.localAnchorB.Set(disc.swing.p[0], disc.swing.p[1]);
+          jointDefinition.length = disc.swing.l;
+          jointDefinition.frequencyHz = distanceFromPlayer < disc.swing.l ? GRAPPLE_SLACK_FREQUENCY : GRAPPLE_SWING_FREQUENCY;
+          jointDefinition.dampingRatio = GRAPPLE_SWING_DAMPING;
+          jointDefinition.collideConnected = true;
+          world.CreateJoint(jointDefinition);
+        }
+      }
+      if (options.simulate) {
+        for (const disc of sortedDiscs) {
+          if (!disc.alive) continue;
+          const bits = inputs.get(disc.id);
+          const body = created.get(disc.id);
+          const radius = radii.get(disc.id);
+          const radiusSquared = Math.PI * radius * radius / (Math.PI * 1 * 1);
+          const arrowDrawing = arrowDrawStates.get(disc.id);
+          if (options.mode !== "v" && !arrowDrawing) {
+            const force = new Vec2(0, 0);
+            const maximum = (options.fly ? FLY_FORCE : MAX_FORCE) * radiusSquared;
+            if ((bits & INPUT_UP2) !== 0) force.y = -maximum;
+            else if ((bits & INPUT_DOWN2) !== 0) force.y = maximum;
+            if ((bits & INPUT_LEFT2) !== 0) force.x = -maximum;
+            else if ((bits & INPUT_RIGHT2) !== 0) force.x = maximum;
+            if ((bits & INPUT_HEAVY2) !== 0) force.Multiply(0.7);
+            body.ApplyForce(force, body.GetWorldCenter());
+          }
+          if (options.mode === "v" && options.simulate) {
+            const move = vtolMoves.get(disc.id) ?? "none";
+            if (move !== "none") {
+              const down = move === "downboth" || move === "downleft" || move === "downright";
+              const strength = (down ? -VTOL_IMPULSE2 : VTOL_IMPULSE2) * radiusSquared;
+              const weakStrength = strength * VTOL_WEAK_IMPULSE2;
+              const fullImpulse = body.GetWorldVector(new Vec2(0, strength));
+              const weakImpulse = body.GetWorldVector(new Vec2(0, weakStrength));
+              const leftPoint = body.GetWorldPoint(
+                new Vec2(FOOT_OFFSET_X2 * radiusSquared, FOOT_OFFSET_Y2 * radiusSquared)
+              );
+              const rightPoint = body.GetWorldPoint(
+                new Vec2(-FOOT_OFFSET_X2 * radiusSquared, FOOT_OFFSET_Y2 * radiusSquared)
+              );
+              if (move === "both" || move === "downboth") {
+                body.ApplyImpulse(fullImpulse, leftPoint);
+                body.ApplyImpulse(fullImpulse, rightPoint);
+              } else if (move === "left" || move === "downright") {
+                body.ApplyImpulse(fullImpulse, leftPoint);
+                body.ApplyImpulse(weakImpulse, rightPoint);
+              } else {
+                body.ApplyImpulse(weakImpulse, leftPoint);
+                body.ApplyImpulse(fullImpulse, rightPoint);
+              }
+            }
+          }
+          if (options.mode === "sp" && disc.swing === void 0 && (bits & INPUT_SECONDARY2) !== 0 && energies.get(disc.id) > GRAPPLE_ENERGY_THRESHOLD) {
+            const discPosition = new Vec2(disc.x, disc.y);
+            const candidates = [];
+            const aabb = new B.Collision.b2AABB();
+            aabb.lowerBound = new Vec2(discPosition.x - GRAPPLE_QUERY_RADIUS, discPosition.y - GRAPPLE_QUERY_RADIUS);
+            aabb.upperBound = new Vec2(discPosition.x + GRAPPLE_QUERY_RADIUS, discPosition.y + GRAPPLE_QUERY_RADIUS);
+            world.QueryAABB((fixture) => {
+              const bodyData = fixture.GetBody().GetUserData();
+              const fixtureData = fixture.GetUserData();
+              if (bodyData?.type !== "phys" || fixtureData?.capzone === true || fixtureData?.noGrapple === true)
+                return true;
+              candidates.push(fixture);
+              return true;
+            }, aabb);
+            const scored = [];
+            for (const fixture of candidates) {
+              const shape = fixture.GetShape();
+              const targetBody = fixture.GetBody();
+              if (shape.GetType() === 0) {
+                const center = targetBody.GetWorldPoint(shape.GetLocalPosition());
+                const offset = new Vec2(discPosition.x - center.x, discPosition.y - center.y);
+                const centerDistance = offset.Length();
+                const hitLength = centerDistance - shape.GetRadius();
+                if (hitLength < GRAPPLE_QUERY_RADIUS) {
+                  const hitRatio = centerDistance > 0 ? hitLength / centerDistance : 0;
+                  const anchor = new Vec2(discPosition.x - offset.x * hitRatio, discPosition.y - offset.y * hitRatio);
+                  scored.push({ body: targetBody, fixture, wp: anchor, d: hitLength });
+                }
+              } else {
+                const vertices = shape.GetVertices();
+                for (let vertexIndex = 0; vertexIndex < vertices.length; vertexIndex++) {
+                  const nextIndex = vertexIndex + 1 >= vertices.length ? 0 : vertexIndex + 1;
+                  const start = targetBody.GetWorldPoint(vertices[vertexIndex]);
+                  const end = targetBody.GetWorldPoint(vertices[nextIndex]);
+                  const segmentX = end.x - start.x;
+                  const segmentY = end.y - start.y;
+                  const lengthSquared = segmentX * segmentX + segmentY * segmentY;
+                  let ratio = lengthSquared > 0 ? ((discPosition.x - start.x) * segmentX + (discPosition.y - start.y) * segmentY) / lengthSquared : 0;
+                  ratio = Math.max(0, Math.min(1, ratio));
+                  const projection = new Vec2(start.x + segmentX * ratio, start.y + segmentY * ratio);
+                  const distance = Math.sqrt((projection.x - discPosition.x) ** 2 + (projection.y - discPosition.y) ** 2);
+                  if (distance < GRAPPLE_QUERY_RADIUS) {
+                    scored.push({ body: targetBody, fixture, wp: projection, d: distance });
+                  }
+                }
+              }
+            }
+            scored.sort((left, right) => left.d - right.d);
+            for (const candidate of scored) {
+              if (candidate.fixture.GetUserData()?.innerGrapple === true || candidate.fixture.TestPoint(discPosition) === false) {
+                const localPoint = candidate.body.GetLocalPoint(candidate.wp);
+                disc.swing = {
+                  b: candidate.body.GetUserData().arrayID,
+                  p: [localPoint.x, localPoint.y],
+                  l: Math.sqrt((candidate.wp.x - discPosition.x) ** 2 + (candidate.wp.y - discPosition.y) ** 2)
+                };
+                firedSwings.add(disc.id);
+                break;
+              }
+            }
+          }
+          if ((bits & INPUT_UP2) !== 0 && Math.abs(body.GetLinearVelocity().y) < 4) {
+            const start = new Vec2(disc.x, disc.y);
+            const end = new Vec2(disc.x, disc.y + (radius + 0.15));
+            world.RayCast(
+              (fixture) => {
+                const bodyData = fixture.GetBody().GetUserData();
+                if (!bodyData || bodyData.type !== "phys") return -1;
+                const fixtureData = fixture.GetUserData();
+                const maskBits = fixture.GetFilterData().maskBits;
+                const collidesWithDisc = (1 & maskBits) === 1;
+                if (!fixtureData || fixtureData.death === true || !collidesWithDisc) return -1;
+                body.GetLinearVelocity().y -= 10;
+                return 0;
+              },
+              start,
+              end
+            );
+          }
+        }
+        const velocityIterations = options.quality === 2 ? 15 : 2;
+        const positionIterations = options.quality === 2 ? 15 : 6;
+        world.Step(DT, velocityIterations, positionIterations);
+      }
+      world.ClearForces();
+      const deathCauses = /* @__PURE__ */ new Map();
+      for (const disc of discs) {
+        if (!disc.alive || !lethalHits.has(disc.id)) continue;
+        deathCauses.set(disc.id, options.mode === "ard" ? "arrow" : "lethal-contact");
+      }
+      if (options.ppm !== void 0) {
+        const floor = WORLD_FLOOR / options.ppm;
+        const radius = WORLD_RADIUS / options.ppm;
+        const centerX = WORLD_HALF_WIDTH / options.ppm;
+        const centerY = WORLD_HALF_HEIGHT / options.ppm;
+        for (const disc of discs) {
+          if (!disc.alive) continue;
+          const body = created.get(disc.id);
+          if (body === void 0) continue;
+          const position = body.GetPosition();
+          const radial = Math.sqrt((position.x - centerX) ** 2 + (position.y - centerY) ** 2);
+          if (position.y > floor || radial > radius) deathCauses.set(disc.id, "out-of-world");
+        }
+      }
+      const output = discs.map((disc) => {
+        const body = created.get(disc.id);
+        if (body === void 0) {
+          return { ...disc, radius: radii.get(disc.id), ni: false };
+        }
+        const cause = deathCauses.get(disc.id);
+        const respawned = cause !== void 0 && cause !== "capture" && options.respawn === true;
+        const x = respawned ? disc.sx : body.GetPosition().x;
+        const y = respawned ? disc.sy : body.GetPosition().y;
+        const xv = respawned ? disc.sxv : body.GetLinearVelocity().x;
+        const yv = respawned ? disc.syv : body.GetLinearVelocity().y;
+        let swing;
+        let energy = energies.get(disc.id);
+        if (options.mode === "sp") {
+          if (retainedSwings.has(disc.id)) {
+            const impulse = body.GetUserData().impulsesThisStep;
+            if (!swingCollideDestroyEvents.includes(disc.id) && impulse < GRAPPLE_BREAK_IMPULSE) {
+              swing = disc.swing;
+            } else {
+              energy = 0;
+            }
+          } else if (firedSwings.has(disc.id)) {
+            swing = disc.swing;
+          }
+          if (respawned) swing = void 0;
+        }
+        return {
+          id: disc.id,
+          x,
+          y,
+          xv,
+          yv,
+          angle: body.GetAngle(),
+          angularVelocity: body.GetAngularVelocity(),
+          radius: radii.get(disc.id),
+          energy,
+          heavy: (inputs.get(disc.id) & INPUT_HEAVY2) !== 0,
+          alive: disc.alive && (cause === void 0 || respawned),
+          lhid: disc.lhid,
+          lht: disc.lht,
+          sx: disc.sx,
+          sy: disc.sy,
+          sxv: disc.sxv,
+          syv: disc.syv,
+          ni: respawned,
+          ds: disc.ds,
+          da: disc.da,
+          vt: disc.vt,
+          ...swing === void 0 ? {} : { swing }
+        };
+      });
+      const outputProjectiles = Array.from(
+        { length: projectiles.length },
+        () => void 0
+      );
+      projectiles.forEach((arrow, index) => {
+        if (!arrow) return;
+        const record5 = projectileRecords.get(index);
+        const body = projectileBodies.get(index);
+        if (!body || !record5 || record5.destroyThisStep || record5.fte <= 0) return;
+        outputProjectiles[index] = {
+          x: body.GetPosition().x,
+          y: body.GetPosition().y,
+          xv: body.GetLinearVelocity().x,
+          yv: body.GetLinearVelocity().y,
+          a: body.GetAngle(),
+          av: body.GetAngularVelocity(),
+          did: arrow.did,
+          fte: Math.max(0, arrow.fte - 1),
+          type: arrow.type,
+          team: arrow.team
+        };
+      });
+      while (outputProjectiles.length > 0 && outputProjectiles[outputProjectiles.length - 1] === void 0)
+        outputProjectiles.pop();
+      outputProjectiles.push(...releasedArrows);
+      const outputPlatforms = Object.freeze(
+        platforms.map((platform, index) => {
+          const transform = transforms[index];
+          const body = staticBodies.get(platform.bodyId);
+          const position = body.GetPosition();
+          const bodyX = position.x;
+          const bodyY = position.y;
+          const bodyAngle = body.GetAngle();
+          const cos = safeCos(bodyAngle);
+          const sin = safeSin(bodyAngle);
+          return Object.freeze({
+            id: platform.id,
+            bodyId: platform.bodyId,
+            shape: platform.shape,
+            ...platform.shape === "box" ? { width: platform.width, height: platform.height } : platform.shape === "circle" ? { radius: platform.radius } : { vertices: platform.vertices.map((vertex) => [...vertex]) },
+            bodyX,
+            bodyY,
+            bodyAngle,
+            localX: transform.localX,
+            localY: transform.localY,
+            localAngle: transform.localAngle,
+            x: bodyX + cos * transform.localX - sin * transform.localY,
+            y: bodyY + sin * transform.localX + cos * transform.localY,
+            angle: bodyAngle + transform.localAngle,
+            color: platform.color,
+            friction: platform.friction,
+            restitution: platform.restitution,
+            lethal: platform.lethal,
+            ...platform.capZone === void 0 ? {} : { capZone: platform.capZone, capType: platform.capType },
+            ...platform.noGrapple === true ? { noGrapple: true } : {},
+            ...platform.innerGrapple === true ? { innerGrapple: true } : {}
+          });
+        })
+      );
+      while (world.GetBodyList()) world.DestroyBody(world.GetBodyList());
+      while (world.GetJointList()) world.DestroyJoint(world.GetJointList());
+      const hits = output.filter((disc) => disc.lht > 0 && disc.lhid >= 0).map((disc) => Object.freeze({ player: disc.id, other: disc.lhid }));
+      const deaths = Array.from(deathCauses, ([id, cause]) => {
+        const body = created.get(id);
+        const position = body?.GetPosition();
+        const velocity = body?.GetLinearVelocity();
+        return Object.freeze({
+          id,
+          cause,
+          ...body === void 0 ? {} : { x: position.x, y: position.y, xv: velocity.x, yv: velocity.y }
+        });
+      });
+      return {
+        discs: output,
+        platforms: outputPlatforms,
+        projectiles: outputProjectiles,
+        arrowContacts,
+        capZoneContacts,
+        capZoneTeamGoals,
+        hits,
+        deaths
+      };
+    }
+    function step(discs, platforms, inputs, options, frame) {
+      return stepWorld(discs, platforms, inputs, options, frame).discs;
+    }
+    return {
+      step,
+      stepWorld,
+      stepDetailed: stepWorld,
+      dispose() {
+        if (disposed) return;
+        disposed = true;
+        lethalHits = /* @__PURE__ */ new Set();
         world.novakReset();
         world = null;
       }
@@ -14793,8 +14885,8 @@
     const dynamicFactory = Object.prototype.hasOwnProperty.call(rawOptions, "dynamicWorldFactory") ? own4(rawOptions, "dynamicWorldFactory", "options") : createNativeClassicWorld;
     if (typeof dynamicFactory !== "function") invalid6("dynamicWorldFactory must be a function");
     const sessionMode = Object.prototype.hasOwnProperty.call(rawOptions, "mode") ? own4(rawOptions, "mode", "options") : "b";
-    if (sessionMode !== "b" && sessionMode !== "sp" && sessionMode !== "bs" && sessionMode !== "ar" && sessionMode !== "ard")
-      invalid6("mode must be b, sp, bs, ar or ard for the unified dynamic world");
+    if (sessionMode !== "b" && sessionMode !== "sp" && sessionMode !== "bs" && sessionMode !== "ar" && sessionMode !== "ard" && sessionMode !== "v")
+      invalid6("mode must be b, sp, bs, ar, ard or v for the unified dynamic world");
     const dynamicSessionMode = sessionMode;
     const rawDynamicArena = "physics" in arena ? arena : null;
     if (rawDynamicArena && hasExplicitPhysicsFactory)
@@ -16007,229 +16099,6 @@
     return { v: version, s, physics, spawns, capZones, m };
   }
 
-  // src/core/native-mode-session.ts
-  var MODES = ["b", "ar", "ard", "v", "sp", "bs"];
-  var CANONICAL_DECIMAL_ID5 = /^(?:0|[1-9][0-9]*)$/;
-  var INITIAL_ENERGY = {
-    b: 1e3,
-    ar: 750,
-    ard: 500,
-    v: 1e3,
-    sp: 1e3,
-    bs: 1e3
-  };
-  function invalid8(reason) {
-    throw new Error(`Invalid native mode session input: ${reason}`);
-  }
-  function ownData4(value, key, label) {
-    const descriptor = Object.getOwnPropertyDescriptor(value, key);
-    if (descriptor === void 0 || !("value" in descriptor))
-      invalid8(`${label}.${String(key)} must be an own data property`);
-    return descriptor.value;
-  }
-  function cloneProjectiles(projectiles) {
-    return projectiles.map((projectile) => projectile === void 0 ? void 0 : Object.freeze({ ...projectile }));
-  }
-  function createNativeModeSession(options) {
-    if (options === null || typeof options !== "object" || Array.isArray(options))
-      invalid8("options must be a plain object");
-    const prototype = Object.getPrototypeOf(options);
-    if (prototype !== Object.prototype && prototype !== null) invalid8("options must be a plain object");
-    const mode = Object.prototype.hasOwnProperty.call(options, "mode") ? ownData4(options, "mode", "options") : "b";
-    if (typeof mode !== "string" || !MODES.includes(mode))
-      invalid8("options.mode must be b, ar, ard, v, sp or bs");
-    const nativeMode = mode;
-    if ("physics" in options.arena && nativeMode !== "sp" && nativeMode !== "bs" && nativeMode !== "ar" && nativeMode !== "ard") {
-      invalid8(
-        `options.arena is a dynamic unified-world arena, which only supports modes sp, bs, ar and ard (mode ${JSON.stringify(nativeMode)} mechanics are not implemented in the dynamic world)`
-      );
-    }
-    const hasExplicitPhysicsFactory = Object.prototype.hasOwnProperty.call(options, "physicsFactory");
-    const suppliedFactory = hasExplicitPhysicsFactory ? ownData4(options, "physicsFactory", "options") : createClassicPhysics;
-    if (typeof suppliedFactory !== "function") invalid8("options.physicsFactory must be a function");
-    if (!hasExplicitPhysicsFactory && (nativeMode === "b" || nativeMode === "sp" || nativeMode === "bs" || nativeMode === "ar" || nativeMode === "ard")) {
-      const unifiedOptions = Object.create(prototype);
-      for (const key of Reflect.ownKeys(options)) {
-        if (key === "mode") continue;
-        Object.defineProperty(unifiedOptions, key, Object.getOwnPropertyDescriptor(options, key));
-      }
-      Object.defineProperty(unifiedOptions, "mode", {
-        enumerable: true,
-        configurable: true,
-        writable: true,
-        value: nativeMode
-      });
-      const unified = createNativeSession(unifiedOptions);
-      const emptyProjectiles = Object.freeze([]);
-      const withProjectiles = (base) => Object.freeze({ ...base, projectiles: base.projectiles ?? emptyProjectiles });
-      const handle2 = Object.freeze({
-        getState: () => withProjectiles(unified.getState()),
-        getEvents: unified.getEvents,
-        step: (inputs) => withProjectiles(unified.step(inputs)),
-        stepWithEvents: (inputs) => {
-          const res = unified.stepWithEvents(inputs);
-          return Object.freeze({ ...res, state: withProjectiles(res.state) });
-        },
-        dispose: unified.dispose
-      });
-      registerSessionCheckpointHandlers(handle2, {
-        save: () => saveNativeSessionCheckpoint(unified),
-        restore: (cp) => {
-          restoreNativeSessionCheckpoint(unified, cp);
-        }
-      });
-      return handle2;
-    }
-    let currentInputs = {};
-    let projectiles = [];
-    let pendingProjectiles = [];
-    let physicsAdvanced = false;
-    let freshRound = true;
-    const baseOptions = Object.create(prototype);
-    for (const key of Reflect.ownKeys(options)) {
-      if (key === "mode" || key === "physicsFactory") continue;
-      Object.defineProperty(baseOptions, key, Object.getOwnPropertyDescriptor(options, key));
-    }
-    if ("physics" in options.arena && (nativeMode === "sp" || nativeMode === "bs" || nativeMode === "ar" || nativeMode === "ard")) {
-      Object.defineProperty(baseOptions, "mode", {
-        enumerable: true,
-        configurable: true,
-        writable: true,
-        value: nativeMode
-      });
-    }
-    Object.defineProperty(baseOptions, "physicsFactory", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: () => {
-        const backend = suppliedFactory();
-        if (backend === null || typeof backend !== "object" || typeof backend.stepWorld !== "function" || typeof backend.dispose !== "function") {
-          if (backend !== null && typeof backend === "object") backend.dispose?.();
-          invalid8("options.physicsFactory must return a ClassicPhysics implementation");
-        }
-        const stepWorld = (discs, platforms, _maskedInputs, physicsOptions, _frame) => {
-          const initializedDiscs = freshRound && nativeMode !== "b" && nativeMode !== "v" && nativeMode !== "sp" && nativeMode !== "bs" ? discs.map((disc) => ({ ...disc, energy: INITIAL_ENERGY[nativeMode] })) : discs;
-          const world = backend.stepWorld(
-            initializedDiscs,
-            platforms,
-            currentInputs,
-            { ...physicsOptions, mode: nativeMode },
-            { projectiles }
-          );
-          if (world.projectiles !== void 0 && !Array.isArray(world.projectiles))
-            invalid8("physicsFactory returned a non-array projectile table");
-          if (nativeMode !== "ar" && nativeMode !== "ard" && (world.projectiles?.length ?? 0) > 0)
-            invalid8("projectiles require Arrow or Death Arrow mode");
-          pendingProjectiles = cloneProjectiles(world.projectiles ?? []);
-          physicsAdvanced = true;
-          return world;
-        };
-        return {
-          stepWorld,
-          step(discs, platforms, inputs, physicsOptions, frame) {
-            return stepWorld(discs, platforms, inputs, physicsOptions, frame).discs;
-          },
-          stepDetailed: stepWorld,
-          dispose() {
-            backend.dispose();
-          }
-        };
-      }
-    });
-    const session = createNativeSession(baseOptions);
-    function snapshot(base = session.getState()) {
-      if ("physics" in options.arena) {
-        return Object.freeze({
-          ...base,
-          projectiles: base.projectiles ?? Object.freeze([])
-        });
-      }
-      const discs = freshRound && nativeMode !== "b" && nativeMode !== "v" && nativeMode !== "sp" && nativeMode !== "bs" ? base.discs.map(
-        (disc) => disc === void 0 ? void 0 : Object.freeze({ ...disc, energy: INITIAL_ENERGY[nativeMode] })
-      ) : base.discs;
-      return Object.freeze({
-        ...base,
-        discs: Object.freeze(discs),
-        projectiles: Object.freeze(cloneProjectiles(projectiles))
-      });
-    }
-    function normalizeInputs(inputs, base) {
-      const raw = inputs ?? {};
-      if (raw === null || typeof raw !== "object" || Array.isArray(raw)) invalid8("inputs must be a plain object");
-      const prototype2 = Object.getPrototypeOf(raw);
-      if (prototype2 !== Object.prototype && prototype2 !== null) invalid8("inputs must be a plain object");
-      if (Object.getOwnPropertySymbols(raw).length > 0) invalid8("inputs must not have symbol fields");
-      const masked = {};
-      const validated = {};
-      for (const key of Object.getOwnPropertyNames(raw)) {
-        if (!CANONICAL_DECIMAL_ID5.test(key))
-          invalid8(`inputs key ${JSON.stringify(key)} is not a canonical decimal player ID`);
-        const id = Number(key);
-        if (!base.players[id]) invalid8(`inputs contains unknown player ${key}`);
-        const value = ownData4(raw, key, "inputs");
-        if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 63)
-          invalid8(`inputs[${key}] must be an integer in [0, 63]`);
-        validated[id] = value;
-        masked[id] = value & 31;
-      }
-      const live = {};
-      for (const disc of base.discs) {
-        if (disc?.alive) live[disc.id] = validated[disc.id] ?? 0;
-      }
-      return { masked, full: live };
-    }
-    function stepWithEvents(inputs = {}) {
-      const entry = session.getState();
-      const ignoresInputs = entry.matchComplete || entry.fte === 0;
-      const normalized = ignoresInputs ? null : normalizeInputs(inputs, entry);
-      currentInputs = normalized?.full ?? {};
-      physicsAdvanced = false;
-      pendingProjectiles = [];
-      const dynamicSecondary = "physics" in options.arena && (nativeMode === "sp" || nativeMode === "ar" || nativeMode === "ard");
-      const result = session.stepWithEvents(
-        ignoresInputs ? inputs : dynamicSecondary ? normalized.full : normalized.masked
-      );
-      if (result.events.newRound) {
-        projectiles = [];
-        freshRound = true;
-      } else if (physicsAdvanced) {
-        projectiles = pendingProjectiles;
-        freshRound = false;
-      }
-      pendingProjectiles = [];
-      return Object.freeze({ state: snapshot(result.state), events: result.events });
-    }
-    const handle = Object.freeze({
-      getState: () => snapshot(),
-      getEvents: () => session.getEvents(),
-      step(inputs = {}) {
-        return stepWithEvents(inputs).state;
-      },
-      stepWithEvents,
-      dispose() {
-        session.dispose();
-      }
-    });
-    registerSessionCheckpointHandlers(handle, {
-      save: () => ({
-        base: saveNativeSessionCheckpoint(session),
-        projectiles: projectiles.map((p) => p === void 0 ? void 0 : { ...p }),
-        freshRound
-      }),
-      restore: (rawCp) => {
-        const cp = rawCp;
-        restoreNativeSessionCheckpoint(session, cp.base);
-        projectiles = cp.projectiles.map((p) => p === void 0 ? void 0 : { ...p });
-        freshRound = cp.freshRound;
-        pendingProjectiles = [];
-        currentInputs = {};
-        physicsAdvanced = false;
-      }
-    });
-    return handle;
-  }
-
   // src/core/native-map-session.ts
   var NativeMapSessionError = class extends Error {
     constructor(code, path, reason) {
@@ -16247,43 +16116,6 @@
   }
   function has2(value, key) {
     return Object.prototype.hasOwnProperty.call(value, key);
-  }
-  function material(value, kind, path) {
-    if (!Number.isFinite(value)) unsupported2(path, "material must be finite");
-    if (kind === "friction" && value > 1 || kind === "restitution" && value < 0) {
-      unsupported2(path, `effective ${kind} ${value} is outside ClassicPhysics' supported range`);
-    }
-    return value;
-  }
-  function assertDefaultCollision(body, index) {
-    const path = `physics.bodies[${index}].s`;
-    if (body.s.f_c !== 1)
-      unsupported2(`${path}.f_c`, `category ${body.s.f_c} cannot be represented by the Classic backend (requires 1)`);
-    for (const key of ["f_p", "f_1", "f_2", "f_3", "f_4"]) {
-      if (!body.s[key])
-        unsupported2(`${path}.${key}`, "a non-default collision mask cannot be represented by the Classic backend");
-    }
-  }
-  function assertStaticBody(body, index) {
-    const path = `physics.bodies[${index}]`;
-    if (body.cf.x !== 0 || body.cf.y !== 0 || body.cf.ct !== 0)
-      unsupported2(`${path}.cf`, "active constant force requires the dynamic-world backend");
-    if (body.fz.on) unsupported2(`${path}.fz.on`, "active force zones require the unified dynamic-world backend");
-    if (body.s.type !== "s")
-      unsupported2(`${path}.s.type`, `body type ${body.s.type} requires the unified dynamic-world backend`);
-    if (body.fx.length === 0) unsupported2(`${path}.fx`, "empty static bodies have no Classic arena representation");
-    if (body.lv[0] !== 0 || body.lv[1] !== 0 || body.av !== 0)
-      unsupported2(path, "a static body with residual velocity is unsupported");
-    if (body.s.ld !== 0 || body.s.ad !== 0) {
-      unsupported2(`${path}.s`, "nonzero damping has no representation in the static Classic backend");
-    }
-    assertDefaultCollision(body, index);
-  }
-  function assertFixture(fixture, index) {
-    const path = `physics.fixtures[${index}]`;
-    if (fixture.np) unsupported2(`${path}.np`, "nonphysical fixtures require native renderer/no-physics semantics");
-    if (fixture.ng) unsupported2(`${path}.ng`, "no-grapple fixtures are outside the bounded Classic backend");
-    if (fixture.ig) unsupported2(`${path}.ig`, "inner-grapple fixtures are outside the bounded Classic backend");
   }
   function checkPolygon(shape, index) {
     const path = `physics.shapes[${index}].v`;
@@ -16312,150 +16144,6 @@
       }
     }
   }
-  function localPlatform(body, bodyId, fixture, fixtureId, shape, shapeId) {
-    if (shape.sk) unsupported2(`physics.shapes[${shapeId}].sk`, "shrinking shapes require the dynamic native world");
-    const localX = shape.type === "po" ? 0 : shape.c[0];
-    const localY = shape.type === "po" ? 0 : shape.c[1];
-    const cos = safeCos(body.a);
-    const sin = safeSin(body.a);
-    const common = {
-      id: fixtureId,
-      bodyId,
-      x: body.p[0] + cos * localX - sin * localY,
-      y: body.p[1] + sin * localX + cos * localY,
-      color: fixture.f,
-      friction: material(
-        (fixture.fr ?? body.s.fric) * (fixture.fp ?? body.s.fricp ? -1 : 1),
-        "friction",
-        `physics.fixtures[${fixtureId}].fr/fp`
-      ),
-      restitution: material(fixture.re ?? body.s.re, "restitution", `physics.fixtures[${fixtureId}].re`),
-      lethal: fixture.d,
-      bodyX: body.p[0],
-      bodyY: body.p[1],
-      bodyAngle: body.a,
-      localX,
-      localY
-    };
-    if (shape.type === "bx") {
-      return Object.freeze({
-        ...common,
-        shape: "box",
-        width: shape.w,
-        height: shape.h,
-        angle: body.a + shape.a,
-        localAngle: shape.a
-      });
-    }
-    if (shape.type === "ci") {
-      return Object.freeze({
-        ...common,
-        shape: "circle",
-        radius: shape.r,
-        // Circle angle is inert, but retaining it keeps the transform carrier
-        // complete and mirrors createNewState/native-world normalization.
-        angle: body.a + shape.a,
-        localAngle: shape.a
-      });
-    }
-    checkPolygon(shape, shapeId);
-    return Object.freeze({
-      ...common,
-      shape: "polygon",
-      vertices: Object.freeze(shape.v.map(([x, y]) => Object.freeze([x, y]))),
-      angle: body.a,
-      // Polygon scale, angle and centre were already baked by normalization;
-      // applying shape.a or shape.c here would transform it twice.
-      localAngle: 0
-    });
-  }
-  function nativeMapToStaticArena(rawMap) {
-    const map = validateNativeMapJson(rawMap);
-    assertSupportedMechanics(map);
-    if (map.s.pq !== 1 && map.s.pq !== 2) unsupported2("s.pq", `quality ${map.s.pq} is not 1 or 2`);
-    if (map.capZones.length > 0)
-      unsupported2("capZones", "capture zones and instant goals are outside this static session");
-    for (let index = 0; index < map.physics.fixtures.length; index++) {
-      const fixture = map.physics.fixtures[index];
-      if (!fixture) continue;
-      if (has2(fixture, "fs"))
-        unsupported2(
-          `physics.fixtures[${index}].fs`,
-          "foot-sound presentation is not represented by a native session arena"
-        );
-      if (has2(fixture, "zp"))
-        unsupported2(
-          `physics.fixtures[${index}].zp`,
-          "platform-zone metadata is not represented by a native session arena"
-        );
-    }
-    const physics = normalizeNativeMap(map, { authored: true });
-    if (physics.ss.length > 0) unsupported2("physics.ss", "active shrink carriers require the dynamic native world");
-    for (let index = 0; index < physics.shapes.length; index++) {
-      if (physics.shapes[index]?.sk)
-        unsupported2(`physics.shapes[${index}].sk`, "shrinking shapes require the dynamic native world");
-    }
-    if (physics.joints.some((joint) => joint !== null && joint !== void 0)) {
-      unsupported2("physics.joints", "all native joints are outside the static Classic backend");
-    }
-    const presentBodies = physics.bodies.filter((body) => body !== null && body !== void 0).length;
-    if (physics.bro.length !== presentBodies || new Set(physics.bro).size !== physics.bro.length) {
-      unsupported2("physics.bro", "body ordering must contain each present static body exactly once");
-    }
-    for (let index = 0; index < physics.bodies.length; index++) {
-      const body = physics.bodies[index];
-      if (body) assertStaticBody(body, index);
-    }
-    for (let index = 0; index < physics.fixtures.length; index++) {
-      const fixture = physics.fixtures[index];
-      if (fixture) assertFixture(fixture, index);
-    }
-    const fixtureOwners = /* @__PURE__ */ new Map();
-    const platforms = [];
-    for (let bodyId = 0; bodyId < physics.bodies.length; bodyId++) {
-      const body = physics.bodies[bodyId];
-      if (!body) continue;
-      for (const fixtureId of body.fx) {
-        const previousOwner = fixtureOwners.get(fixtureId);
-        if (previousOwner !== void 0) {
-          unsupported2(
-            `physics.bodies[${bodyId}].fx`,
-            `fixture ${fixtureId} is already owned by body ${previousOwner}; duplicate bodies would change contact ordering`
-          );
-        }
-        fixtureOwners.set(fixtureId, bodyId);
-        const fixture = physics.fixtures[fixtureId];
-        const shape = physics.shapes[fixture.sh];
-        platforms.push(localPlatform(body, bodyId, fixture, fixtureId, shape, fixture.sh));
-      }
-    }
-    if (platforms.length === 0)
-      unsupported2("physics.bodies", "map has no physical static fixtures; refusing to substitute an empty arena");
-    if (map.spawns.length === 0)
-      unsupported2("spawns", "map has no authored spawns; refusing to synthesize fallback positions");
-    const spawns = map.spawns.map(
-      (spawn) => Object.freeze({
-        x: (spawn.x + 365) / physics.ppm,
-        y: (spawn.y + 250) / physics.ppm,
-        xv: spawn.xv / physics.ppm,
-        yv: spawn.yv / physics.ppm,
-        priority: spawn.priority,
-        ffa: spawn.f,
-        red: spawn.r,
-        blue: spawn.b,
-        green: spawn.gr,
-        yellow: spawn.ye,
-        ...spawn.n === void 0 ? {} : { n: spawn.n }
-      })
-    );
-    return Object.freeze({
-      ppm: physics.ppm,
-      settings: Object.freeze({ respawn: map.s.re, noCollision: map.s.nc, fly: map.s.fl, quality: map.s.pq }),
-      spawns: Object.freeze(spawns),
-      platforms: Object.freeze(platforms),
-      capZones: Object.freeze([])
-    });
-  }
   function sessionSpawns(map, physics) {
     return Object.freeze(
       map.spawns.map(
@@ -16478,11 +16166,8 @@
   function nativeMapToArena(rawMap, roomMode = "b") {
     const map = validateNativeMapJson(rawMap);
     assertSupportedMechanics(map);
-    if (roomMode !== "b" && roomMode !== "sp" && roomMode !== "bs" && roomMode !== "ar" && roomMode !== "ard") {
-      unsupported2(
-        "roomMode",
-        `room mode ${JSON.stringify(roomMode)} has no unified dynamic-world mechanics; VTOL requires a static arena`
-      );
+    if (roomMode !== "b" && roomMode !== "sp" && roomMode !== "bs" && roomMode !== "ar" && roomMode !== "ard" && roomMode !== "v") {
+      unsupported2("roomMode", `room mode ${JSON.stringify(roomMode)} is not a supported room mode`);
     }
     if (map.s.pq !== 1 && map.s.pq !== 2) unsupported2("s.pq", `quality ${map.s.pq} is not 1 or 2`);
     for (let index = 0; index < map.physics.fixtures.length; index++) {
@@ -16539,7 +16224,6 @@
     return 90;
   }
   var pooledDynamicWorld = null;
-  var pooledClassicPhysics = null;
   function getPooledDynamicWorld() {
     if (!pooledDynamicWorld) {
       const inner = createNativeClassicWorld();
@@ -16547,19 +16231,6 @@
       } };
     }
     return pooledDynamicWorld;
-  }
-  function getPooledClassicPhysics() {
-    if (!pooledClassicPhysics) {
-      const inner = createClassicPhysics();
-      pooledClassicPhysics = {
-        step: inner.step,
-        stepWorld: inner.stepWorld,
-        stepDetailed: inner.stepDetailed,
-        dispose: () => {
-        }
-      };
-    }
-    return pooledClassicPhysics;
   }
   function resolveMatchedSeed(arenaSpawns, players, initialSeed, teamsEnabled, discs) {
     const bonkCoords = discs.filter((d) => d !== null).map((d) => ({ id: d.id, x: d.x, y: d.y }));
@@ -16602,23 +16273,6 @@
     const mode = VALID_MODES.has(cfg.mode) ? cfg.mode : "b";
     const teamsEnabled = cfg.teamsEnabled || players.some((p) => p.team > 1);
     const countdownTicks = toCountdownTicks(cfg.ftu);
-    if (mode === "v") {
-      const staticArena = nativeMapToStaticArena(cfg.map);
-      const resolvedSeed2 = resolveMatchedSeed(staticArena.spawns, players, cfg.seed, teamsEnabled, discs);
-      return {
-        session: createNativeModeSession({
-          arena: staticArena,
-          players,
-          seed: resolvedSeed2,
-          teamsEnabled,
-          roundsToWin: cfg.roundsToWin,
-          countdownTicks,
-          mode,
-          physicsFactory: getPooledClassicPhysics
-        }),
-        resolvedSeed: resolvedSeed2
-      };
-    }
     const arena = nativeMapToArena(cfg.map, mode);
     const resolvedSeed = resolveMatchedSeed(arena.spawns, players, cfg.seed, teamsEnabled, discs);
     const session = createNativeSession({

@@ -84,8 +84,9 @@ function cloneProjectiles(projectiles: readonly (PhysicsProjectile | undefined)[
  * Inputs are integers in [0, 63]; bit 5 is native action2. The base session
  * still validates roster membership and receives only its masked view.
  * Modes sp and bs may use a dynamic unified-world arena; Arrow, Death Arrow
- * and VTOL mechanics are not implemented in that world, so those modes
- * require a static arena and dynamic arenas are rejected loudly.
+ * and VTOL mechanics live in NativeClassicWorld as well, so every supported
+ * mode runs on the unified dynamic world unless a ClassicPhysics factory is
+ * explicitly injected.
  */
 export function createNativeModeSession(options: NativeModeSessionOptions): NativeModeSession {
   if (options === null || typeof options !== 'object' || Array.isArray(options))
@@ -97,30 +98,15 @@ export function createNativeModeSession(options: NativeModeSessionOptions): Nati
   if (typeof mode !== 'string' || !MODES.includes(mode as NativeClassicMode))
     invalid('options.mode must be b, ar, ard, v, sp or bs');
   const nativeMode = mode as NativeClassicMode;
-  if (
-    'physics' in options.arena &&
-    nativeMode !== 'sp' &&
-    nativeMode !== 'bs' &&
-    nativeMode !== 'ar' &&
-    nativeMode !== 'ard'
-  ) {
-    invalid(
-      `options.arena is a dynamic unified-world arena, which only supports modes sp, bs, ar and ard (mode ${JSON.stringify(nativeMode)} mechanics are not implemented in the dynamic world)`,
-    );
-  }
   const hasExplicitPhysicsFactory = Object.prototype.hasOwnProperty.call(options, 'physicsFactory');
   const suppliedFactory = hasExplicitPhysicsFactory
     ? ownData(options, 'physicsFactory', 'options')
     : createClassicPhysics;
   if (typeof suppliedFactory !== 'function') invalid('options.physicsFactory must be a function');
 
-  // Route all supported modes (b, sp, bs, ar, ard) through NativeClassicWorld
-  // unless the caller explicitly injects a ClassicPhysics factory; VTOL (v)
-  // remains on ClassicPhysics until VTOL wing mechanics are ported.
-  if (
-    !hasExplicitPhysicsFactory &&
-    (nativeMode === 'b' || nativeMode === 'sp' || nativeMode === 'bs' || nativeMode === 'ar' || nativeMode === 'ard')
-  ) {
+  // Route every supported mode (b, sp, bs, ar, ard, v) through NativeClassicWorld
+  // unless the caller explicitly injects a ClassicPhysics factory.
+  if (!hasExplicitPhysicsFactory) {
     const unifiedOptions = Object.create(prototype) as Record<PropertyKey, unknown>;
     for (const key of Reflect.ownKeys(options)) {
       if (key === 'mode') continue;

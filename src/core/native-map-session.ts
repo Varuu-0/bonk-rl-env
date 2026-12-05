@@ -349,23 +349,26 @@ function sessionSpawns(map: NativeMap, physics: NativeMapPhysics): NativeSession
 /**
  * Convert authored maps for the full session. The strict static seam remains
  * unchanged; only mechanics owned by NativeWorld select the unified backend.
- * Room modes sp and bs run their mode mechanics inside the unified world
- * (native step reads gameSettings.mo at :7221 via the settings argument, and
- * the unified world implements the same sp/bs branches); ar, ard and v have
- * no unified-world mechanics, so their maps stay on the static converter and
- * dynamic mechanics are rejected loudly instead of being silently dropped.
+ * Room modes sp, bs, ar, ard and v run their mode mechanics inside the unified
+ * world (native step reads gameSettings.mo at :7221 via the settings argument,
+ * and the unified world implements the same mode branches); dynamic mechanics
+ * are no longer silently dropped for any supported room mode.
  */
 export function nativeMapToArena(
   rawMap: NativeMap | unknown,
-  roomMode: 'b' | 'sp' | 'bs' | 'ar' | 'ard' = 'b',
+  roomMode: 'b' | 'sp' | 'bs' | 'ar' | 'ard' | 'v' = 'b',
 ): NativeSessionArena {
   const map = validateNativeMapJson(rawMap);
   assertSupportedMechanics(map);
-  if (roomMode !== 'b' && roomMode !== 'sp' && roomMode !== 'bs' && roomMode !== 'ar' && roomMode !== 'ard') {
-    unsupported(
-      'roomMode',
-      `room mode ${JSON.stringify(roomMode)} has no unified dynamic-world mechanics; VTOL requires a static arena`,
-    );
+  if (
+    roomMode !== 'b' &&
+    roomMode !== 'sp' &&
+    roomMode !== 'bs' &&
+    roomMode !== 'ar' &&
+    roomMode !== 'ard' &&
+    roomMode !== 'v'
+  ) {
+    unsupported('roomMode', `room mode ${JSON.stringify(roomMode)} is not a supported room mode`);
   }
   if (map.s.pq !== 1 && map.s.pq !== 2) unsupported('s.pq', `quality ${map.s.pq} is not 1 or 2`);
   for (let index = 0; index < map.physics.fixtures.length; index++) {
@@ -413,10 +416,10 @@ export function nativeMapToArena(
 /**
  * Construct a static raw-map session for an explicit original gameSettings.mo.
  * Map metadata m.mo remains an independent display/editor declaration and
- * never selects this room-level physics mode. Modes sp and bs are routed to
- * the dynamic unified-world session when the map needs it (their mechanics
- * live in NativeClassicWorld); ar, ard and v keep the strict static converter
- * so unsupported dynamic mechanics are rejected instead of silently dropped.
+ * never selects this room-level physics mode. Every supported room mode
+ * (b, sp, bs, ar, ard, v) runs on the unified dynamic world through
+ * nativeMapToArena, so dynamic map mechanics are simulated rather than
+ * rejected for VTOL.
  */
 export function createNativeMapModeSession(options: NativeMapModeSessionOptions): NativeStaticMapModeSession {
   if (options === null || typeof options !== 'object' || Array.isArray(options)) {
@@ -425,31 +428,22 @@ export function createNativeMapModeSession(options: NativeMapModeSessionOptions)
   const raw = options as NativeMapModeSessionOptions & { arena?: unknown };
   if (has(raw, 'arena')) unsupported('options.arena', 'pass either an authored map or an arena, never both');
   const { map, mode, ...sessionOptions } = raw;
-  if (mode !== 'b' && mode !== 'sp' && mode !== 'bs' && mode !== 'ar' && mode !== 'ard' && mode !== undefined) {
-    // VTOL mechanics are not implemented in the unified dynamic world;
-    // the strict static converter below rejects dynamic mechanics for v.
-    const staticArena = nativeMapToStaticArena(map);
-    const session = createNativeModeSession({ ...sessionOptions, arena: staticArena, mode });
-    const handle = Object.freeze({
-      arena: staticArena,
-      getState: session.getState,
-      getEvents: session.getEvents,
-      step: session.step,
-      stepWithEvents: session.stepWithEvents,
-      dispose: session.dispose,
-    });
-    registerSessionCheckpointHandlers(handle, {
-      save: () => saveNativeSessionCheckpoint(session),
-      restore: (cp) => {
-        restoreNativeSessionCheckpoint(session, cp);
-      },
-    });
-    return handle;
+  if (
+    mode !== 'b' &&
+    mode !== 'sp' &&
+    mode !== 'bs' &&
+    mode !== 'ar' &&
+    mode !== 'ard' &&
+    mode !== 'v' &&
+    mode !== undefined
+  ) {
+    unsupported('options.mode', `room mode ${JSON.stringify(mode)} is not supported`);
   }
-  const roomMode = (mode ?? 'b') as 'b' | 'sp' | 'bs' | 'ar' | 'ard';
+  const roomMode = (mode ?? 'b') as 'b' | 'sp' | 'bs' | 'ar' | 'ard' | 'v';
   const arena = nativeMapToArena(map, roomMode);
   if ('physics' in arena) {
-    // sp/bs/ar/ard on unified world: NativeClassicWorld owns the mode mechanics.
+    // Every supported room mode on the unified world: NativeClassicWorld
+    // owns the mode mechanics (including VTOL).
     const session = createNativeSession({ ...sessionOptions, arena, mode: roomMode } as NativeSessionOptions);
     const emptyProjectiles: readonly (PhysicsProjectile | undefined)[] = Object.freeze([]);
     const withProjectiles = (base: NativeSessionSnapshot): NativeModeSessionSnapshot =>
@@ -505,11 +499,15 @@ export function createNativeMapSession<A extends NativeSessionArena = NativeSess
   if (has(raw, 'arena')) unsupported('options.arena', 'pass either an authored map or an arena, never both');
   const { map, mode, ...sessionOptions } = raw;
   const roomMode = mode ?? 'b';
-  if (roomMode !== 'b' && roomMode !== 'sp' && roomMode !== 'bs') {
-    unsupported(
-      'options.mode',
-      `room mode ${JSON.stringify(roomMode)} has no unified dynamic-world mechanics; Arrow, Death Arrow and VTOL require a static arena`,
-    );
+  if (
+    roomMode !== 'b' &&
+    roomMode !== 'sp' &&
+    roomMode !== 'bs' &&
+    roomMode !== 'ar' &&
+    roomMode !== 'ard' &&
+    roomMode !== 'v'
+  ) {
+    unsupported('options.mode', `room mode ${JSON.stringify(roomMode)} is not a supported room mode`);
   }
   const arena = nativeMapToArena(map, roomMode);
   const session = createNativeSession({
