@@ -1,11 +1,31 @@
 'use strict';
 
-// Research-only native lpj/lsj joint differential. No original client code is
-// imported by production. The oracle executes only its reviewed, pinned spans.
-// Scenarios cover the native lpj/lsj semantics (alpha2s.slot-accurate.numeric.js
-// :5689-5800): prismatic construction, motor reversal at limits, velocity
-// zeroing, pms writeback, spring force scaling, break behavior, and the
-// authored-map createNewState unit conversions (:4302-4322).
+/**
+ * Bounded original-native differential for LPJ/LSJ map joints.
+ *
+ * Expected values always come from the pinned original `Physics.step` span;
+ * the local implementation under test is `src/core/native-world.ts`.
+ *
+ * Research-only: no original client code is imported by production. The oracle
+ * executes only its reviewed, pinned spans. Scenarios cover the native lpj/lsj
+ * semantics (alpha2s.slot-accurate.numeric.js :5689-5800): prismatic
+ * construction, motor reversal at limits, velocity zeroing, pms writeback,
+ * spring force scaling, break behavior, and the authored-map createNewState
+ * unit conversions (:4302-4322).
+ *
+ * Sections:
+ *   1. Constants, scope & scenario registry
+ *   2. Map & joint scenario builders
+ *   3. Scenario execution & recursive comparator
+ *   4. CLI argument parsing
+ *   5. Main runner & report assembly
+ *   6. Entrypoint & exports
+ */
+
+// ============================================================================
+// SECTION 1: CONSTANTS, SCOPE & SCENARIO REGISTRY
+// ============================================================================
+
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -31,6 +51,11 @@ const SCENARIOS = [
   'lpj-lsj-combined',
 ];
 
+// ============================================================================
+// SECTION 2: MAP & JOINT SCENARIO BUILDERS
+// ============================================================================
+
+/** Build one fixture entry (references a shape by index; carries surface flags). */
 function fixture(sh, extra = {}) {
   return {
     sh,
@@ -47,6 +72,7 @@ function fixture(sh, extra = {}) {
     ...extra,
   };
 }
+/** Build one dynamic body entry with the authored-map default settings. */
 function body(type, p, fx, extra = {}) {
   return {
     s: {
@@ -77,9 +103,11 @@ function body(type, p, fx, extra = {}) {
     ...extra,
   };
 }
+/** Shared joint defaults: no collision connections, no break force. */
 function common(extra = {}) {
   return { cc: false, bf: 0, ...extra };
 }
+/** Empty authored-map base: one spawn, no shapes/fixtures/bodies/joints yet. */
 function baseMap() {
   return {
     v: 15,
@@ -90,9 +118,15 @@ function baseMap() {
     m: { a: 'validation', n: 'lpj/lsj differential', dbv: 2, dbid: -1 },
   };
 }
+/**
+ * Build the authored map for a scenario name. Every scenario is expressed in
+ * native authored-map coordinates; the local side normalizes the same map.
+ */
 function scenario(name) {
   const map = baseMap();
   const p = map.physics;
+
+  // --- LPJ (linear path joint) scenarios ---
   if (name === 'lpj-ground-path') {
     // A dynamic body following a ground-anchored path at 45°, generous force.
     // Authored convention (editor C0S :35020-35023): the body is ba, ground is bb.
@@ -174,6 +208,7 @@ function scenario(name) {
       pms: 25,
       d: common({ bf: 1e-20 }),
     });
+  // --- LSJ (linear spring joint) scenarios ---
   } else if (name === 'lsj-ground-spring') {
     // A dynamic body on a ground-anchored spring at rest offset.
     p.shapes.push({ type: 'bx', c: [0, 0], a: 0, w: 20, h: 20, sk: false });
@@ -196,6 +231,7 @@ function scenario(name) {
     p.fixtures.push(fixture(0));
     p.bodies.push(body('d', [0, 0], [0]));
     p.joints.push({ type: 'lsj', ba: 0, bb: -1, sax: 0, say: 0, sf: 500, slen: 45, d: common({ bf: 1e-20 }) });
+  // --- Combined scenario ---
   } else if (name === 'lpj-lsj-combined') {
     // One body under both a path motor and a spring, plus a second body on a
     // separate path, exercising joint ordering and combined forces.
@@ -216,10 +252,19 @@ function scenario(name) {
   return map;
 }
 
+/** SHA-256 of a file, recorded in the receipt for provenance. */
 function digest(file) {
   return createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 }
 
+// ============================================================================
+// SECTION 3: SCENARIO EXECUTION & RECURSIVE COMPARATOR
+// ============================================================================
+
+/**
+ * Run one scenario at a given physics quality and compare native vs local
+ * physics state frame-by-frame. Returns a per-scenario report.
+ */
 function runScenario(paths, name, ticks, quality, injectedError) {
   const oracle = createOracle(paths);
   const world = createNativeWorld();
@@ -248,6 +293,7 @@ function runScenario(paths, name, ticks, quality, injectedError) {
       report.pass = false;
       if (report.firstMismatch === null) report.firstMismatch = { tick: report.ticks, path, expected, actual, error };
     }
+    /** Recursively compare expected (native) against actual (local). Numbers use TOLERANCE; everything else is exact. */
     function compare(expected, actual, field = 'physics') {
       report.comparisons++;
       if (expected === null || actual === null) {
@@ -304,6 +350,7 @@ function runScenario(paths, name, ticks, quality, injectedError) {
       for (const key of Object.keys(expected)) compare(expected[key], actual[key], `${field}.${key}`);
     }
     compare(native.physics, local);
+    // --- Tick loop ---
     for (let tick = 1; tick <= ticks && report.pass; tick++) {
       report.ticks = tick;
       native = oracle.step(native, [], null, 30, settings, 1, false, undefined);
@@ -338,6 +385,9 @@ function runScenario(paths, name, ticks, quality, injectedError) {
   }
 }
 
+  // --------------------------------------------------------------------------
+  // SECTION 4: CLI ARGUMENT PARSING
+  // --------------------------------------------------------------------------
 function parseArguments(argv) {
   const values = {
     raw: process.env.BONK_RAW_REFERENCE_FILE,
@@ -366,7 +416,7 @@ function parseArguments(argv) {
   );
   assert(Number.isSafeInteger(ticks) && ticks > 0 && ticks <= 3600, '--ticks must be in [1,3600]');
   const paths = {
-    rawPath: path.resolve(values.raw || path.join(root, '.deobf/alpha2s.raw.js')),
+    rawPath: path.resolve(values.raw || path.join(ROOT, '.deobf/alpha2s.raw.js')),
     physicsPath: path.resolve(values.box2d),
     trigPath: path.resolve(values.trig),
   };
@@ -386,6 +436,9 @@ function parseArguments(argv) {
   };
 }
 
+  // --------------------------------------------------------------------------
+  // SECTION 5: MAIN RUNNER & REPORT ASSEMBLY
+  // --------------------------------------------------------------------------
 function main() {
   const parsed = parseArguments(process.argv.slice(2));
   const paths = parsed.paths;
@@ -427,6 +480,10 @@ function main() {
   console.log(JSON.stringify(report, null, 2));
   if (!report.pass) process.exitCode = 1;
 }
+
+// ============================================================================
+// SECTION 6: ENTRYPOINT & EXPORTS
+// ============================================================================
 
 if (require.main === module) main();
 module.exports = { runScenario, scenario, TOLERANCE, SCENARIOS };
