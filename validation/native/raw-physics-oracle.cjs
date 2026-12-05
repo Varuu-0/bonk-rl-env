@@ -1,5 +1,30 @@
 'use strict';
 
+/**
+ * Pinned original Classic-physics oracle.
+ *
+ * Executes the exact original `createNewState` and `Physics.step` function
+ * spans from the pinned alpha2s client inside an isolated `node:vm` context,
+ * together with the pinned modified Box2D backend and SafeTrig. Used by the
+ * offline differential comparators as the source of expected values.
+ *
+ * Research only. No extracted proprietary implementation is stored in the
+ * package. No network/DOM/filesystem/process capability is supplied to the
+ * VM. The VM is not an adversarial-code security sandbox; the inputs must
+ * match the reviewed hashes below.
+ *
+ * Sections:
+ *   1. Pinned artifact hashes & verification
+ *   2. Oracle factory — artifact & span extraction
+ *   3. VM bootstrap & engine bindings
+ *   4. Oracle public API
+ *   5. Exports
+ */
+
+// ============================================================================
+// SECTION 1: PINNED ARTIFACT HASHES & VERIFICATION
+// ============================================================================
+
 const fs = require('node:fs');
 const vm = require('node:vm');
 const { createHash } = require('node:crypto');
@@ -8,16 +33,22 @@ const RAW_SHA = 'e549ed7b6840a908bc0e9c595321aa5e9dcfa787190bae9b60938e32dfa65c8
 const BOX_SHA = '0f7645c88f53b51b731819c2f8ee3d9af5040c3c741371f8b1ff82c2074f3a83';
 const TRIG_SHA = 'd1d09e414ba4c16bfb9ce8492f135bbc87b581c364a3b91019c4f93a18557b08';
 
+/** Read a reference artifact and verify it is byte-identical to its reviewed SHA-256. */
 function pinned(file, hash) {
   const bytes = fs.readFileSync(file);
   assert.equal(createHash('sha256').update(bytes).digest('hex'), hash, 'Unrecognized reference bytes');
   return bytes.toString('utf8');
 }
 
-// Research only. Exact original raw functions and decoder preamble execute in
-// memory; no extracted proprietary implementation is stored in the package.
-// No network/DOM/filesystem/process capability is supplied to the VM. VM is not
-// an adversarial-code security sandbox; the inputs must match reviewed hashes.
+// ============================================================================
+// SECTION 2: ORACLE FACTORY — ARTIFACT & SPAN EXTRACTION
+// ============================================================================
+
+/**
+ * Build a Classic-physics oracle from the three pinned reference artifacts.
+ * Every call creates a fresh VM context, so each scenario runs against a
+ * pristine engine instance.
+ */
 function createOracle({ rawPath, physicsPath, trigPath }) {
   const raw = pinned(rawPath, RAW_SHA);
   const box = pinned(physicsPath, BOX_SHA);
@@ -42,6 +73,10 @@ function createOracle({ rawPath, physicsPath, trigPath }) {
     entry.code = raw.slice(entry.start, entry.end);
     assert.equal(createHash('sha256').update(entry.code).digest('hex'), entry.hash, 'Function span drift');
   }
+
+  // --------------------------------------------------------------------------
+  // SECTION 3: VM BOOTSTRAP & ENGINE BINDINGS
+  // --------------------------------------------------------------------------
   // The untouched client domain guard hashes location.hostname. Supply the
   // observed public page origin as environment data, not patched guard results.
   const context = vm.createContext({
@@ -62,7 +97,10 @@ function createOracle({ rawPath, physicsPath, trigPath }) {
     'original-require-arguments-resolve.js',
   );
   run(trig, 'pinned-SafeTrig.js');
+  // Load the pinned modified Box2D through a minimal AMD `define` shim.
   run('var Box2D; function define(factory) { Box2D = factory(); }\n' + box, 'pinned-Box2D.js');
+  // Bind the original engine class `z` (createNewState + prototype.step) and
+  // the bundle's module alias table to the pinned Box2D classes.
   run(
     `
     var k7V = B3jF8;
@@ -101,6 +139,8 @@ function createOracle({ rawPath, physicsPath, trigPath }) {
   `,
     'original-raw-physics-bindings.js',
   );
+  // Install the read-only contact observer used by the VTOL wing-contact
+  // coverage gates. It decorates the original listener's BeginContact only.
   run(
     `
     var nativeContactObservations = [];
@@ -129,6 +169,9 @@ function createOracle({ rawPath, physicsPath, trigPath }) {
   `,
     'original-contact-observer-bindings.js',
   );
+  // --------------------------------------------------------------------------
+  // SECTION 4: ORACLE PUBLIC API
+  // --------------------------------------------------------------------------
   let disposed = false;
   function call(expression, args) {
     assert(!disposed, 'Oracle disposed');
@@ -140,6 +183,7 @@ function createOracle({ rawPath, physicsPath, trigPath }) {
     }
   }
   return {
+    /** Mirrors the static constructor: builds a fresh original physics state. */
     createNewState(...args) {
       const result = call('z.createNewState(...__args)', args);
       if (result === undefined) throw new Error('Unmodified raw client guard rejected the supplied environment');
@@ -148,6 +192,7 @@ function createOracle({ rawPath, physicsPath, trigPath }) {
     step(...args) {
       return call('physics.step(...__args)', args);
     },
+    /** Runs one step while observing the contact listener the engine installs. */
     stepWithContactObserver(...args) {
       assert(!disposed, 'Oracle disposed');
       context.__args = args;
@@ -180,6 +225,7 @@ function createOracle({ rawPath, physicsPath, trigPath }) {
       trigSha256: TRIG_SHA,
       functions: functions.map(({ name, start, end, hash }) => ({ name, start, end, hash })),
     },
+    /** The pinned Box2D classes, for read-only inspection. */
     get Backend() {
       return run('Box2D', 'inspect-backend.js');
     },
@@ -213,5 +259,9 @@ function createOracle({ rawPath, physicsPath, trigPath }) {
     },
   };
 }
+
+// ============================================================================
+// SECTION 5: EXPORTS
+// ============================================================================
 
 module.exports = { createOracle };

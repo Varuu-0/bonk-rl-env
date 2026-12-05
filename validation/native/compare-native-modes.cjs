@@ -1,8 +1,28 @@
 'use strict';
 
-// Bounded original-native differential for the isolated Arrow/Death Arrow/VTOL
-// slice. Expected trajectories always come from pinned raw Physics.step.
-// Controlled seeds establish native input state only; they are never oracles.
+/**
+ * Bounded original-native differential for the isolated Classic mode slice
+ * (Arrow, Death Arrow, VTOL, Grapple, Simple, plus seed/roster/balance sweeps).
+ *
+ * Expected trajectories always come from pinned raw Physics.step. Controlled
+ * seeds establish native input state only; they are never oracles.
+ *
+ * Sections:
+ *   1. Constants, field tables & scope
+ *   2. Scenario matrix & roster
+ *   3. CLI usage & argument parsing
+ *   4. Local state adapters & map configuration
+ *   5. Native state seeding & input schedules
+ *   6. Coverage tracking & gates
+ *   7. Single-scenario execution
+ *   8. Suite orchestration & negative controls
+ *   9. CLI entrypoint, exports & direct execution
+ */
+
+// ============================================================================
+// SECTION 1: CONSTANTS, FIELD TABLES & SCOPE
+// ============================================================================
+
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -42,10 +62,16 @@ const PROJECTILE_DISCRETE = ['fte', 'did', 'type', 'team'];
 const SCOPE =
   'Pinned original alpha2s createNewState/Physics.step versus only src/core/classic-physics.ts on static box fixtures and controlled native input states. Covers declared Arrow/Death Arrow/VTOL/Grapple/Simple scenarios; not public PhysicsEngine/environment integration, dynamic maps, match/round lifecycle, complete modes, online play, or cross-platform bit parity.';
 
+// ============================================================================
+// SECTION 2: SCENARIO MATRIX & ROSTER
+// ============================================================================
+
+/** Decode a packed six-bit input into named booleans (bit 0 = left … bit 5 = action2). */
 function bits(value) {
   return Object.fromEntries(INPUT_FIELDS.map((field, index) => [field, (value & (1 << index)) !== 0]));
 }
 
+/** Expand one scenario kind across its modes and both physics qualities (q1/q2). */
 function matrix(kind, group, defaults = {}) {
   const modes = group === 'vtol' ? ['v'] : group === 'grapple' ? ['sp'] : group === 'simple' ? ['bs'] : ['ar', 'ard'];
   return modes.flatMap((mode) =>
@@ -61,6 +87,7 @@ function matrix(kind, group, defaults = {}) {
 }
 
 const SCENARIOS = Object.freeze([
+  // --- Arrow / Death Arrow ---
   ...matrix('arrow-charge-release', 'arrow', { ticks: 422, boundary: 'fresh-createNewState-countdown' }),
   ...matrix('arrow-aim-simultaneous', 'arrow', { ticks: 1, boundary: 'controlled-native-state-seed' }),
   ...matrix('arrow-owner-ffa', 'arrow', { ticks: 6, boundary: 'controlled-native-state-seed' }),
@@ -69,11 +96,13 @@ const SCENARIOS = Object.freeze([
   ...matrix('arrow-world-impact', 'arrow', { ticks: 8, boundary: 'controlled-native-state-seed' }),
   ...matrix('arrow-projectile-expiry', 'arrow', { ticks: 4, boundary: 'controlled-native-state-seed' }),
   ...matrix('arrow-dual-release', 'arrow', { ticks: 1, boundary: 'controlled-native-state-seed' }),
+  // --- VTOL ---
   ...matrix('vtol-directional', 'vtol', { ticks: 145, boundary: 'fresh-createNewState-countdown' }),
   ...matrix('vtol-rotated', 'vtol', { ticks: 48, boundary: 'controlled-native-state-seed' }),
   ...matrix('vtol-wing-world', 'vtol', { ticks: 8, boundary: 'controlled-native-state-seed' }),
   ...matrix('vtol-wing-kinematics', 'vtol', { ticks: 8, boundary: 'controlled-native-state-seed' }),
   ...matrix('vtol-disc-collision', 'vtol', { ticks: 12, boundary: 'controlled-native-state-seed' }),
+  // --- Grapple ---
   ...matrix('grapple-acquire-static', 'grapple', { ticks: 200, boundary: 'controlled-native-state-seed' }),
   ...matrix('grapple-acquire-inner', 'grapple', { ticks: 60, boundary: 'controlled-native-state-seed' }),
   ...matrix('grapple-acquire-nograpple', 'grapple', { ticks: 60, boundary: 'controlled-native-state-seed' }),
@@ -83,10 +112,12 @@ const SCENARIOS = Object.freeze([
   ...matrix('grapple-break-impulse', 'grapple', { ticks: 60, boundary: 'controlled-native-state-seed' }),
   ...matrix('grapple-energy-depletion', 'grapple', { ticks: 400, boundary: 'controlled-native-state-seed' }),
   ...matrix('grapple-target-death', 'grapple', { ticks: 120, boundary: 'controlled-native-state-seed' }),
+  // --- Simple ---
   ...matrix('simple-movement', 'simple', { ticks: 120, boundary: 'controlled-native-state-seed' }),
   ...matrix('simple-heavy-frozen', 'simple', { ticks: 120, boundary: 'controlled-native-state-seed' }),
   ...matrix('simple-energy-frozen', 'simple', { ticks: 120, boundary: 'controlled-native-state-seed' }),
   ...matrix('simple-disc-collision', 'simple', { ticks: 120, boundary: 'controlled-native-state-seed' }),
+  // --- Sweep (seed / roster / balance parameter sweeps; Classic only) ---
   // W6: seed/roster/balance sweeps. Nonzero balances exercise the native
   // radius scaling (localDiscs mirrors 1 + clamp(bal/100)); multi-player
   // rosters and alternate seeds exercise spawn deal order beyond seed 1.
@@ -144,6 +175,7 @@ const SCENARIOS = Object.freeze([
   },
 ]);
 
+/** Roster team numbers per scenario kind (disc index order). */
 function teamsFor(kind) {
   if (kind === 'arrow-team-filter') return [2, 2, 3];
   if (kind === 'arrow-dual-release') return [2, 3];
@@ -154,6 +186,10 @@ function teamsFor(kind) {
   if (kind === 'sweep-roster-four-teams') return [2, 2, 3, 3];
   return [1, 1];
 }
+
+// ============================================================================
+// SECTION 3: CLI USAGE & ARGUMENT PARSING
+// ============================================================================
 
 function usage() {
   return [
@@ -253,10 +289,19 @@ function parseArguments(argv, env = process.env, cwd = process.cwd()) {
   };
 }
 
+/** SHA-256 of a file, recorded in the receipt for provenance. */
 function digest(file) {
   return createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 }
 
+// ============================================================================
+// SECTION 4: LOCAL STATE ADAPTERS & MAP CONFIGURATION
+// ============================================================================
+
+/**
+ * Build the local disc list from the native state. Mirrors the native balance
+ * radius scaling (`1 + clamp(bal/100, -0.95, 1)`).
+ */
 function localDiscs(native, balances) {
   const discs = [];
   for (let id = 0; id < native.discs.length; id++) {
@@ -331,6 +376,7 @@ function localPlatforms(native) {
   return platforms;
 }
 
+/** Overwrite selected disc fields and keep the spawn snapshot in sync. */
 function setDisc(disc, values) {
   Object.assign(disc, values);
   if (values.x !== undefined) disc.sx = values.x;
@@ -339,11 +385,16 @@ function setDisc(disc, values) {
   if (values.yv !== undefined) disc.syv = values.yv;
 }
 
+/** Skip the pre-round countdown: start in live play (ftu = fte = -1). */
 function activate(state) {
   state.ftu = -1;
   state.fte = -1;
 }
 
+/**
+ * Apply scenario-specific mutations to the base training-platform map
+ * (extra bodies, wing probes, grapple targets, respawn flag).
+ */
 function configureMap(map, scenario) {
   const { kind } = scenario;
   map.s.pq = scenario.quality;
@@ -423,6 +474,14 @@ function configureMap(map, scenario) {
   return map;
 }
 
+// ============================================================================
+// SECTION 5: NATIVE STATE SEEDING & INPUT SCHEDULES
+// ============================================================================
+
+/**
+ * Overwrite the fresh native state with the controlled starting conditions
+ * for a scenario (disc positions/velocities, seeded projectiles, swing state).
+ */
 function seedNative(native, scenario) {
   const { kind } = scenario;
   if (kind === 'arrow-charge-release' || kind === 'vtol-directional') return;
@@ -544,7 +603,9 @@ function seedNative(native, scenario) {
   }
 }
 
+/** Ordered direction schedule cycled by the `vtol-directional` scenario. */
 const VTOL_DIRECTIONS = [0, 4, 5, 6, 8, 9, 10, 1, 2, 3, 12, 11, 0, 4 | 16];
+/** Packed six-bit input per disc for a scenario at a given tick. */
 function inputsFor(scenario, tick) {
   const count = teamsFor(scenario.kind).length;
   let inputs = Array(count).fill(0);
@@ -601,6 +662,11 @@ function inputsFor(scenario, tick) {
   return inputs;
 }
 
+// ============================================================================
+// SECTION 6: COVERAGE TRACKING & GATES
+// ============================================================================
+
+/** Classify the original engine's raw BeginContact events into coverage counters. */
 function observeNativeFixtureContacts(oracle, coverage) {
   for (const contact of oracle.consumeContactObservations()) {
     if (coverage.nativeContactSamples.length < 32) coverage.nativeContactSamples.push(contact);
@@ -618,6 +684,7 @@ function observeNativeFixtureContacts(oracle, coverage) {
   }
 }
 
+/** Fresh per-scenario coverage counters (what the native run actually exercised). */
 function newCoverage() {
   return {
     simulatedTicks: 0,
@@ -666,6 +733,7 @@ function newCoverage() {
   };
 }
 
+/** Update coverage counters from one native tick. */
 function observeCoverage(scenario, previous, native, world, tick, coverage) {
   const { kind } = scenario;
   const previousDiscs = previous.discs;
@@ -769,6 +837,10 @@ function observeCoverage(scenario, previous, native, world, tick, coverage) {
   }
 }
 
+/**
+ * Turn coverage counters into pass/fail gates. Each scenario must prove the
+ * native run exercised the mechanic it claims to cover.
+ */
 function coverageFailures(scenario, coverage) {
   const failures = [];
   const requireCoverage = (condition, expected) => {
@@ -953,6 +1025,14 @@ function coverageFailures(scenario, coverage) {
   return failures;
 }
 
+// ============================================================================
+// SECTION 7: SINGLE-SCENARIO EXECUTION
+// ============================================================================
+
+/**
+ * Run one scenario: create native + local states, step both in lockstep for
+ * the scenario's tick budget, and compare every frame. Returns a report.
+ */
 function createRun(paths, scenario, options = {}) {
   const tickCount = Math.min(scenario.ticks, options.tickLimit ?? scenario.ticks);
   const oracle = createOracle(paths);
@@ -1188,6 +1268,14 @@ function createRun(paths, scenario, options = {}) {
   }
 }
 
+// ============================================================================
+// SECTION 8: SUITE ORCHESTRATION & NEGATIVE CONTROLS
+// ============================================================================
+
+/**
+ * Run every selected scenario, then (optionally) the negative controls: a
+ * 1e-6 numeric error and a discrete boolean flip must both be detected.
+ */
 function compareNativeModes(paths, options = {}) {
   const selected = options.negativeControlOnly
     ? []
@@ -1287,6 +1375,10 @@ function compareNativeModes(paths, options = {}) {
     totals,
   };
 }
+
+// ============================================================================
+// SECTION 9: CLI ENTRYPOINT, EXPORTS & DIRECT EXECUTION
+// ============================================================================
 
 function main(argv) {
   const options = parseArguments(argv);
