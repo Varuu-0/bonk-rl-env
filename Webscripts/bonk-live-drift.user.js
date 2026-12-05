@@ -1,12 +1,14 @@
 // ==UserScript==
 // @name         Bonk.io Live Side-by-Side Drift Comparator
 // @namespace    bonk-rl-env
-// @version      0.3.10
+// @version      0.3.11
 // @description  Streams live per-tick inputs and disc states from bonk.io to the
 //               local bonk-rl-env Drift Server (npm run drift:live) so you can
 //               compare the real website against the new native-parity engine side by side.
 // @match        https://bonk.io/gameframe-release.html
 // @match        https://bonk.io/*
+// @match        https://bonk2.io/gameframe-release.html
+// @match        https://bonk2.io/*
 // @run-at       document-start
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
@@ -165,7 +167,7 @@
       if (res && res.ok) {
         if (!S.transportLogged) {
           S.transportLogged = true;
-          console.log('[BonkDrift v0.3.9] Streaming transport:', S.forceGmXhr ? 'GM_xmlhttpRequest' : 'direct fetch');
+          console.log('[BonkDrift v0.3.11] Streaming transport:', S.forceGmXhr ? 'GM_xmlhttpRequest' : 'direct fetch');
         }
         S.connected = true;
         S.lastErrorMsg = '';
@@ -361,6 +363,25 @@
     return null;
   }
 
+  function extractCapZones(state) {
+    const raw = state && Array.isArray(state.capZones) ? state.capZones : [];
+    const out = [];
+    for (let i = 0; i < raw.length; i++) {
+      const z = raw[i];
+      if (!z) continue;
+      out.push({
+        ty: typeof z.ty === 'number' ? z.ty : 1,
+        p: typeof z.p === 'number' ? z.p : 0,
+        l: typeof z.l === 'number' ? z.l : 0,
+        i: typeof z.i === 'number' ? z.i : 0,
+        o: typeof z.o === 'number' ? z.o : -1,
+        ot: typeof z.ot === 'number' ? z.ot : -1,
+        f: typeof z.f === 'number' ? z.f : -1,
+      });
+    }
+    return out;
+  }
+
   function extractProjectiles(state) {
     const raw = state && Array.isArray(state.projectiles) ? state.projectiles : null;
     if (!raw || raw.length === 0) return [];
@@ -525,11 +546,12 @@
       bodies,
       projectiles: extractProjectiles(state),
       ball: extractBall(state),
+      capZones: extractCapZones(state),
     };
 
     S.tickBuffer.length = 0;
     S.resetEpoch++;
-    console.log('[BonkDrift v0.3.0] Starting round reset ->', S.serverUrl, { mode, ga, players: players.length, hasMap: Boolean(map) });
+    console.log('[BonkDrift v0.3.11] Starting round reset ->', S.serverUrl, { mode, ga, players: players.length, hasMap: Boolean(map) });
 
     if (S.streaming) {
       S.resetFailed = false;
@@ -713,6 +735,7 @@
             projectiles,
             scores: state.scores,
             ball,
+            capZones: extractCapZones(state),
             ...(disconnectedIds.length > 0 ? { disconnectedIds } : {}),
           };
           if (S.pendingRollbackToTick !== null) {

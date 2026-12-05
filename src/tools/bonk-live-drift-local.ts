@@ -1,3 +1,28 @@
+/**
+ * Bonk.io In-Browser Drift Overlay (0ms local engine).
+ *
+ * Runs the bundled bonk-native-core physics engine inside the bonk.io page and
+ * compares it against the real game on every physics tick. The native engine is
+ * stepped with the same inputs the game just used, then disc, body, projectile,
+ * ball and capture-zone state are compared. Mismatches are drawn on a canvas
+ * overlay and summarised in a small HUD.
+ *
+ * Supported modes: Classic (b), Simple (bs), Grapple (sp), Arrow (ar),
+ * Death Arrow (ard), VTOL (v) and Football (f).
+ *
+ * Contents
+ *   SECTION 1  Types, contracts and constants
+ *   SECTION 2  Local session creation and spawn-seed matching
+ *   SECTION 3  Map and per-tick drift comparators
+ *   SECTION 4  Entrypoint and runtime state
+ *   SECTION 5  Bonk state and input extractors
+ *   SECTION 6  Rollback fingerprinting and detection
+ *   SECTION 7  Round lifecycle and per-tick step hook
+ *   SECTION 8  alpha2s.js hook injection and standalone bootstrap
+ *   SECTION 9  Canvas overlay renderer
+ *   SECTION 10 Trace export, HUD mounting and public window API
+ */
+
 import { createNativeClassicWorld, type NativeClassicWorld } from '../core/native-classic-world';
 import { createNativeFootballSession } from '../core/native-football-session';
 import { nativeMapToArena } from '../core/native-map-session';
@@ -17,6 +42,9 @@ import { dealNativeSpawns } from '../core/native-spawns';
 declare const unsafeWindow: (Window & Record<string, unknown>) | undefined;
 declare const exportFunction:
   (<T extends Function>(fn: T, target: object, opts?: { defineAs?: string }) => T) | undefined;
+
+// Compile-time types only. These describe the data read from the game and are
+// erased from the built userscript.
 
 interface DriftPlayer {
   id: number;
@@ -97,14 +125,27 @@ interface ResetConfig {
   players: DriftPlayer[];
 }
 
+/*! ═════════════════════════════════════════════════════════════════════════════
+ * SECTION 1: Types, contracts and constants
+ *
+ * The type block above this banner is erased from the bundle; the runtime
+ * constants start here.
+ * ═════════════════════════════════════════════════════════════════════════════ */
 const VALID_MODES = new Set<NativeClassicMode>(['b', 'ar', 'ard', 'v', 'sp', 'bs']);
+/** Key on the page window that marks this script as installed and exposes its API. */
 const API_KEY = '__bonkLiveDriftLocal';
 
+/*! ═════════════════════════════════════════════════════════════════════════════
+ * SECTION 2: Local session creation and spawn-seed matching
+ * Builds a native session that mirrors the live round, working out which spawn
+ * seed the game used so players start from identical positions.
+ * ═════════════════════════════════════════════════════════════════════════════ */
 function toTeam(team: unknown): NativeTeam {
   if (team === 0 || team === 1 || team === 2 || team === 3 || team === 4 || team === 5) return team;
   return 1;
 }
 
+/** Map a raw countdown value onto one of the three countdowns the game uses. */
 function toCountdownTicks(ftu: number): 5 | 60 | 90 {
   if (ftu === 5 || ftu === 60 || ftu === 90) return ftu;
   return 90;
@@ -112,6 +153,7 @@ function toCountdownTicks(ftu: number): 5 | 60 | 90 {
 
 let pooledDynamicWorld: NativeClassicWorld | null = null;
 
+/** One Box2D world, created on first use and reused for every round. */
 function getPooledDynamicWorld(): NativeClassicWorld {
   if (!pooledDynamicWorld) {
     const inner = createNativeClassicWorld();
@@ -120,6 +162,11 @@ function getPooledDynamicWorld(): NativeClassicWorld {
   return pooledDynamicWorld;
 }
 
+/**
+ * Find the spawn seed the game used for this round. The game does not expose
+ * it, so this deals spawns for the reported seed and then for seeds 0..100 until
+ * the dealt positions line up with where the players actually are.
+ */
 function resolveMatchedSeed(
   arenaSpawns: Parameters<typeof dealNativeSpawns>[0]['spawns'],
   players: NativeSessionPlayer[],
@@ -156,6 +203,10 @@ function resolveMatchedSeed(
   return bestSeed;
 }
 
+/**
+ * Create the native session for a round. Football uses its own session; every
+ * other mode runs through the shared Classic session with the room's mode.
+ */
 function createLocalSession(
   cfg: ResetConfig,
   discs: (DriftDisc | null)[],
@@ -192,6 +243,14 @@ function createLocalSession(
   return { session, resolvedSeed };
 }
 
+/*! ═════════════════════════════════════════════════════════════════════════════
+ * SECTION 3: Map and per-tick drift comparators
+ * The two comparison functions that produce the drift numbers shown in the HUD.
+ * ═════════════════════════════════════════════════════════════════════════════ */
+/**
+ * Compare the static map definition (shapes, fixtures, bodies, joints) against
+ * the game's once per round. Returns the largest difference found.
+ */
 function compareMapPhysics(
   localPhys: NonNullable<NativeSessionSnapshot['physics']>,
   bonkPhysRaw: unknown,
@@ -310,6 +369,10 @@ function compareMapPhysics(
   };
 }
 
+/**
+ * Compare one tick: every disc, dynamic body, projectile, the football and the
+ * capture zones. Returns the largest difference and the label of the worst field.
+ */
 function compareTick(
   local: NativeSessionSnapshot,
   bonk: {
@@ -364,12 +427,18 @@ function compareTick(
     if (!bp || !lp) continue;
     check(`Proj#${i}.x`, bp.x, lp.x);
     check(`Proj#${i}.y`, bp.y, lp.y);
+    check(`Proj#${i}.xv`, bp.xv, lp.xv);
+    check(`Proj#${i}.yv`, bp.yv, lp.yv);
+    check(`Proj#${i}.a`, bp.a, lp.a);
+    check(`Proj#${i}.av`, bp.av, lp.av);
   }
 
   const footballState = (local as NativeSessionSnapshot & { football?: { ball?: DriftBall } }).football;
   if (bonk.ball && footballState?.ball) {
     check('Ball.x', bonk.ball.x, footballState.ball.x);
     check('Ball.y', bonk.ball.y, footballState.ball.y);
+    check('Ball.xv', bonk.ball.xv, footballState.ball.xv);
+    check('Ball.yv', bonk.ball.yv, footballState.ball.yv);
   }
 
   const localZones = local.capZones ?? [];
@@ -387,15 +456,22 @@ function compareTick(
   return { maxError, diagnosis };
 }
 
+/*! ═════════════════════════════════════════════════════════════════════════════
+ * SECTION 4: Entrypoint and runtime state
+ * Installs once per page, then holds everything the script needs in `S`.
+ * ═════════════════════════════════════════════════════════════════════════════ */
 (function main() {
   const pageWin = (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window) as Window & Record<string, unknown>;
   const pageDoc = pageWin.document || document;
   if (pageWin[API_KEY]) return;
 
   const S = {
+    // ── UI and overlay toggles ──
     active: true,
     overlayEnabled: true,
     showStaticMap: false,
+
+    // ── Round and rollback tracking ──
     roundActive: false,
     waitingForRoundStart: false,
     tick: 0,
@@ -411,11 +487,15 @@ function compareTick(
     lastGs: null as Record<string, unknown> | null,
     lastMapObj: null as Record<string, unknown> | null,
     dynamicBodyIds: [] as number[],
+
+    // ── Local engine and checkpoints ──
     session: null as NativeSession | null,
     resetCfg: null as ResetConfig | null,
     checkpoints: new Map<number, unknown>(),
     inputHistory: [] as Record<number, number>[],
     roundSeq: 0,
+
+    // ── Latest frame and diagnostics ──
     localState: null as NativeSessionSnapshot | null,
     bonkFrame: null as {
       discs: (DriftDisc | null)[];
@@ -433,6 +513,12 @@ function compareTick(
     hookInstalled: false,
   };
 
+  /*! ═════════════════════════════════════════════════════════════════════════════
+   * SECTION 5: Bonk state and input extractors
+   * Read players, discs, bodies, projectiles, the ball and capture zones out of
+   * the game's raw state object. Inputs are packed into a 6-bit mask:
+   * 1 = left, 2 = right, 4 = up, 8 = down, 16 = heavy/action, 32 = special/grapple
+   * ═════════════════════════════════════════════════════════════════════════════ */
   function hasInputShape(entry: unknown): boolean {
     return (
       Boolean(entry) &&
@@ -625,6 +711,12 @@ function compareTick(
     });
   }
 
+  /*! ═════════════════════════════════════════════════════════════════════════════
+   * SECTION 6: Rollback fingerprinting and detection
+   * The game rewinds and re-simulates when late inputs arrive. Each game state
+   * object gets a compact fingerprint so a repeated state can be recognised as
+   * a rollback to an earlier tick.
+   * ═════════════════════════════════════════════════════════════════════════════ */
   function stateFingerprint(state: Record<string, unknown>, bodyIds: number[]): string {
     const ftu = typeof state.ftu === 'number' ? state.ftu : -1;
     const fte = typeof state.fte === 'number' ? state.fte : -1;
@@ -652,6 +744,7 @@ function compareTick(
     return parts.join('|');
   }
 
+  /** Work out which earlier tick the game has rolled back to, or null if it has not. */
   function findRollbackTick(
     state: Record<string, unknown>,
     curFig: number | null,
@@ -679,6 +772,12 @@ function compareTick(
     return null;
   }
 
+  /*! ═════════════════════════════════════════════════════════════════════════════
+   * SECTION 7: Round lifecycle and per-tick step hook
+   * Starts the local engine when a round begins, then runs it once for every
+   * physics step the game takes.
+   * ═════════════════════════════════════════════════════════════════════════════ */
+  /** Create the local session for a new round and compare the opening state. */
   function startNewRound(state: Record<string, unknown>, gs: Record<string, unknown>): void {
     const map = (gs.map as Record<string, unknown> | null) || null;
     const ga = (gs.ga as string) || 'b';
@@ -779,6 +878,11 @@ function compareTick(
     }
   }
 
+  /**
+   * Called by the game after every physics step with the new state and the inputs
+   * that produced it. Handles rollbacks, round restarts, stepping the local
+   * engine and recording the comparison for this tick.
+   */
   function onStepHook(state: Record<string, unknown>, rawInputs: unknown, arg2OrGs: unknown, maybeGs?: unknown): void {
     try {
       if (!state || !Array.isArray(state.discs)) return;
@@ -951,9 +1055,18 @@ function compareTick(
     pageWin.__bonkLiveDriftLocalHook = onStepHook;
   }
 
+  /*! ═════════════════════════════════════════════════════════════════════════════
+   * SECTION 8: alpha2s.js hook injection and standalone bootstrap
+   * Rewrites the game's code as it loads so that each physics step also calls
+   * onStepHook. Three anchors are patched: the frame counter (so the script can
+   * see the game's tick number), the Classic step function and the Football step
+   * function. A fallback intercepts the alpha2s.js <script> tag if no other
+   * injector is installed.
+   * ═════════════════════════════════════════════════════════════════════════════ */
   if (!Array.isArray(pageWin.bonkCodeInjectors)) pageWin.bonkCodeInjectors = [];
   const injectors = pageWin.bonkCodeInjectors as ((code: string) => string)[];
 
+  /** Patch the game source so each physics step reports to this script. */
   function localDriftInjector(code: string): string {
     if (typeof code !== 'string' || code.includes('__bonkLiveDriftLocalHook')) return code;
     try {
@@ -997,6 +1110,7 @@ function compareTick(
     injectors.push(localDriftInjector);
   }
 
+  /** Fetch alpha2s.js ourselves, run it through the injectors, then hand the patched code to the page. */
   function installStandaloneBootstrap(): void {
     const head = pageDoc.head as (HTMLHeadElement & { __bonkDriftLocalAppendHook?: boolean }) | null;
     if (!head || head.__bonkDriftLocalAppendHook) return;
@@ -1044,6 +1158,12 @@ function compareTick(
     }).observe(pageDoc, { childList: true, subtree: true });
   }
 
+  /*! ═════════════════════════════════════════════════════════════════════════════
+   * SECTION 9: Canvas overlay renderer
+   * Draws the local engine's discs, bodies and projectiles over the game canvas,
+   * highlighting anything that has drifted from the real game.
+   * ═════════════════════════════════════════════════════════════════════════════ */
+  // HUD elements and the overlay canvas.
   let hudEl: HTMLDivElement | null = null;
   let statusEl: HTMLElement | null = null;
   let mapEl: HTMLElement | null = null;
@@ -1056,6 +1176,7 @@ function compareTick(
   let rectCheckedAt = 0;
   let lastDrawKey = '';
 
+  /** Locate the game canvas and its on-screen rectangle, refreshing at most every 500ms. */
   function refreshGameCanvasAndRect(
     now: number,
     force: boolean,
@@ -1092,6 +1213,7 @@ function compareTick(
     return cachedRect;
   }
 
+  /** One animation frame: update the HUD text and redraw the overlay if anything changed. */
   function renderLoop(now: number): void {
     if (hudEl) {
       if (statusEl) {
@@ -1296,6 +1418,12 @@ function compareTick(
     pageWin.requestAnimationFrame(renderLoop);
   }
 
+  /*! ═════════════════════════════════════════════════════════════════════════════
+   * SECTION 10: Trace export, HUD mounting and public window API
+   * Saves the recorded round as JSON, builds the HUD, and exposes the script on
+   * the page window for other tools.
+   * ═════════════════════════════════════════════════════════════════════════════ */
+  /** Download everything recorded for the current round as a JSON trace file. */
   function downloadTrace(): void {
     if (!S.recordedTrace) return;
     const blob = new Blob([JSON.stringify(S.recordedTrace, null, 2)], { type: 'application/json' });
@@ -1311,6 +1439,7 @@ function compareTick(
     }, 1000);
   }
 
+  /** Create the HUD and overlay canvas, wire up their buttons, and start the render loop. */
   function mountUi(): void {
     if (hudEl || !pageDoc.body) return;
     if (pageWin === pageWin.top && pageDoc.getElementById('maingameframe')) return;

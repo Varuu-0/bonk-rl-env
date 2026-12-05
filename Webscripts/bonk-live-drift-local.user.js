@@ -1,13 +1,38 @@
 // ==UserScript==
 // @name         Bonk.io In-Browser Drift Overlay (0ms Local Engine)
 // @namespace    bonk-rl-env
-// @version      1.0.0
+// @version      1.0.1
 // @description  Runs the bundled bonk-native-core physics engine directly inside bonk.io for 0ms same-frame overlay comparison (no local server needed).
 // @match        https://bonk.io/gameframe-release.html
 // @match        https://bonk.io/*
+// @match        https://bonk2.io/gameframe-release.html
+// @match        https://bonk2.io/*
 // @run-at       document-start
 // @grant        unsafeWindow
 // ==/UserScript==
+/*
+ * Bonk.io In-Browser Drift Overlay - bundled userscript.
+ *
+ * GENERATED FILE - do not edit by hand.
+ * Source:  src/tools/bonk-live-drift-local.ts   (userscript runtime)
+ * Rebuild: npm run build:drift-userscript
+ *
+ * Bundle layout
+ *   1. bonk-native-core physics + session modules (src/vendor/box2d.ts, src/core/*)
+ *   2. Userscript runtime from src/tools/bonk-live-drift-local.ts, split into
+ *      ten labelled parts. Search for "SECTION n:" to jump to any of them:
+ *
+ *        SECTION 1  Types, contracts and constants
+ *        SECTION 2  Local session creation and spawn-seed matching
+ *        SECTION 3  Map and per-tick drift comparators
+ *        SECTION 4  Entrypoint and runtime state
+ *        SECTION 5  Bonk state and input extractors
+ *        SECTION 6  Rollback fingerprinting and detection
+ *        SECTION 7  Round lifecycle and per-tick step hook
+ *        SECTION 8  alpha2s.js hook injection and standalone bootstrap
+ *        SECTION 9  Canvas overlay renderer
+ *        SECTION 10 Trace export, HUD mounting and public window API
+ */
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -16213,8 +16238,19 @@
   }
 
   // src/tools/bonk-live-drift-local.ts
+  /*! ═════════════════════════════════════════════════════════════════════════════
+   * SECTION 1: Types, contracts and constants
+   *
+   * The type block above this banner is erased from the bundle; the runtime
+   * constants start here.
+   * ═════════════════════════════════════════════════════════════════════════════ */
   var VALID_MODES = /* @__PURE__ */ new Set(["b", "ar", "ard", "v", "sp", "bs"]);
   var API_KEY = "__bonkLiveDriftLocal";
+  /*! ═════════════════════════════════════════════════════════════════════════════
+   * SECTION 2: Local session creation and spawn-seed matching
+   * Builds a native session that mirrors the live round, working out which spawn
+   * seed the game used so players start from identical positions.
+   * ═════════════════════════════════════════════════════════════════════════════ */
   function toTeam(team) {
     if (team === 0 || team === 1 || team === 2 || team === 3 || team === 4 || team === 5) return team;
     return 1;
@@ -16287,6 +16323,10 @@
     });
     return { session, resolvedSeed };
   }
+  /*! ═════════════════════════════════════════════════════════════════════════════
+   * SECTION 3: Map and per-tick drift comparators
+   * The two comparison functions that produce the drift numbers shown in the HUD.
+   * ═════════════════════════════════════════════════════════════════════════════ */
   function compareMapPhysics(localPhys, bonkPhysRaw) {
     if (!bonkPhysRaw || typeof bonkPhysRaw !== "object") {
       return { maxError: 0, summary: "Map: no state.physics", detail: null };
@@ -16432,11 +16472,17 @@
       if (!bp || !lp) continue;
       check(`Proj#${i}.x`, bp.x, lp.x);
       check(`Proj#${i}.y`, bp.y, lp.y);
+      check(`Proj#${i}.xv`, bp.xv, lp.xv);
+      check(`Proj#${i}.yv`, bp.yv, lp.yv);
+      check(`Proj#${i}.a`, bp.a, lp.a);
+      check(`Proj#${i}.av`, bp.av, lp.av);
     }
     const footballState = local.football;
     if (bonk.ball && footballState?.ball) {
       check("Ball.x", bonk.ball.x, footballState.ball.x);
       check("Ball.y", bonk.ball.y, footballState.ball.y);
+      check("Ball.xv", bonk.ball.xv, footballState.ball.xv);
+      check("Ball.yv", bonk.ball.yv, footballState.ball.yv);
     }
     const localZones = local.capZones ?? [];
     const bonkZones = bonk.capZones ?? [];
@@ -16451,14 +16497,20 @@
     }
     return { maxError, diagnosis };
   }
+  /*! ═════════════════════════════════════════════════════════════════════════════
+   * SECTION 4: Entrypoint and runtime state
+   * Installs once per page, then holds everything the script needs in `S`.
+   * ═════════════════════════════════════════════════════════════════════════════ */
   (function main() {
     const pageWin = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
     const pageDoc = pageWin.document || document;
     if (pageWin[API_KEY]) return;
     const S = {
+      // ── UI and overlay toggles ──
       active: true,
       overlayEnabled: true,
       showStaticMap: false,
+      // ── Round and rollback tracking ──
       roundActive: false,
       waitingForRoundStart: false,
       tick: 0,
@@ -16474,11 +16526,13 @@
       lastGs: null,
       lastMapObj: null,
       dynamicBodyIds: [],
+      // ── Local engine and checkpoints ──
       session: null,
       resetCfg: null,
       checkpoints: /* @__PURE__ */ new Map(),
       inputHistory: [],
       roundSeq: 0,
+      // ── Latest frame and diagnostics ──
       localState: null,
       bonkFrame: null,
       ppm: 12,
@@ -16490,6 +16544,12 @@
       recordedTrace: null,
       hookInstalled: false
     };
+    /*! ═════════════════════════════════════════════════════════════════════════════
+     * SECTION 5: Bonk state and input extractors
+     * Read players, discs, bodies, projectiles, the ball and capture zones out of
+     * the game's raw state object. Inputs are packed into a 6-bit mask:
+     * 1 = left, 2 = right, 4 = up, 8 = down, 16 = heavy/action, 32 = special/grapple
+     * ═════════════════════════════════════════════════════════════════════════════ */
     function hasInputShape(entry) {
       return Boolean(entry) && typeof entry === "object" && ("left" in entry || "right" in entry || "up" in entry || "down" in entry || "action" in entry || "action2" in entry || "heavy" in entry || "special" in entry);
     }
@@ -16656,6 +16716,12 @@
         };
       });
     }
+    /*! ═════════════════════════════════════════════════════════════════════════════
+     * SECTION 6: Rollback fingerprinting and detection
+     * The game rewinds and re-simulates when late inputs arrive. Each game state
+     * object gets a compact fingerprint so a repeated state can be recognised as
+     * a rollback to an earlier tick.
+     * ═════════════════════════════════════════════════════════════════════════════ */
     function stateFingerprint(state, bodyIds) {
       const ftu = typeof state.ftu === "number" ? state.ftu : -1;
       const fte = typeof state.fte === "number" ? state.fte : -1;
@@ -16703,6 +16769,11 @@
       }
       return null;
     }
+    /*! ═════════════════════════════════════════════════════════════════════════════
+     * SECTION 7: Round lifecycle and per-tick step hook
+     * Starts the local engine when a round begins, then runs it once for every
+     * physics step the game takes.
+     * ═════════════════════════════════════════════════════════════════════════════ */
     function startNewRound(state, gs) {
       const map = gs.map || null;
       const ga = gs.ga || "b";
@@ -16946,6 +17017,14 @@
     } else {
       pageWin.__bonkLiveDriftLocalHook = onStepHook;
     }
+    /*! ═════════════════════════════════════════════════════════════════════════════
+     * SECTION 8: alpha2s.js hook injection and standalone bootstrap
+     * Rewrites the game's code as it loads so that each physics step also calls
+     * onStepHook. Three anchors are patched: the frame counter (so the script can
+     * see the game's tick number), the Classic step function and the Football step
+     * function. A fallback intercepts the alpha2s.js <script> tag if no other
+     * injector is installed.
+     * ═════════════════════════════════════════════════════════════════════════════ */
     if (!Array.isArray(pageWin.bonkCodeInjectors)) pageWin.bonkCodeInjectors = [];
     const injectors = pageWin.bonkCodeInjectors;
     function localDriftInjector(code) {
@@ -17019,6 +17098,11 @@
         installStandaloneBootstrap();
       }).observe(pageDoc, { childList: true, subtree: true });
     }
+    /*! ═════════════════════════════════════════════════════════════════════════════
+     * SECTION 9: Canvas overlay renderer
+     * Draws the local engine's discs, bodies and projectiles over the game canvas,
+     * highlighting anything that has drifted from the real game.
+     * ═════════════════════════════════════════════════════════════════════════════ */
     let hudEl = null;
     let statusEl = null;
     let mapEl = null;
@@ -17244,6 +17328,11 @@
       }
       pageWin.requestAnimationFrame(renderLoop);
     }
+    /*! ═════════════════════════════════════════════════════════════════════════════
+     * SECTION 10: Trace export, HUD mounting and public window API
+     * Saves the recorded round as JSON, builds the HUD, and exposes the script on
+     * the page window for other tools.
+     * ═════════════════════════════════════════════════════════════════════════════ */
     function downloadTrace() {
       if (!S.recordedTrace) return;
       const blob = new Blob([JSON.stringify(S.recordedTrace, null, 2)], { type: "application/json" });
