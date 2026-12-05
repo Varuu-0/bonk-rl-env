@@ -66,6 +66,16 @@ interface DriftBall {
   yv: number;
 }
 
+interface DriftCapZone {
+  ty: number;
+  p: number;
+  l: number;
+  i: number;
+  o: number;
+  ot: number;
+  f: number;
+}
+
 interface ResetPayload {
   map?: unknown;
   mode?: string;
@@ -80,6 +90,7 @@ interface ResetPayload {
   bodies?: DriftBody[];
   projectiles?: (DriftProjectile | null)[];
   ball?: DriftBall | null;
+  capZones?: DriftCapZone[];
 }
 
 interface TickItem {
@@ -92,6 +103,7 @@ interface TickItem {
   bodies?: DriftBody[];
   projectiles?: (DriftProjectile | null)[];
   ball?: DriftBall | null;
+  capZones?: DriftCapZone[];
   rollbackToTick?: number;
 }
 
@@ -100,7 +112,7 @@ interface DriftDiagnosis {
   localTick: number;
   bonkFtu: number;
   localFtu: number;
-  entityKind: 'disc' | 'body' | 'projectile' | 'ball';
+  entityKind: 'disc' | 'body' | 'projectile' | 'ball' | 'capZone';
   entityId: number | string;
   entityName: string;
   primaryField: string;
@@ -400,6 +412,7 @@ function compareState(
     bodies?: DriftBody[];
     projectiles?: (DriftProjectile | null)[];
     ball?: DriftBall | null;
+    capZones?: DriftCapZone[];
   },
   players: DriftPlayer[],
   map: unknown,
@@ -489,6 +502,19 @@ function compareState(
     check('ball', 'ball', 'Ball', 'yv', bonk.ball.yv, footballState.ball.yv);
   }
 
+  const localCapZones = (local as NativeSessionSnapshot & { capZones?: DriftCapZone[] }).capZones ?? [];
+  const bonkCapZones = bonk.capZones ?? [];
+  for (let i = 0; i < Math.min(localCapZones.length, bonkCapZones.length); i++) {
+    const bz = bonkCapZones[i];
+    const lz = localCapZones[i];
+    if (!bz || !lz) continue;
+    const name = `CapZone#${i}`;
+    check('capZone', i, name, 'p', bz.p, lz.p);
+    check('capZone', i, name, 'o', bz.o, lz.o);
+    check('capZone', i, name, 'ot', bz.ot, lz.ot);
+    check('capZone', i, name, 'f', bz.f, lz.f);
+  }
+
   return { maxError, worst };
 }
 
@@ -497,6 +523,7 @@ function classifyCause(worst: MismatchCandidate, bonkFtu: number, localFtu: numb
   if (worst.entityKind === 'body') return 'dynamic-body-cf-joint-or-density';
   if (worst.entityKind === 'ball') return 'ball-physics-desync';
   if (worst.entityKind === 'projectile') return 'projectile-physics-desync';
+  if (worst.entityKind === 'capZone') return 'cap-zone-desync';
   if (worst.primaryField === 'a1a') return 'heavy-or-ability-desync';
   return 'disc-kinematics-desync';
 }
@@ -817,6 +844,7 @@ async function main(): Promise<void> {
             bodies: payload.bodies,
             projectiles: payload.projectiles,
             ball: payload.ball,
+            capZones: payload.capZones,
           },
           players,
           payload.map,
@@ -992,7 +1020,14 @@ async function main(): Promise<void> {
 
         const { maxError, worst } = compareState(
           localState,
-          { ftu: item.ftu, discs: item.discs, bodies: item.bodies, projectiles: item.projectiles, ball: item.ball },
+          {
+            ftu: item.ftu,
+            discs: item.discs,
+            bodies: item.bodies,
+            projectiles: item.projectiles,
+            ball: item.ball,
+            capZones: item.capZones,
+          },
           run.players,
           run.resetPayload.map,
         );
