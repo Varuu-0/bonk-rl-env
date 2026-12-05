@@ -2,13 +2,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  createNativeMapModeSession,
   createNativeMapSession,
   nativeMapToStaticArena,
   nativeMapToArena,
   NativeMapSessionError,
 } from '../../src/core/native-map-session';
 import { normalizeNativeMap } from '../../src/core/native-map-state';
-import type { NativeDynamicArena } from '../../src/core/native-session';
+import {
+  restoreNativeSessionCheckpoint,
+  saveNativeSessionCheckpoint,
+  type NativeDynamicArena,
+} from '../../src/core/native-session';
 import { safeCos, safeSin } from '../../src/core/safe-trig';
 
 const training = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../maps/training-platform.json'), 'utf8'));
@@ -470,5 +475,64 @@ describe('strict native raw-map static Classic arena', () => {
     expect(classic.arena).toHaveProperty('physics');
     classic.step({ 0: 0 });
     classic.dispose();
+  });
+
+  it('runs VTOL (v) on a dynamic map through the unified world and round-trips checkpoints', () => {
+    // VTOL used to be forced onto the strict static converter, which rejected
+    // dynamic map mechanics outright. It now shares the unified dynamic world
+    // with every other room mode, so a dynamic body + cap zone is accepted.
+    const dynamic = baseMap();
+    dynamic.m.mo = 'v';
+    dynamic.physics.bodies[0].s.type = 'd';
+    dynamic.physics.bodies[0].lv = [0, -3];
+    dynamic.capZones = [{ n: 'vtol-cap', ty: 1, l: 3, i: 0 }];
+
+    const arena = nativeMapToArena(dynamic, 'v');
+    expect(arena).toHaveProperty('physics');
+
+    const session = createNativeMapModeSession({
+      map: dynamic,
+      players: [{ id: 0, team: 1 }],
+      seed: 1,
+      mode: 'v',
+      countdownTicks: 5,
+    });
+    expect(session.arena).toHaveProperty('physics');
+
+    // Run out the 5-tick countdown, then hold thrust (up) and then rotate (left).
+    let state = session.getState();
+    for (let i = 0; i < 6 && state.ftu !== -1; i++) state = session.step({ 0: 0 });
+    expect(state.ftu).toBe(-1);
+    expect(state.discs[0]).toMatchObject({ alive: true, vt: 0, angle: 0 });
+
+    const lifted = session.step({ 0: 4 });
+    expect(lifted.discs[0]!.vt).toBe(3);
+    expect(lifted.discs[0]!.yv).toBeLessThan(0);
+    expect(lifted.discs[0]!.angularVelocity).toBe(0);
+
+    const rolled = session.step({ 0: 1 });
+    expect(rolled.discs[0]!.vt).toBe(2);
+    expect(rolled.discs[0]!.angularVelocity).not.toBe(0);
+    expect(Math.abs(rolled.discs[0]!.angle)).toBeGreaterThan(0);
+
+    // Secondary input (bit 5) is not a VTOL input and must be rejected loudly.
+    expect(() => session.step({ 0: 32 })).toThrow();
+
+    // The dynamic body actually moved under simulation.
+    expect(state.physics!.bodies[0]!.lv[1]).not.toBe(0);
+
+    // Checkpoint round-trip: saving and restoring reproduces the same future.
+    const checkpoint = saveNativeSessionCheckpoint(session);
+    const forked = session.step({ 0: 4 });
+    restoreNativeSessionCheckpoint(session, checkpoint);
+    const replayed = session.step({ 0: 4 });
+    expect(replayed.tick).toBe(forked.tick);
+    expect(replayed.discs[0]).toMatchObject({
+      vt: forked.discs[0]!.vt,
+      x: forked.discs[0]!.x,
+      y: forked.discs[0]!.y,
+      angle: forked.discs[0]!.angle,
+    });
+    session.dispose();
   });
 });

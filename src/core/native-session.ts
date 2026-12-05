@@ -103,11 +103,11 @@ export interface NativeSessionOptions {
   /** Optional unified-world seam for normalized dynamic maps. Static maps do
    * not construct this backend and retain the verified ClassicPhysics path. */
   readonly dynamicWorldFactory?: () => NativeClassicWorld;
-  /** Room gameSettings.mo for the unified dynamic world: b, sp, bs, ar or ard. The
+  /** Room gameSettings.mo for the unified dynamic world: b, sp, bs, ar, ard or v. The
    * original step reads the mode from the room settings argument (readable
-   * :7221 via arg5), never from map metadata; sp/bs/ar/ard branch inside the
+   * :7221 via arg5), never from map metadata; sp/bs/ar/ard/v branch inside the
    * unified world exactly as in the isolated classic-physics slice. */
-  readonly mode?: 'b' | 'sp' | 'bs' | 'ar' | 'ard';
+  readonly mode?: 'b' | 'sp' | 'bs' | 'ar' | 'ard' | 'v';
 }
 
 export interface NativeDiscDeath {
@@ -674,10 +674,11 @@ export function createNativeSession(options: NativeSessionOptions): NativeSessio
     sessionMode !== 'sp' &&
     sessionMode !== 'bs' &&
     sessionMode !== 'ar' &&
-    sessionMode !== 'ard'
+    sessionMode !== 'ard' &&
+    sessionMode !== 'v'
   )
-    invalid('mode must be b, sp, bs, ar or ard for the unified dynamic world');
-  const dynamicSessionMode = sessionMode as 'b' | 'sp' | 'bs' | 'ar' | 'ard';
+    invalid('mode must be b, sp, bs, ar, ard or v for the unified dynamic world');
+  const dynamicSessionMode = sessionMode as 'b' | 'sp' | 'bs' | 'ar' | 'ard' | 'v';
   const rawDynamicArena = 'physics' in arena ? arena : null;
   if (rawDynamicArena && hasExplicitPhysicsFactory)
     unsupported('dynamic arenas use one NativeClassicWorld, not a separate ClassicPhysics solver');

@@ -51,7 +51,7 @@ export interface NativeClassicWorldOptions extends NativeWorldStepOptions {
   teams?: readonly number[];
   /** Native gameSettings.tea: team contact filtering and team capture scoring. */
   teamCollision?: boolean;
-  mode?: 'b' | 'sp' | 'bs' | 'ar' | 'ard';
+  mode?: 'b' | 'sp' | 'bs' | 'ar' | 'ard' | 'v';
   respawn?: boolean;
   /** Native non-testing radial OOB gate (the original bal == false branch). */
   radialBounds?: boolean;
@@ -170,7 +170,45 @@ const ARROW_FRICTION = 0.5;
 const ARROW_RESTITUTION = 1;
 const ARROW_FIRE_ENERGY = 500;
 const ARROW_ENERGY_RECHARGE = 8;
+const FOOT_HALF_WIDTH = 0.3;
+const FOOT_HALF_HEIGHT = 0.2;
+const FOOT_OFFSET_X = -1;
+const FOOT_OFFSET_Y = 0;
+const WING_DENSITY = 0.2;
+const WING_FRICTION = 0.2;
+const WING_RESTITUTION = 0.7;
+const VTOL_IMPULSE = -0.8;
+const VTOL_WEAK_IMPULSE = 0.2;
 const PROJECTILE_FIELDS = new Set(['x', 'y', 'xv', 'yv', 'a', 'av', 'fte', 'did', 'shid', 'type', 'team', 'shootTeam']);
+
+type VtolMoveType = 'none' | 'both' | 'left' | 'right' | 'downboth' | 'downleft' | 'downright';
+
+const VTOL_VT: Readonly<Record<VtolMoveType, number>> = Object.freeze({
+  none: 0,
+  left: 1,
+  right: 2,
+  both: 3,
+  downboth: 4,
+  downleft: 5,
+  downright: 6,
+});
+
+function vtolMoveType(bits: number): VtolMoveType {
+  const up = (bits & INPUT_UP) !== 0;
+  const down = (bits & INPUT_DOWN) !== 0;
+  const left = (bits & INPUT_LEFT) !== 0;
+  const right = (bits & INPUT_RIGHT) !== 0;
+  if (up && left) return 'right';
+  if (up && right) return 'left';
+  if (up) return 'both';
+  if (down && left) return 'downright';
+  if (down && right) return 'downleft';
+  if (down) return 'downboth';
+  if (left && right) return 'both';
+  if (left) return 'right';
+  if (right) return 'left';
+  return 'none';
+}
 
 function wrapDegrees(value: number): number {
   return ((value % 360) + 360) % 360;
@@ -232,7 +270,7 @@ function optionalNumber(raw: Record<string, unknown>, key: string, fallback: num
 function readDiscs(
   value: unknown,
   knownPlayerIds: readonly number[] = [],
-  mode: 'b' | 'sp' | 'bs' | 'ar' | 'ard' = 'b',
+  mode: 'b' | 'sp' | 'bs' | 'ar' | 'ard' | 'v' = 'b',
 ): (RuntimeDisc | undefined)[] {
   if (!Array.isArray(value)) invalid('discs must be an array');
   const seen = new Set<number>();
@@ -261,7 +299,8 @@ function readDiscs(
     const vt = has(raw, 'vt') ? integer(own(raw, 'vt', label), `${label}.vt`) : 0;
     if (ds < 0 || ds > 100 || da < 0 || da >= 360 || vt < 0 || vt > 6)
       invalid(`${label} has invalid native mode state`);
-    if ((ds !== 0 && mode !== 'ar' && mode !== 'ard') || vt !== 0) invalid(`${label} has non-Classic draw/VTOL state`);
+    if ((ds !== 0 && mode !== 'ar' && mode !== 'ard') || (vt !== 0 && mode !== 'v'))
+      invalid(`${label} has non-Classic draw/VTOL state`);
     const rawSwing = has(raw, 'swing') ? own(raw, 'swing', label) : undefined;
     let swing: { b: number; p: [number, number]; l: number } | undefined;
     if (rawSwing !== undefined) {
@@ -343,15 +382,22 @@ interface ResolvedOptions extends NativeWorldStepOptions {
   respawn: boolean;
   radialBounds: boolean;
   knownPlayerIds: readonly number[];
-  mode: 'b' | 'sp' | 'bs' | 'ar' | 'ard';
+  mode: 'b' | 'sp' | 'bs' | 'ar' | 'ard' | 'v';
 }
 
 function readOptions(value: unknown): ResolvedOptions {
   const raw = value === undefined ? {} : record(value, 'options');
   fields(raw, OPTION_FIELDS, 'options');
   const rawMode = has(raw, 'mode') ? own(raw, 'mode', 'options') : 'b';
-  if (rawMode !== 'b' && rawMode !== 'sp' && rawMode !== 'bs' && rawMode !== 'ar' && rawMode !== 'ard')
-    invalid('only Classic mode b, Arrow modes ar/ard, Grapple mode sp and Simple mode bs are supported');
+  if (
+    rawMode !== 'b' &&
+    rawMode !== 'sp' &&
+    rawMode !== 'bs' &&
+    rawMode !== 'ar' &&
+    rawMode !== 'ard' &&
+    rawMode !== 'v'
+  )
+    invalid('only Classic mode b, Arrow modes ar/ard, Grapple mode sp, Simple mode bs and VTOL mode v are supported');
   const quality = has(raw, 'quality') ? own(raw, 'quality', 'options') : 1;
   if (quality !== 1 && quality !== 2) invalid('options.quality must be 1 or 2');
   const deltaMs = optionalNumber(raw, 'deltaMs', 30, 'options');
@@ -384,7 +430,7 @@ function readOptions(value: unknown): ResolvedOptions {
 function readInputs(
   value: unknown,
   discs: readonly (PhysicsDisc | undefined)[],
-  mode: 'b' | 'sp' | 'bs' | 'ar' | 'ard',
+  mode: 'b' | 'sp' | 'bs' | 'ar' | 'ard' | 'v',
 ): Map<number, number> {
   const raw = record(value, 'inputs');
   const known = new Set(discs.filter((disc): disc is PhysicsDisc => disc !== undefined).map((disc) => disc.id));
@@ -397,7 +443,7 @@ function readInputs(
     const bits = integer(own(raw, key, 'inputs'), `inputs.${key}`);
     if (bits < 0 || bits > 63) invalid(`inputs.${key} must be in [0, 63]`);
     if ((bits & INPUT_SECONDARY) !== 0 && !allowSecondary)
-      invalid(`inputs.${key} uses secondary input, which modes b and bs do not support`);
+      invalid(`inputs.${key} uses secondary input, which modes b, bs and v do not support`);
     inputs.set(id, bits);
   }
   for (const disc of discs) if (disc && !inputs.has(disc.id)) invalid(`missing input for disc ${disc.id}`);
@@ -504,7 +550,7 @@ function readProjectiles(value: unknown, label: string): (PhysicsProjectile | un
 function readFrame(
   value: unknown,
   physics: NativeMapPhysics,
-  mode: 'b' | 'sp' | 'bs' | 'ar' | 'ard',
+  mode: 'b' | 'sp' | 'bs' | 'ar' | 'ard' | 'v',
 ): { capZones: NativeClassicCapZone[]; projectiles: (PhysicsProjectile | undefined)[] } {
   const raw = value === undefined ? {} : record(value, 'frame');
   fields(raw, new Set(['capZones', 'authoredCapZones', 'projectiles']), 'frame');
@@ -559,6 +605,7 @@ interface Carrier {
   retainedSwings: Set<number>;
   firedSwings: Set<number>;
   swingCollideDestroyEvents: number[];
+  vtolMoves: Map<number, VtolMoveType>;
 }
 
 const BASE_DENSITY = 1 / Math.PI;
@@ -667,6 +714,7 @@ export function createNativeClassicWorld(): NativeClassicWorld {
             retainedSwings: new Set(),
             firedSwings: new Set(),
             swingCollideDestroyEvents: [],
+            vtolMoves: new Map(),
           };
           const listener = new B.Dynamics.b2ContactListener();
           listener.BeginContact = (contact: any): void => {
@@ -684,25 +732,25 @@ export function createNativeClassicWorld(): NativeClassicWorld {
               if (body?.type === 'disc' && other?.type === 'phys' && otherData?.death === true) {
                 carrier.deathCauses.set(body.arrayID, 1);
               }
-              if (
-                body?.type === 'disc' &&
-                other?.type === 'phys' &&
-                otherData?.capzone === true &&
-                otherData.capType === 1 &&
-                subjectData?.type === 'discbody'
-              ) {
-                carrier.capZoneContacts.push({
-                  zone: otherData.capID,
-                  fixtureId: otherData.arrayID,
-                  disc: body.arrayID,
-                });
-                const zone = otherData.capID as number;
-                const team = body.team as number;
-                const byTeam = carrier.contacts[zone] ?? (carrier.contacts[zone] = []);
-                const entry = byTeam[team] ?? (byTeam[team] = { count: 0, players: [] });
-                entry.count++;
-                entry.players.push(body.arrayID);
-                contact.SetEnabled(false);
+              if (body?.type === 'disc' && other?.type === 'phys' && otherData?.capzone === true) {
+                if (otherData.capType === 1 && subjectData?.type === 'discbody') {
+                  carrier.capZoneContacts.push({
+                    zone: otherData.capID,
+                    fixtureId: otherData.arrayID,
+                    disc: body.arrayID,
+                  });
+                  const zone = otherData.capID as number;
+                  const team = body.team as number;
+                  const byTeam = carrier.contacts[zone] ?? (carrier.contacts[zone] = []);
+                  const entry = byTeam[team] ?? (byTeam[team] = { count: 0, players: [] });
+                  entry.count++;
+                  entry.players.push(body.arrayID);
+                  contact.SetEnabled(false);
+                } else if (subjectData?.type === 'discwing') {
+                  // Native listener disables VTOL wing contacts on cap-zone
+                  // fixtures; wings never feed the timed-cap collection.
+                  contact.SetEnabled(false);
+                }
               }
               if (body?.type === 'arrow' && other?.type === 'phys' && otherData?.capzone === true) {
                 contact.SetEnabled(false);
@@ -853,6 +901,11 @@ export function createNativeClassicWorld(): NativeClassicWorld {
               if ((bits & INPUT_LEFT) !== 0) disc.da = wrapDegrees(disc.da - 5);
               if ((bits & INPUT_RIGHT) !== 0) disc.da = wrapDegrees(disc.da + 5);
             }
+            if (options.mode === 'v' && simulate) {
+              const move = vtolMoveType(bits);
+              carrier.vtolMoves.set(disc.id, move);
+              disc.vt = VTOL_VT[move];
+            }
             // Native heavy density (5276-5289) requires a1 && mo != "bs" && ds == 0.
             const density =
               heavy && !arrowDrawing && options.mode !== 'bs'
@@ -863,7 +916,7 @@ export function createNativeClassicWorld(): NativeClassicWorld {
             const definition = new B.Dynamics.b2BodyDef();
             definition.type = B.Dynamics.b2Body.b2_dynamicBody;
             definition.position.Set(disc.x, disc.y);
-            definition.fixedRotation = true;
+            definition.fixedRotation = options.mode !== 'v';
             definition.linearDamping = 0.01;
             definition.linearVelocity.Set(disc.xv, disc.yv);
             definition.angularVelocity = disc.angularVelocity;
@@ -887,6 +940,27 @@ export function createNativeClassicWorld(): NativeClassicWorld {
             fixture.filter.groupIndex = 0;
             fixture.userData = { type: 'discbody' };
             body.CreateFixture(fixture);
+            if (options.mode === 'v') {
+              for (const offsetX of [FOOT_OFFSET_X, -FOOT_OFFSET_X]) {
+                const wing = new B.Dynamics.b2FixtureDef();
+                const wingShape = new B.Collision.Shapes.b2PolygonShape();
+                wingShape.SetAsOrientedBox(
+                  FOOT_HALF_WIDTH * radius,
+                  FOOT_HALF_HEIGHT * radius,
+                  new Vec2(offsetX * radius, FOOT_OFFSET_Y * radius),
+                  0,
+                );
+                wing.shape = wingShape;
+                wing.density = WING_DENSITY;
+                wing.friction = WING_FRICTION;
+                wing.restitution = WING_RESTITUTION;
+                wing.filter.categoryBits = 1;
+                wing.filter.maskBits = 0xffff;
+                wing.filter.groupIndex = 0;
+                wing.userData = { type: 'discwing' };
+                body.CreateFixture(wing);
+              }
+            }
             body.SetLinearVelocity(new Vec2(disc.xv, disc.yv));
             bodies.set(disc.id, body);
           }
@@ -993,7 +1067,7 @@ export function createNativeClassicWorld(): NativeClassicWorld {
             const bits = inputs.get(disc.id)!;
             const radius = carrier.radii.get(disc.id)!;
             const radiusSquared = (Math.PI * radius * radius) / (Math.PI * 1 * 1);
-            if (!carrier.arrowDrawStates.get(disc.id)) {
+            if (options.mode !== 'v' && !carrier.arrowDrawStates.get(disc.id)) {
               const maximum = (options.fly ? 20 : 12) * radiusSquared;
               const force = new Vec2(0, 0);
               if ((bits & INPUT_UP) !== 0) force.y = -maximum;
@@ -1002,6 +1076,35 @@ export function createNativeClassicWorld(): NativeClassicWorld {
               else if ((bits & INPUT_RIGHT) !== 0) force.x = maximum;
               if ((bits & INPUT_HEAVY) !== 0) force.Multiply(0.7);
               body.ApplyForce(force, body.GetWorldCenter());
+            }
+
+            if (options.mode === 'v') {
+              // Native VTOL thrust (classic-physics.ts:1208-1233): the lever
+              // arm intentionally uses radiusSquared, not radius.
+              const move = carrier.vtolMoves.get(disc.id) ?? 'none';
+              if (move !== 'none') {
+                const down = move === 'downboth' || move === 'downleft' || move === 'downright';
+                const strength = (down ? -VTOL_IMPULSE : VTOL_IMPULSE) * radiusSquared;
+                const weakStrength = strength * VTOL_WEAK_IMPULSE;
+                const fullImpulse = body.GetWorldVector(new Vec2(0, strength));
+                const weakImpulse = body.GetWorldVector(new Vec2(0, weakStrength));
+                const leftPoint = body.GetWorldPoint(
+                  new Vec2(FOOT_OFFSET_X * radiusSquared, FOOT_OFFSET_Y * radiusSquared),
+                );
+                const rightPoint = body.GetWorldPoint(
+                  new Vec2(-FOOT_OFFSET_X * radiusSquared, FOOT_OFFSET_Y * radiusSquared),
+                );
+                if (move === 'both' || move === 'downboth') {
+                  body.ApplyImpulse(fullImpulse, leftPoint);
+                  body.ApplyImpulse(fullImpulse, rightPoint);
+                } else if (move === 'left' || move === 'downright') {
+                  body.ApplyImpulse(fullImpulse, leftPoint);
+                  body.ApplyImpulse(weakImpulse, rightPoint);
+                } else {
+                  body.ApplyImpulse(weakImpulse, leftPoint);
+                  body.ApplyImpulse(fullImpulse, rightPoint);
+                }
+              }
             }
 
             if ((bits & 4) !== 0 && Math.abs(body.GetLinearVelocity().y) < 4) {
