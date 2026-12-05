@@ -14,6 +14,8 @@ Scripts are grouped by purpose. `package.json` is the source of truth for suppor
 - `npm run format:fix`: format project files
 - `npm run preview -- --map <map.json>`: write static SVG preview frames
 - `npm run preview:live -- --map <map.json>`: serve live SVG preview on `127.0.0.1`
+- `npm run drift:live`: serve the live-drift comparison overlay (`src/tools/live-drift-server.ts`)
+- `npm run build:drift-userscript`: bundle the in-browser local-engine drift userscript to `Webscripts/bonk-live-drift-local.user.js`
 
 Differential requirements and coverage limits are documented in [`validation/native/README.md`](../validation/native/README.md). Missing reference artifacts cause a visible failure; no differential check is silently skipped.
 

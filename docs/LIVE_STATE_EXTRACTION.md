@@ -1,10 +1,17 @@
 # Bonk.io Live Game State Extraction — Research Log
 
-Status: IN PROGRESS (autonomous reverse-engineering investigation)
+Status: HISTORICAL RESEARCH (findings preserved; the observation layer it targets was removed)
 Start: 2026-08-09
 Objective: Extract the numerical game information required by the trained
 bonk-rl-env AI from the real (obfuscated) Bonk.io website at runtime, in a form
 that maps onto the training observation space.
+
+> [!NOTE]
+> The `python/envs/bonk_env.py` / `PhysicsEngine` 14-dimension observation layer this
+> document was written against was removed in the native-only rebuild. The client
+> hooks and runtime findings recorded below (§1 onward) remain accurate and now
+> power the live-drift tooling in `src/tools/bonk-live-drift-local.ts` and
+> `src/tools/live-drift-server.ts`. Read §0 as historical context only.
 
 This is a living research document. Findings are appended as they occur. Failed
 approaches are recorded as prominently as successes so future developers do not

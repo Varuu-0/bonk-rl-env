@@ -16,6 +16,7 @@ A private TypeScript source package for the native Bonk physics engine, map code
 | --- | --- |
 | `src/core/` | Native physics, sessions, map codec/state, inputs, deterministic helpers |
 | `src/render/` | Map geometry, render math, snapshots, SVG output, preview tools |
+| `src/tools/` | Live-drift comparison server, overlay UI, and the bundled in-browser local-engine userscript source |
 | `src/shared/` | Shared timing and unit constants |
 | `src/vendor/` | Vendored Box2D implementation and provenance |
 | `tests/unit/` | Isolated native physics, codec, API, and deterministic contracts |
@@ -29,3 +30,5 @@ A private TypeScript source package for the native Bonk physics engine, map code
 | `reference/` | Retained upstream physics reference source |
 
 The public source facade is `src/index.ts`. Native database payloads are decoded for simulation, while exporter JSON is loaded separately for rendering; these formats are intentionally not guessed or conflated.
+
+The unified native world (`src/core/native-classic-world.ts`) simulates every Classic room mode — `b` (Classic), `sp` (Grapple), `bs` (Simple), `ar` (Arrow), `ard` (Death Arrow), and `v` (VTOL) — on both static and dynamic maps, alongside the separate Football (`f`) mode.
