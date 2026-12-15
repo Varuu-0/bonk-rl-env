@@ -3,7 +3,7 @@
 Complete reference for automating bonk.io via Playwright or browser console.
 
 **Last updated:** August 3, 2026
-**Account:** ExampleUser (Lv 6)
+**Account:** Example account (Lv 6)
 
 ---
 
@@ -117,8 +117,8 @@ await page.waitForTimeout(1500);
 
 // 4. Fill credentials using Playwright fill (more reliable than native setters)
 const frame = page.frameLocator('#maingameframe');
-await frame.locator('#loginwindow_username').fill('ExampleUser');
-await frame.locator('#loginwindow_password').fill('YOUR_PASSWORD');
+await frame.locator('#loginwindow_username').fill(process.env.BONK_USERNAME ?? 'YOUR_USERNAME');
+await frame.locator('#loginwindow_password').fill(process.env.BONK_PASSWORD ?? 'YOUR_PASSWORD');
 await page.waitForTimeout(300);
 
 // 5. Check "Stay logged in"
@@ -153,7 +153,7 @@ const isLoggedIn = await page.evaluate(() => {
     username: topBar,
   };
 });
-// isLoggedIn.username should be "ExampleUser"
+// isLoggedIn.username should match the configured account username
 ```
 
 ### Notes
@@ -621,12 +621,7 @@ The map picker has no Favorites tab. Favorites is the `MY FAVS` dropdown option 
 
 ### Account Credentials
 
-```
-Username: ExampleUser
-Password: YOUR_PASSWORD
-```
-
-These are stored in `BonkBot.CONFIG.account` in `bonkbot.js`.
+Credentials are injected at runtime and are not stored in this repository. Set `BONK_USERNAME` and `BONK_PASSWORD` in the environment before launching `bonkbot.js`, or pass them to `BonkBot.login(username, password)`.
 
 ---
 
