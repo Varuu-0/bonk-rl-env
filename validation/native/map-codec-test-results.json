@@ -594,7 +594,7 @@
       "endTime": 1793020902983.4797,
       "status": "passed",
       "message": "",
-      "name": "E:/Projects/bonk-rl-env/tests/unit/native-map-codec.test.ts"
+      "name": "tests/unit/native-map-codec.test.ts"
     }
   ]
 }

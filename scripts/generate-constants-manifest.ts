@@ -1,5 +1,5 @@
 /**
- * generate-constants-manifest.ts — regenerates manifests/backend-constants.json
+ * generate-constants-manifest.ts — regenerates reference/manifests/backend-constants.json
  *
  * Copies the exported constants from src/core/environment.ts (the single
  * source of truth) into a committed JSON manifest that the Python client's
@@ -24,7 +24,7 @@ const manifest = {
   MAX_FRAME_SKIP,
 };
 
-const outPath = resolve(__dirname, '..', 'manifests', 'backend-constants.json');
+const outPath = resolve(__dirname, '..', 'reference', 'manifests', 'backend-constants.json');
 mkdirSync(dirname(outPath), { recursive: true });
 writeFileSync(outPath, `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(`Wrote ${outPath}`);

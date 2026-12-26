@@ -18,6 +18,6 @@ SafeTrig artifact is used only by opt-in differential validation; it is not
 bundled into production.
 
 The scoped project-authored Classic implementation and focused tests were ported
-from the read-only `E:\Projects\bonk-game` research workspace on 2026-10-26.
+from the pinned Bonk.io client build on 2026-10-26.
 That workspace is not a runtime or package dependency. Production imports only
 RL-local files.

@@ -1,70 +1,17 @@
-# Dependencies, generated artifacts, and local-only files.
-
-# Node.js dependencies and build output
+# Dependencies and build output
 node_modules/
 dist/
 *.tsbuildinfo
 
-# Python bytecode / caches
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-*.egg-info/
-.eggs/
-*.egg
-
-# Python tools cache
-.mypy_cache/
-.ruff_cache/
-.dmypy.json
-dmypy.json
-.pyre/
-.hypothesis/
-.nox/
-
-# Python packaging output
-/python/build/
-/python/dist/
-
-# Python virtual environments
-venv/
-.venv/
-venv.bak/
-.venv.bak/
-
-# Jupyter Notebook
-.ipynb_checkpoints/
-
-# Package managers
-.npm/
-.yarn/
-.pip/
-
-# Coverage and testing
-.coverage
-.coverage.*
-htmlcov/
-.pytest_cache/
-.tox/
+# Coverage and test output
 coverage/
 test-results/
-playwright-report/
-blob-report/
 
-# Models, logs, and training outputs
-models/
-tensorboard_logs/
+# Logs
 logs/
-profiler_results/
 *.log
-checkpoints/
-*.h5
-*.pkl
-*.pth
-*.onnx
 
-# Environment / secrets
+# Environment and secrets
 .env
 .env.*
 !.env.example
@@ -78,8 +25,6 @@ credentials.json
 # IDE / editor metadata
 .idea/
 .vscode/
-.cursors/
-.antigravity/
 .vs/
 *.suo
 *.user
@@ -87,9 +32,9 @@ credentials.json
 *.swp
 *.swo
 *~
-.DS_Store
 
-# OS and system files
+# OS files
+.DS_Store
 Thumbs.db
 ehthumbs.db
 Desktop.ini
@@ -97,21 +42,6 @@ $RECYCLE.BIN/
 .Spotlight-V100
 .Trashes
 nul
-
-# Project-specific runtime data
-chatlogs/
-banlist.json
-
-# AI agent tooling (not for production)
-.kilocode/
-.kilo/
-.agents/
-.claude/
-.cursor/
-.agent/
-.codex/
-.dsp/
-AGENTS.md
 
 # Temporary files
 tmp/
@@ -121,38 +51,3 @@ temp/
 *.bak
 *.backup
 *.orig
-
-# Scratch / verification artifacts
-err-verify.txt
-drift-tmp/
-python/repro-hang.py
-
-# Telemetry JSONL report output (written to cwd/telemetry by the controller)
-telemetry/
-
-# Bun lockfile (project uses npm; package-lock.json is the source of truth)
-bun.lock
-
-# Benchmark outputs
-benchmarks/results/
-benchmarks/_archived/
-*.csv
-
-# Local archive for screenshots, browser captures, and runtime output
-/.local-artifacts/
-
-# Legacy screenshot locations (prevent accidental commits if regenerated)
-/bonk-relay-mobile.png
-/gbbm-control-deck-preview.png
-/gbbm-control-deck-v2.png
-
-# Playwright MCP tool artifacts
-.playwright-mcp/
-
-# Local planning and audit notes
-/REBUILD_FROM_ROOT_PLAN.md
-/POLISHING_PLAN.md
-/REVAMP_AUDIT_TRACKER.md
-
-# Local deobfuscation workspace
-.deobf/

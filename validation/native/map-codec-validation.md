@@ -1,6 +1,6 @@
 # Native map codec validation
 
-Validated 2026-10-26 in `E:\Projects\bonk-rl-env`. The maintained decoder is `src/core/native-map-codec.ts`; its unit fixtures are in `tests/unit/native-map-codec.test.ts`.
+Validated 2026-10-26. The maintained decoder is `src/core/native-map-codec.ts`; its unit fixtures are in `tests/unit/native-map-codec.test.ts`.
 
 ## Transport contract and evidence boundary
 
@@ -92,7 +92,14 @@ These receipts use the current read-only `nativeMapToArena` boundary. They do no
 | Soft Conveyor 2      | yes   | no          |                 10 | typed rejection at `physics.bodies[0].fz.on`   |
 | Infinity             | yes   | no          |                  2 | typed rejection at `physics.bodies[22].fz.on`  |
 
-All six active-force-zone cases produce `NativeMapSessionError`, code `UNSUPPORTED_NATIVE_MECHANIC`, at the specific `fz.on` path. Active force zones require contact-time force injection; codec acceptance is not simulator support. Complete per-body force-zone values and arena metadata are in `map-codec-results.json`.
+> **Updated note:** The arena receipts table above reflects the historical snapshot from 2026-10-26 prior to retiring `assertSupportedMechanics`. Active force zones (`fz.on`), chain shapes (`ch`), gear joints (`g`), and polygon edge cases (`po`) are now accepted by `nativeMapToArena` and validated against `alpha2s.raw.js` by `npm run test:native-unified` (`validation/native/native-unified-v1.json`, 19/19 pass, max error 0).
+>
+> **Remaining external-corpus evidence gaps (require original wire/DB fixtures not present in this repo):**
+> - No original-produced database binary fixtures for `v1`, `v2`, `v3`, `v6`, `v11`, or `v15` (covered only by synthetic unit tests in `tests/unit/native-map-codec.test.ts`).
+> - No original-produced `ch`, `p` (prismatic), or `g` (gear) instances in the 289-map corpus.
+> - No live/original-produced PSON wire capture (reference-encoded samples only); PSON 64-bit longs, raw binary, and mutating `STRING_ADD` remain intentionally unsupported because Bonk uses `StaticPair` with a pinned static dictionary.
+
+All six active-force-zone cases above previously produced `NativeMapSessionError`, code `UNSUPPORTED_NATIVE_MECHANIC`, at the specific `fz.on` path. Complete per-body force-zone values and arena metadata are in `map-codec-results.json`.
 
 ## Malformed-input receipts
 
@@ -125,8 +132,8 @@ npx tsc --noEmit --strict --skipLibCheck --target ES2022 --module NodeNext --mod
 npm run typecheck
 # exit 0
 
-$env:LZ_STRING_MODULE='C:\Users\varun\AppData\Local\npm-cache\_npx\bd01c429fe43cc88\node_modules\lz-string'
-$env:PSON_MODULE='C:\Users\varun\AppData\Local\npm-cache\_npx\f3ab77d9927b2f2b\node_modules\pson'
+$env:LZ_STRING_MODULE='<path-to-lz-string>'
+$env:PSON_MODULE='<path-to-pson>'
 npx tsx validation/native/map-codec-differential.cjs
 # exit 0; corpus 289 pass 289 fail 0
 # 12 PSON reference parity samples; 10 arena receipts
