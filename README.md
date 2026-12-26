@@ -43,14 +43,37 @@ npm run fetch:top100 # Refresh maps/top100/ Top Rated Bonk 2 maps
 ## Architecture
 
 ```mermaid
-flowchart LR
-    Codec["Map Codec\n(native-map-codec.ts)"] --> State["Map State\n(native-map-state.ts)"]
-    State --> Classic["NativeClassicWorld\n(b / sp / bs / ar / ard / v)"]
-    State --> Football["FootballPhysics\n(f)"]
-    Classic --> Session["Sessions & Spawns\n(native-*-session.ts)"]
-    Football --> Session
-    Classic --> Render["Canvas 2D & SVG Render\n(src/render/)"]
-    Session --> Tools["Live-Drift Tools\n(src/tools/)"]
+flowchart TD
+    subgraph Inputs["Map Inputs"]
+        DB["Bonk DB Payload"]
+        JSON["Exported Map JSON (maps/ & maps/top100/)"]
+    end
+
+    subgraph Core["Simulation Core (src/core/)"]
+        Codec["Map Codec (native-map-codec.ts)"]
+        Norm["Map Normalization (native-map-state.ts)"]
+        Sessions["Sessions & Spawns (native-*-session.ts)"]
+        Classic["NativeClassicWorld (b, sp, bs, ar, ard, v)"]
+        Football["FootballPhysics (f — fixed arena)"]
+    end
+
+    subgraph Backend["Deterministic Backend (30 TPS)"]
+        Box2D["GJ-Modified Box2D (src/vendor/box2d.ts) + SafeTrig"]
+    end
+
+    subgraph Consumers["Runners & Tooling"]
+        Render["Canvas 2D Runner & SVG Preview (src/render/)"]
+        Drift["Live-Drift Overlay (src/tools/)"]
+    end
+
+    DB --> Codec --> Norm --> Classic
+    JSON --> Render
+    Render -->|"steps physics"| Classic
+    Drift -->|"runs local session"| Sessions
+    Sessions -->|"drives Classic modes"| Classic
+    Sessions -->|"drives Football"| Football
+    Classic --> Box2D
+    Football --> Box2D
 ```
 
 - **Public facade:** `src/index.ts`
