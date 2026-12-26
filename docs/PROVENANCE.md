@@ -52,7 +52,5 @@ tolerance 1e-9. Canonical receipts live in `validation/native/`.
 
 ## Repository independence
 
-- `package.json` has no dependency on `bonk-game` or any original client code.
+- `package.json` has no dependency on any original client code.
 - `src/` contains no import escaping the repository root.
-- The reference project `E:\Projects\bonk-game` is read-only research material;
-  nothing from it is imported at runtime.

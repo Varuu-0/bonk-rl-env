@@ -1,27 +1,26 @@
 # Documentation Index
 
-This folder indexes the active documentation for `bonk-native-core`: the native Bonk physics engine, map codec, and map-rendering pipeline, plus the client research that the engine is verified against.
+> Active documentation for **`bonk-native-core`** — native Bonk.io physics, map codec, Canvas 2D runner, and verified rendering pipeline.
 
-## Native-Core References
+---
 
-| Document | Purpose |
-| --- | --- |
-| [Project overview](../README.md) | Supported commands, source layout, and public API example |
-| [Architecture boundary](../ARCHITECTURE_SEPARATION.md) | Native core responsibilities and removed product boundary |
-| [Provenance chain](../PROVENANCE.md) | Pinned reference artifacts, SHA-256 hashes, and how the oracles use them |
-| [RL_ENV Tracker](../RL_ENV_Tracker.md) | Current status dashboard and capability/verification matrix |
-| [Native validation](../validation/native/README.md) | Active differential commands, artifact requirements, scope, and receipt status |
-| [Map codec validation](../validation/native/map-codec-validation.md) | Decoder corpus and validation evidence |
-| [Maps](../maps/README.md) | Exported map fixtures and usage notes |
-| [Scripts](../scripts/README.md) | Supported package commands and retained utility classification |
+## Project References
 
-## Client Research References
+| Document | Focus |
+| :--- | :--- |
+| [Project Overview](../README.md) | Quick start, supported modes, architecture diagram, and directory map |
+| [Status & Architecture](STATUS.md) | Module boundaries, verification matrix, and active receipts |
+| [Provenance Chain](PROVENANCE.md) | Hash-pinned SHA-256 verification chain and oracle usage |
+| [Native Validation](../validation/native/README.md) | Differential commands, scope, and receipt status |
+| [Map Codec Validation](../validation/native/map-codec-validation.md) | Decoder corpus and validation evidence |
+| [Map Fixtures](../maps/README.md) | Core fixtures and `maps/top100/` dataset |
+| [Scripts Reference](../scripts/README.md) | Supported npm commands and utility scripts |
 
-| Document | Purpose |
-| --- | --- |
-| [Deobfuscation findings](DEOBFUSCATION.md) | How the original client bundle was extracted and mapped |
-| [Live state extraction](LIVE_STATE_EXTRACTION.md) | Findings on reading live match state from the running client |
-| [Bonk automation](BONK_AUTOMATION.md) | Client automation notes and harness design |
-| [Network input amplification](NETWORK_INPUT_AMPLIFICATION.md) | Analysis of client-side input handling and network behaviour |
+## Client Research
 
-The historical archive that previously lived under `docs/archive/` (former Python/RL environment docs, renderer notes, superseded plans, and audit trackers) was removed in the native-only rebuild. It remains available in git history (prior to the cleanup commit on `main`).
+| Document | Focus |
+| :--- | :--- |
+| [Deobfuscation Findings](DEOBFUSCATION.md) | Original client bundle extraction and symbol mapping |
+| [Live State Extraction](LIVE_STATE_EXTRACTION.md) | Reading live match state from the running client |
+| [Bonk Automation](BONK_AUTOMATION.md) | Client automation notes and harness design |
+| [Network Input Amplification](NETWORK_INPUT_AMPLIFICATION.md) | Client-side input handling and network behaviour |

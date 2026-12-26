@@ -537,7 +537,7 @@ When creating a custom game, the `sm_connectingWindow` shows "Connecting to serv
 **Workarounds:**
 - Keep retrying (sometimes works after multiple attempts)
 - Use Quick Play instead (connects to existing rooms, more reliable)
-- Host a Manifold server locally (`E:\Projects\manifold-server`) and use the Manifold client mod to redirect the connection to localhost
+- Host a Manifold server locally and use the Manifold client mod to redirect the connection to localhost
 - Ask another user to create the room and share the invite link
 
 ### Password Field Input

@@ -1,29 +1,48 @@
-# Project Scripts
+# Scripts & Commands
 
-Scripts are grouped by purpose. `package.json` is the source of truth for supported project commands; the rest are retained research or one-off utilities and are not part of the native-core runtime surface.
+> `package.json` is the source of truth for supported project commands.
 
-## Supported package commands
+---
 
-- `npm test`: all active unit and integration tests
-- `npm run test:physics`: focused physics/session suites
-- `npm run test:render`: geometry, render math, snapshot, and simulation-render suites
-- `npm run test:native-modes`: pinned native mode differential; requires local raw client, Box2D, and SafeTrig artifacts
-- `npm run test:native-map-joints`: pinned LPJ/LSJ differential; requires the same artifacts
-- `npm run typecheck`: TypeScript typecheck
-- `npm run format:check`: check project formatting
-- `npm run format:fix`: format project files
-- `npm run preview -- --map <map.json>`: write static SVG preview frames
-- `npm run preview:live -- --map <map.json>`: serve live SVG preview on `127.0.0.1`
-- `npm run drift:live`: serve the live-drift comparison overlay (`src/tools/live-drift-server.ts`)
-- `npm run build:drift-userscript`: bundle the in-browser local-engine drift userscript to `Webscripts/bonk-live-drift-local.user.js`
+## Development & Testing
 
-Differential requirements and coverage limits are documented in [`validation/native/README.md`](../validation/native/README.md). Missing reference artifacts cause a visible failure; no differential check is silently skipped.
+| Command | Description |
+| :--- | :--- |
+| `npm run typecheck` | Run TypeScript typecheck (`tsc --noEmit`) |
+| `npm test` | Run all unit and integration suites (Vitest) |
+| `npm run test:physics` | Focused physics and session suites |
+| `npm run test:render` | Geometry, render math, snapshot, and sim-layer suites |
+| `npm run format:check` | Check Prettier formatting |
+| `npm run format:fix` | Auto-format repository files |
 
-## Retained utilities
+## Differential Validation
 
-- `build-live-drift-local.ts`: bundles the in-browser local-engine drift userscript (used by `npm run build:drift-userscript`)
-- `format.ts`: formatter wrapper used by package commands
-- `generate-constants-manifest.ts`: generator for `manifests/backend-constants.json`
-- `check-webscript-ids.js`, `verify-*.js`: Webscript or map-exporter research checks
+| Command | Description |
+| :--- | :--- |
+| `npm run test:native-modes` | Native mode differential vs pinned oracle |
+| `npm run test:native-map-joints` | Native LPJ/LSJ map-joint differential |
+| `npm run test:native-football` | Native Football (`f`) differential |
+| `npm run test:native-unified` | Unified Classic world differential |
 
-Do not delete or move retained tools solely because they are not imported by the native core. Some are referenced by historical research notes.
+> [!IMPORTANT]
+> Differential suites require pinned reference artifacts (see [PROVENANCE.md](../docs/PROVENANCE.md) and [validation/native/README.md](../validation/native/README.md)) and fail explicitly with `BLOCKED` if missing.
+
+## Tools & Runners
+
+| Command | Description |
+| :--- | :--- |
+| `npm run play:canvas` | Interactive Canvas 2D runner at `http://127.0.0.1:4174` |
+| `npm run preview -- --map <map.json>` | Write static SVG preview frames |
+| `npm run preview:live -- --map <map.json>` | Serve live SVG preview on `127.0.0.1` |
+| `npm run drift:live` | Serve the live-drift comparison overlay (`src/tools/live-drift-server.ts`) |
+| `npm run build:drift-userscript` | Bundle `Webscripts/bonk-live-drift-local.user.js` |
+| `npm run fetch:top100 -- [options]` | Fetch, decode, and export top Bonk.io maps (`--help` for flags) |
+
+## Script Inventory
+
+| File | Purpose |
+| :--- | :--- |
+| `build-live-drift-local.ts` | Userscript bundler (`npm run build:drift-userscript`) |
+| `fetch-bonk-top100.ts` | Bonk.io map scraper (`npm run fetch:top100`) |
+| `format.ts` | Prettier wrapper used by `format:check` / `format:fix` |
+| `generate-constants-manifest.ts` | Regenerates `reference/manifests/backend-constants.json` |
