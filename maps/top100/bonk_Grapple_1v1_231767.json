@@ -1,0 +1,545 @@
+{
+  "metadata": {
+    "name": "Grapple 1v1 ",
+    "author": "itsS3CRET",
+    "dbid": 231767,
+    "dbv": 2,
+    "authid": -1,
+    "date": "2021-03-22 10:32:09",
+    "rxid": 0,
+    "rxn": "",
+    "rxa": "",
+    "rxdb": 1,
+    "contributors": [
+      "itsS3CRET"
+    ],
+    "published": true,
+    "mode": "",
+    "vu": 12996,
+    "vd": 1925,
+    "version": 12
+  },
+  "settings": {
+    "re": false,
+    "nc": false,
+    "pq": 1,
+    "gd": 25,
+    "fl": false
+  },
+  "physics": {
+    "ppm": 12,
+    "gravity": null,
+    "boundsWidth": null,
+    "boundsHeight": null,
+    "background": null,
+    "backgroundColor": null,
+    "backgroundCustom": null,
+    "customResolution": null,
+    "ss": null
+  },
+  "spawns": [
+    {
+      "index": 0,
+      "name": "Spawn",
+      "x": -200,
+      "y": -25,
+      "xVelocity": 0,
+      "yVelocity": 0,
+      "priority": 5,
+      "ffa": true,
+      "red": true,
+      "blue": true,
+      "green": false,
+      "yellow": false
+    },
+    {
+      "index": 1,
+      "name": "Spawn",
+      "x": 200,
+      "y": -25,
+      "xVelocity": 0,
+      "yVelocity": 0,
+      "priority": 5,
+      "ffa": true,
+      "red": true,
+      "blue": true,
+      "green": false,
+      "yellow": false
+    }
+  ],
+  "capZones": [],
+  "bodyRenderOrder": [
+    2,
+    1,
+    0
+  ],
+  "physicsBodies": [
+    {
+      "index": 0,
+      "name": "Background",
+      "type": "s",
+      "typeName": "static",
+      "position": {
+        "x": 13,
+        "y": 0
+      },
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "fixedRotation": false,
+      "fricPlayers": false,
+      "antiTunnel": false,
+      "constantForce": {
+        "x": 0,
+        "y": 0,
+        "torque": 0,
+        "absolute": true
+      },
+      "forceZone": {
+        "on": false,
+        "x": 0,
+        "y": 0,
+        "d": true,
+        "p": true,
+        "a": true,
+        "t": 0,
+        "cf": 0
+      },
+      "fixtureIndices": [
+        0
+      ],
+      "fixtures": [
+        {
+          "fixtureIndex": 0,
+          "name": "Unnamed Shape",
+          "shapeIndex": 0,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": true,
+          "collidesGroup2": true,
+          "collidesGroup3": true,
+          "collidesGroup4": true,
+          "collidesPlayers": true,
+          "color": 3223857,
+          "shape": {
+            "type": "bx",
+            "typeName": "rect",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "width": 825,
+            "height": 675
+          }
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "name": "Unnamed",
+      "type": "s",
+      "typeName": "static",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "friction": 0.5,
+      "restitution": -3.1000000000000014,
+      "density": 0.3,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "fixedRotation": false,
+      "fricPlayers": false,
+      "antiTunnel": false,
+      "constantForce": {
+        "x": 0,
+        "y": 0,
+        "torque": 0,
+        "absolute": true
+      },
+      "forceZone": {
+        "on": false,
+        "x": 0,
+        "y": 0,
+        "d": true,
+        "p": true,
+        "a": true,
+        "t": 0,
+        "cf": 0
+      },
+      "fixtureIndices": [
+        1
+      ],
+      "fixtures": [
+        {
+          "fixtureIndex": 1,
+          "name": "Unnamed Shape",
+          "shapeIndex": 1,
+          "death": false,
+          "noPhysics": false,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": -3.1000000000000014,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": true,
+          "collidesGroup2": true,
+          "collidesGroup3": true,
+          "collidesGroup4": true,
+          "collidesPlayers": true,
+          "color": 16777215,
+          "shape": {
+            "type": "bx",
+            "typeName": "rect",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "width": 450,
+            "height": 25
+          }
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "name": "Unnamed",
+      "type": "s",
+      "typeName": "static",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "fixedRotation": false,
+      "fricPlayers": false,
+      "antiTunnel": false,
+      "constantForce": {
+        "x": 0,
+        "y": 0,
+        "torque": 0,
+        "absolute": true
+      },
+      "forceZone": {
+        "on": false,
+        "x": 0,
+        "y": 0,
+        "d": true,
+        "p": true,
+        "a": true,
+        "t": 0,
+        "cf": 0
+      },
+      "fixtureIndices": [
+        2
+      ],
+      "fixtures": [
+        {
+          "fixtureIndex": 2,
+          "name": "Unnamed Shape",
+          "shapeIndex": 2,
+          "death": false,
+          "noPhysics": false,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": true,
+          "collidesGroup2": true,
+          "collidesGroup3": true,
+          "collidesGroup4": true,
+          "collidesPlayers": true,
+          "color": 657930,
+          "shape": {
+            "type": "bx",
+            "typeName": "rect",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "width": 400,
+            "height": 5
+          }
+        }
+      ]
+    }
+  ],
+  "physicsFixtures": [
+    {
+      "index": 0,
+      "name": "Unnamed Shape",
+      "shapeIndex": 0,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "color": 3223857
+    },
+    {
+      "index": 1,
+      "name": "Unnamed Shape",
+      "shapeIndex": 1,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "color": 16777215
+    },
+    {
+      "index": 2,
+      "name": "Unnamed Shape",
+      "shapeIndex": 2,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "color": 657930
+    }
+  ],
+  "physicsShapes": [
+    {
+      "index": 0,
+      "type": "bx",
+      "typeName": "rect",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "width": 825,
+      "height": 675
+    },
+    {
+      "index": 1,
+      "type": "bx",
+      "typeName": "rect",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "width": 450,
+      "height": 25
+    },
+    {
+      "index": 2,
+      "type": "bx",
+      "typeName": "rect",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "width": 400,
+      "height": 5
+    }
+  ],
+  "physicsJoints": [],
+  "bodies": [
+    {
+      "bodyIndex": 0,
+      "fixtureIndex": 0,
+      "shapeIndex": 0,
+      "name": "Unnamed Shape",
+      "type": "rect",
+      "bodyType": "static",
+      "x": 13,
+      "y": 0,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "color": 3223857,
+      "ppm": 12,
+      "width": 825,
+      "height": 675
+    },
+    {
+      "bodyIndex": 1,
+      "fixtureIndex": 1,
+      "shapeIndex": 1,
+      "name": "Unnamed Shape",
+      "type": "rect",
+      "bodyType": "static",
+      "x": 0,
+      "y": 0,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": -3.1000000000000014,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "color": 16777215,
+      "ppm": 12,
+      "width": 450,
+      "height": 25
+    },
+    {
+      "bodyIndex": 2,
+      "fixtureIndex": 2,
+      "shapeIndex": 2,
+      "name": "Unnamed Shape",
+      "type": "rect",
+      "bodyType": "static",
+      "x": 0,
+      "y": 0,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "color": 657930,
+      "ppm": 12,
+      "width": 400,
+      "height": 5
+    }
+  ],
+  "exportedAt": "2026-12-26T06:49:10.703Z"
+}

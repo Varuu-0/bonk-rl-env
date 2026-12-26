@@ -25,6 +25,7 @@
     ]),
     physics: new Set([
       'ppm','ss','bodies','fixtures','shapes','joints','bro',
+      'grav','bw','bh','bg','bc','bdc','customres',
     ]),
     settings: new Set(['re','nc','pq','gd','fl','v']),
     mm: new Set([
@@ -32,9 +33,12 @@
       'dbv','authid','date','rxn','rxa','rxdb','cr','pub','mo','vu','vd',
     ]),
     fixture: new Set([
-      'sh','n','fr','re','de','d','np','ng','ig','f','fp',
+      'sh','n','fr','re','de','d','np','ng','ig','f','fp','fs','zp',
     ]),
-    shape: new Set(['type','c','w','h','r','v','a','s','sk']),
+    shape: new Set(['type','c','w','h','r','v','a','s','sk','l']),
+    spawn: new Set([
+      'x','y','xv','yv','priority','r','f','b','gr','ye','n',
+    ]),
     body: new Set([
       'p','a','s','fx','lv','av','fric','re','de','type',
       'cf','fz',
@@ -50,13 +54,14 @@
     ]),
     capzone: new Set(['n','ty','o','p','l','i','ot','f']),
     joint: new Set([
-      'type','ba','bb','d','aa','ab','l',
+      'type','ba','bb','d','aa','ab','l','axa',
       'pax','pay','pa','pf','pl','pu','plen','pms',
       'sax','say','sf','slen',
       'ja','jb','r','n',
     ]),
     jointData: new Set([
       'la','ua','mmt','ms','el','em',
+      'lt','ut','mmf','cd',
       'fh','dr','cc','bf','dl',
     ]),
   };
@@ -122,6 +127,7 @@
     const shapes = ph.shapes || [];
     const joints = ph.joints || [];
     const bro = ph.bro || [];
+    const rawSpawns = Array.isArray(state.spawns) ? state.spawns : [];
     const discs = state.discs || [];
     const capZones = state.capZones || [];
 
@@ -160,6 +166,8 @@
         contributors: mm.cr ? clone(mm.cr) : [],
         published: mm.pub ?? null,
         mode: mm.mo ?? null,
+        vu: mm.vu ?? null,
+        vd: mm.vd ?? null,
         // Map format version `v` is a top-level key (blank-map template), not
         // on `mm`. On the map path `state` is `gs.map`, so state.v resolves.
         version: state.v ?? null,
@@ -208,41 +216,62 @@
       exportedAt: new Date().toISOString(),
     };
 
-    // ── Extract spawns from discs ────────────────────────────────────────────
-    discs.forEach((d, i) => {
-      if (!d) return;
-      checkUnknown(`disc[${i}]`, d, KNOWN.disc);
-
-      // Team mapping: 0=spec, 1=FFA, 2=red, 3=blue, 4=green, 5=yellow
-      const teamNames = ['spectator', 'ffa', 'red', 'blue', 'green', 'yellow'];
-
-      mapDef.spawns.push({
-        index: i,
-        team: d.team ?? null,
-        teamName: teamNames[d.team] ?? `team_${d.team}`,
-        x: d.sx ?? d.x ?? null,
-        y: d.sy ?? d.y ?? null,
-        velocity: {
-          x: d.sxv ?? d.xv ?? null,
-          y: d.syv ?? d.yv ?? null,
-        },
-        angle: d.a ?? null,
-        angularVelocity: d.av ?? null,
-        // Disc runtime fields (serializer set: x,y,sx,sy,xv,yv,a,av,team,
-        // a1a,a1,a2,ni,sxv,syv,ds,da,lhid,lht,vt,swing,spawnTeamInfo)
-        a1a: d.a1a ?? null,
-        a1: d.a1 ?? null,
-        lhid: d.lhid ?? null,
-        lht: d.lht ?? null,
-        ds: d.ds ?? null,
-        da: d.da ?? null,
-        vt: d.vt ?? null,
-        a2: d.a2 ?? null,
-        ni: d.ni ?? null,
-        swing: d.swing ?? null,
-        spawnTeamInfo: d.spawnTeamInfo ?? null,
+    // ── Extract spawns (prefer decoded map spawns; fall back to live discs) ──
+    if (rawSpawns.length > 0) {
+      rawSpawns.forEach((s, i) => {
+        if (!s) return;
+        checkUnknown(`spawn[${i}]`, s, KNOWN.spawn);
+        mapDef.spawns.push({
+          index: i,
+          name: s.n ?? null,
+          x: s.x ?? null,
+          y: s.y ?? null,
+          xVelocity: s.xv ?? null,
+          yVelocity: s.yv ?? null,
+          priority: s.priority ?? null,
+          ffa: s.f ?? null,
+          red: s.r ?? null,
+          blue: s.b ?? null,
+          green: s.gr ?? null,
+          yellow: s.ye ?? null,
+        });
       });
-    });
+    } else {
+      discs.forEach((d, i) => {
+        if (!d) return;
+        checkUnknown(`disc[${i}]`, d, KNOWN.disc);
+
+        // Team mapping: 0=spec, 1=FFA, 2=red, 3=blue, 4=green, 5=yellow
+        const teamNames = ['spectator', 'ffa', 'red', 'blue', 'green', 'yellow'];
+
+        mapDef.spawns.push({
+          index: i,
+          team: d.team ?? null,
+          teamName: teamNames[d.team] ?? `team_${d.team}`,
+          x: d.sx ?? d.x ?? null,
+          y: d.sy ?? d.y ?? null,
+          velocity: {
+            x: d.sxv ?? d.xv ?? null,
+            y: d.syv ?? d.yv ?? null,
+          },
+          angle: d.a ?? null,
+          angularVelocity: d.av ?? null,
+          // Disc runtime fields (serializer set: x,y,sx,sy,xv,yv,a,av,team,
+          // a1a,a1,a2,ni,sxv,syv,ds,da,lhid,lht,vt,swing,spawnTeamInfo)
+          a1a: d.a1a ?? null,
+          a1: d.a1 ?? null,
+          lhid: d.lhid ?? null,
+          lht: d.lht ?? null,
+          ds: d.ds ?? null,
+          da: d.da ?? null,
+          vt: d.vt ?? null,
+          a2: d.a2 ?? null,
+          ni: d.ni ?? null,
+          swing: d.swing ?? null,
+          spawnTeamInfo: d.spawnTeamInfo ?? null,
+        });
+      });
+    }
 
     // ── Extract cap zones ────────────────────────────────────────────────────
     capZones.forEach((cz, i) => {
@@ -262,7 +291,7 @@
 
       mapDef.capZones.push({
         index: i,
-        name: fx?.n ?? `capzone_${i}`,
+        name: cz.n ?? fx?.n ?? `capzone_${i}`,
         type: cz.ty ?? null,
         typeName: capTypeNames[cz.ty] ?? `type_${cz.ty}`,
         captureTime: cz.l != null ? (capZoneTimeInTicks ? cz.l / 30 : cz.l) : null,
@@ -287,7 +316,7 @@
       const shapeDef = {
         index: i,
         type: sh.type, // "bx", "ci", "po"
-        typeName: sh.type === 'bx' ? 'rect' : sh.type === 'ci' ? 'circle' : 'polygon',
+        typeName: sh.type === 'bx' ? 'rect' : sh.type === 'ci' ? 'circle' : sh.type === 'po' ? 'polygon' : sh.type === 'ch' ? 'chain' : 'unknown',
         center: Array.isArray(sh.c) ? { x: sh.c[0], y: sh.c[1] } : null,
         angle: sh.a ?? 0,
         shrink: sh.sk ?? false,
@@ -300,6 +329,12 @@
         shapeDef.radius = sh.r ?? null;
       } else if (sh.type === 'po') {
         shapeDef.scale = sh.s ?? null;
+        shapeDef.vertices = sh.v
+          ? sh.v.map(v => ({ x: v[0], y: v[1] }))
+          : [];
+      } else if (sh.type === 'ch') {
+        shapeDef.scale = sh.s ?? null;
+        shapeDef.loop = sh.l ?? false;
         shapeDef.vertices = sh.v
           ? sh.v.map(v => ({ x: v[0], y: v[1] }))
           : [];
@@ -440,7 +475,7 @@
           if (sh) {
             resolved.shape = {
               type: sh.type,
-              typeName: sh.type === 'bx' ? 'rect' : sh.type === 'ci' ? 'circle' : 'polygon',
+              typeName: sh.type === 'bx' ? 'rect' : sh.type === 'ci' ? 'circle' : sh.type === 'po' ? 'polygon' : sh.type === 'ch' ? 'chain' : 'unknown',
               center: Array.isArray(sh.c) ? { x: sh.c[0], y: sh.c[1] } : null,
               angle: sh.a ?? 0,
               shrink: sh.sk ?? false,
@@ -452,6 +487,12 @@
               resolved.shape.radius = sh.r ?? null;
             } else if (sh.type === 'po') {
               resolved.shape.scale = sh.s ?? null;
+              resolved.shape.vertices = sh.v
+                ? sh.v.map(v => ({ x: v[0], y: v[1] }))
+                : [];
+            } else if (sh.type === 'ch') {
+              resolved.shape.scale = sh.s ?? null;
+              resolved.shape.loop = sh.l ?? false;
               resolved.shape.vertices = sh.v
                 ? sh.v.map(v => ({ x: v[0], y: v[1] }))
                 : [];
@@ -482,7 +523,7 @@
           fixtureIndex: fxIdx,
           shapeIndex: fx.sh ?? null,
           name: fx.n || surf.n || `body_${bodyIdx}`,
-          type: !sh ? null : sh.type === 'bx' ? 'rect' : sh.type === 'ci' ? 'circle' : 'polygon',
+          type: !sh ? null : sh.type === 'bx' ? 'rect' : sh.type === 'ci' ? 'circle' : sh.type === 'po' ? 'polygon' : sh.type === 'ch' ? 'chain' : 'unknown',
           bodyType: bodyDef.typeName,
           x: bx + cx,
           y: by + cy,
@@ -523,6 +564,14 @@
           // frame explicitly so normalizeMap converts them to the body-local
           // MapBodyDef frame without guessing — and never double-shifts input
           // that already declares body-local vertices (#344 review).
+          flat.vertexFrame = 'absolute';
+        } else if (sh?.type === 'ch') {
+          flat.scale = sh.s ?? null;
+          flat.loop = sh.l ?? false;
+          flat.vertices = (sh.v || []).map(v => ({
+            x: bx + cx + v[0],
+            y: by + cy + v[1],
+          }));
           flat.vertexFrame = 'absolute';
         }
 
@@ -627,6 +676,24 @@
         jointDef.motorSpeed = 300;
         jointDef.maxMotorForce = jt.sf ?? null;
         jointDef.length = jt.slen ?? null;
+      } else if (jt.type === 'p') {
+        // Native prismatic joint
+        if (jt.d) {
+          checkUnknown(`joint[${i}].d (prismatic)`, jt.d, KNOWN.jointData);
+          jointDef.enableLimit = jt.d.el ?? null;
+          jointDef.lowerTranslation = jt.d.lt ?? null;
+          jointDef.upperTranslation = jt.d.ut ?? null;
+          jointDef.enableMotor = jt.d.em ?? null;
+          jointDef.maxMotorForce = jt.d.mmf ?? null;
+          jointDef.motorSpeed = jt.d.ms ?? null;
+          jointDef.collideConnected = jt.d.cc ?? null;
+          jointDef.breakForce = jt.d.bf ?? null;
+          jointDef.clearDistance = jt.d.cd ?? null;
+          jointDef.deleteOnBreak = jt.d.dl ?? null;
+        }
+        jointDef.anchorA = jt.aa ? { x: jt.aa[0], y: jt.aa[1] } : null;
+        jointDef.anchorB = jt.ab ? { x: jt.ab[0], y: jt.ab[1] } : null;
+        jointDef.axis = jt.axa ? { x: jt.axa[0], y: jt.axa[1] } : null;
       } else if (jt.type === 'g') {
         // Gear joint: referents are joints (ja/jb, indexes into the same
         // physicsJoints array) and r is the ratio; no ba/bb common block (§33.8).

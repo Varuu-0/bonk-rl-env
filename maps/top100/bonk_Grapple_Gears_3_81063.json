@@ -1,0 +1,7657 @@
+{
+  "metadata": {
+    "name": "Grapple Gears 3",
+    "author": "The 9th Doctor",
+    "dbid": 81063,
+    "dbv": 2,
+    "authid": -1,
+    "date": "2020-10-06 11:16:48",
+    "rxid": 0,
+    "rxn": "",
+    "rxa": "",
+    "rxdb": 1,
+    "contributors": [
+      "The 9th Doctor"
+    ],
+    "published": true,
+    "mode": "sp",
+    "vu": 19694,
+    "vd": 3188,
+    "version": 9
+  },
+  "settings": {
+    "re": false,
+    "nc": false,
+    "pq": 1,
+    "gd": 25,
+    "fl": false
+  },
+  "physics": {
+    "ppm": 10,
+    "gravity": null,
+    "boundsWidth": null,
+    "boundsHeight": null,
+    "background": null,
+    "backgroundColor": null,
+    "backgroundCustom": null,
+    "customResolution": null,
+    "ss": null
+  },
+  "spawns": [
+    {
+      "index": 0,
+      "name": "Spawn",
+      "x": -260,
+      "y": 200,
+      "xVelocity": 0,
+      "yVelocity": -370,
+      "priority": 3,
+      "ffa": true,
+      "red": true,
+      "blue": true,
+      "green": false,
+      "yellow": false
+    },
+    {
+      "index": 1,
+      "name": "Spawn",
+      "x": -180,
+      "y": 200,
+      "xVelocity": 0,
+      "yVelocity": -360,
+      "priority": 4,
+      "ffa": true,
+      "red": true,
+      "blue": true,
+      "green": false,
+      "yellow": false
+    },
+    {
+      "index": 2,
+      "name": "Spawn",
+      "x": -75,
+      "y": -200,
+      "xVelocity": 0,
+      "yVelocity": 0,
+      "priority": 5,
+      "ffa": true,
+      "red": true,
+      "blue": true,
+      "green": false,
+      "yellow": false
+    },
+    {
+      "index": 3,
+      "name": "Spawn",
+      "x": -25,
+      "y": -200,
+      "xVelocity": 0,
+      "yVelocity": 0,
+      "priority": 5,
+      "ffa": true,
+      "red": true,
+      "blue": true,
+      "green": false,
+      "yellow": false
+    },
+    {
+      "index": 4,
+      "name": "Spawn",
+      "x": 25,
+      "y": -200,
+      "xVelocity": 0,
+      "yVelocity": 0,
+      "priority": 5,
+      "ffa": true,
+      "red": true,
+      "blue": true,
+      "green": false,
+      "yellow": false
+    },
+    {
+      "index": 5,
+      "name": "Spawn",
+      "x": 75,
+      "y": -200,
+      "xVelocity": 0,
+      "yVelocity": 0,
+      "priority": 5,
+      "ffa": true,
+      "red": true,
+      "blue": true,
+      "green": false,
+      "yellow": false
+    },
+    {
+      "index": 6,
+      "name": "Spawn",
+      "x": 180,
+      "y": 200,
+      "xVelocity": 0,
+      "yVelocity": -360,
+      "priority": 4,
+      "ffa": true,
+      "red": true,
+      "blue": true,
+      "green": false,
+      "yellow": false
+    },
+    {
+      "index": 7,
+      "name": "Spawn",
+      "x": 260,
+      "y": 200,
+      "xVelocity": 0,
+      "yVelocity": -370,
+      "priority": 3,
+      "ffa": true,
+      "red": true,
+      "blue": true,
+      "green": false,
+      "yellow": false
+    }
+  ],
+  "capZones": [],
+  "bodyRenderOrder": [
+    8,
+    7,
+    5,
+    3,
+    4,
+    0,
+    10,
+    9,
+    6,
+    1,
+    2
+  ],
+  "physicsBodies": [
+    {
+      "index": 0,
+      "name": "Walls",
+      "type": "s",
+      "typeName": "static",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "friction": 0.5,
+      "restitution": -1,
+      "density": 0.3,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "fixedRotation": false,
+      "fricPlayers": false,
+      "antiTunnel": false,
+      "constantForce": {
+        "x": 0,
+        "y": 0,
+        "torque": 0,
+        "absolute": true
+      },
+      "forceZone": {
+        "on": false,
+        "x": 0,
+        "y": 0,
+        "d": true,
+        "p": true,
+        "a": true,
+        "t": 0,
+        "cf": 0
+      },
+      "fixtureIndices": [
+        28,
+        49,
+        62,
+        63,
+        64
+      ],
+      "fixtures": [
+        {
+          "fixtureIndex": 28,
+          "name": "Unnamed Shape",
+          "shapeIndex": 28,
+          "death": false,
+          "noPhysics": false,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": -1,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": true,
+          "color": 5066061,
+          "shape": {
+            "type": "bx",
+            "typeName": "rect",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "width": 316,
+            "height": 124
+          }
+        },
+        {
+          "fixtureIndex": 49,
+          "name": "Unnamed Shape",
+          "shapeIndex": 49,
+          "death": false,
+          "noPhysics": false,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": -1,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": true,
+          "color": 5066061,
+          "shape": {
+            "type": "bx",
+            "typeName": "rect",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "width": 124,
+            "height": 316
+          }
+        },
+        {
+          "fixtureIndex": 62,
+          "name": "Unnamed Shape",
+          "shapeIndex": 62,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": -1,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": true,
+          "color": 5066061,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": -63,
+              "y": 63
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 85
+          }
+        },
+        {
+          "fixtureIndex": 63,
+          "name": "Unnamed Shape",
+          "shapeIndex": 63,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": -1,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": true,
+          "color": 5066061,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 63,
+              "y": 63
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 85
+          }
+        },
+        {
+          "fixtureIndex": 64,
+          "name": "Unnamed Shape",
+          "shapeIndex": 64,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": -1,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": true,
+          "color": 5066061,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 63,
+              "y": -63
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 85
+          }
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "name": "Launcher TL",
+      "type": "k",
+      "typeName": "kinematic",
+      "position": {
+        "x": -63,
+        "y": -63
+      },
+      "angle": 0.39269908169872414,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 1.6,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "fixedRotation": false,
+      "fricPlayers": true,
+      "antiTunnel": false,
+      "constantForce": {
+        "x": 0,
+        "y": 0,
+        "torque": 0.01,
+        "absolute": true
+      },
+      "forceZone": {
+        "on": false,
+        "x": 0,
+        "y": 0,
+        "d": true,
+        "p": true,
+        "a": true,
+        "t": 0,
+        "cf": 0
+      },
+      "fixtureIndices": [
+        0,
+        1
+      ],
+      "fixtures": [
+        {
+          "fixtureIndex": 0,
+          "name": "Unnamed Shape",
+          "shapeIndex": 0,
+          "death": false,
+          "noPhysics": false,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": true,
+          "color": 12944431,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 95
+          }
+        },
+        {
+          "fixtureIndex": 1,
+          "name": "Unnamed Shape",
+          "shapeIndex": 1,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": true,
+          "color": 5066061,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 85
+          }
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "name": "BG & GP",
+      "type": "s",
+      "typeName": "static",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "fixedRotation": false,
+      "fricPlayers": false,
+      "antiTunnel": false,
+      "constantForce": {
+        "x": 0,
+        "y": 0,
+        "torque": 0,
+        "absolute": true
+      },
+      "forceZone": {
+        "on": false,
+        "x": 0,
+        "y": 0,
+        "d": true,
+        "p": true,
+        "a": true,
+        "t": 0,
+        "cf": 0
+      },
+      "fixtureIndices": [
+        3,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61
+      ],
+      "fixtures": [
+        {
+          "fixtureIndex": 3,
+          "name": "Unnamed Shape",
+          "shapeIndex": 3,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 2434341,
+          "shape": {
+            "type": "bx",
+            "typeName": "rect",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "width": 730,
+            "height": 500
+          }
+        },
+        {
+          "fixtureIndex": 50,
+          "name": "Unnamed Shape",
+          "shapeIndex": 50,
+          "death": false,
+          "noPhysics": false,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 5066061,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": -250,
+              "y": -200
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 13
+          }
+        },
+        {
+          "fixtureIndex": 51,
+          "name": "Unnamed Shape",
+          "shapeIndex": 51,
+          "death": false,
+          "noPhysics": false,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 5066061,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 250,
+              "y": -200
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 13
+          }
+        },
+        {
+          "fixtureIndex": 52,
+          "name": "Unnamed Shape",
+          "shapeIndex": 52,
+          "death": false,
+          "noPhysics": false,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 5066061,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": -280,
+              "y": 100
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 13
+          }
+        },
+        {
+          "fixtureIndex": 53,
+          "name": "Unnamed Shape",
+          "shapeIndex": 53,
+          "death": false,
+          "noPhysics": false,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 5066061,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 280,
+              "y": 100
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 13
+          }
+        },
+        {
+          "fixtureIndex": 54,
+          "name": "Unnamed Shape",
+          "shapeIndex": 54,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 2434341,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": -250,
+              "y": -200
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 10
+          }
+        },
+        {
+          "fixtureIndex": 55,
+          "name": "Unnamed Shape",
+          "shapeIndex": 55,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 2434341,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 250,
+              "y": -200
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 10
+          }
+        },
+        {
+          "fixtureIndex": 56,
+          "name": "Unnamed Shape",
+          "shapeIndex": 56,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 2434341,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": -280,
+              "y": 100
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 10
+          }
+        },
+        {
+          "fixtureIndex": 57,
+          "name": "Unnamed Shape",
+          "shapeIndex": 57,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 2434341,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 280,
+              "y": 100
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 10
+          }
+        },
+        {
+          "fixtureIndex": 58,
+          "name": "Unnamed Shape",
+          "shapeIndex": 58,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 4013373,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": -250,
+              "y": -200
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 7
+          }
+        },
+        {
+          "fixtureIndex": 59,
+          "name": "Unnamed Shape",
+          "shapeIndex": 59,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 4013373,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 250,
+              "y": -200
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 7
+          }
+        },
+        {
+          "fixtureIndex": 60,
+          "name": "Unnamed Shape",
+          "shapeIndex": 60,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 4013373,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": -280,
+              "y": 100
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 7
+          }
+        },
+        {
+          "fixtureIndex": 61,
+          "name": "Unnamed Shape",
+          "shapeIndex": 61,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 4013373,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 280,
+              "y": 100
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 7
+          }
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "name": "Gear Visual TL",
+      "type": "k",
+      "typeName": "kinematic",
+      "position": {
+        "x": -63,
+        "y": -63
+      },
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 1.6,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "fixedRotation": false,
+      "fricPlayers": true,
+      "antiTunnel": false,
+      "constantForce": {
+        "x": 0,
+        "y": 0,
+        "torque": 0.01,
+        "absolute": true
+      },
+      "forceZone": {
+        "on": false,
+        "x": 0,
+        "y": 0,
+        "d": true,
+        "p": true,
+        "a": true,
+        "t": 0,
+        "cf": 0
+      },
+      "fixtureIndices": [
+        13,
+        14,
+        15,
+        16
+      ],
+      "fixtures": [
+        {
+          "fixtureIndex": 13,
+          "name": "Unnamed Shape",
+          "shapeIndex": 13,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 3289650,
+          "shape": {
+            "type": "po",
+            "typeName": "polygon",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "scale": 0.585,
+            "vertices": [
+              {
+                "x": -120,
+                "y": -20
+              },
+              {
+                "x": -20,
+                "y": -20
+              },
+              {
+                "x": -20,
+                "y": -120
+              },
+              {
+                "x": 20,
+                "y": -120
+              },
+              {
+                "x": 20,
+                "y": -20
+              },
+              {
+                "x": 120,
+                "y": -20
+              },
+              {
+                "x": 120,
+                "y": 20
+              },
+              {
+                "x": 20,
+                "y": 20
+              },
+              {
+                "x": 20,
+                "y": 120
+              },
+              {
+                "x": -20,
+                "y": 120
+              },
+              {
+                "x": -20,
+                "y": 20
+              },
+              {
+                "x": -120,
+                "y": 20
+              }
+            ]
+          }
+        },
+        {
+          "fixtureIndex": 14,
+          "name": "Unnamed Shape",
+          "shapeIndex": 14,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 3289650,
+          "shape": {
+            "type": "po",
+            "typeName": "polygon",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0.7853981633974483,
+            "shrink": false,
+            "scale": 0.585,
+            "vertices": [
+              {
+                "x": -120,
+                "y": -20
+              },
+              {
+                "x": -20,
+                "y": -20
+              },
+              {
+                "x": -20,
+                "y": -120
+              },
+              {
+                "x": 20,
+                "y": -120
+              },
+              {
+                "x": 20,
+                "y": -20
+              },
+              {
+                "x": 120,
+                "y": -20
+              },
+              {
+                "x": 120,
+                "y": 20
+              },
+              {
+                "x": 20,
+                "y": 20
+              },
+              {
+                "x": 20,
+                "y": 120
+              },
+              {
+                "x": -20,
+                "y": 120
+              },
+              {
+                "x": -20,
+                "y": 20
+              },
+              {
+                "x": -120,
+                "y": 20
+              }
+            ]
+          }
+        },
+        {
+          "fixtureIndex": 15,
+          "name": "Unnamed Shape",
+          "shapeIndex": 15,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 3289650,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 55
+          }
+        },
+        {
+          "fixtureIndex": 16,
+          "name": "Unnamed Shape",
+          "shapeIndex": 16,
+          "death": false,
+          "noPhysics": false,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 5066061,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 32.5
+          }
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "name": "Sig",
+      "type": "s",
+      "typeName": "static",
+      "position": {
+        "x": 5,
+        "y": 1700
+      },
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "fixedRotation": false,
+      "fricPlayers": false,
+      "antiTunnel": false,
+      "constantForce": {
+        "x": 0,
+        "y": 0,
+        "torque": 0,
+        "absolute": true
+      },
+      "forceZone": {
+        "on": false,
+        "x": 0,
+        "y": 0,
+        "d": true,
+        "p": true,
+        "a": true,
+        "t": 0,
+        "cf": 0
+      },
+      "fixtureIndices": [
+        23,
+        20,
+        22,
+        21,
+        24,
+        25,
+        26,
+        27
+      ],
+      "fixtures": [
+        {
+          "fixtureIndex": 23,
+          "name": "Unnamed Shape",
+          "shapeIndex": 23,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": true,
+          "collidesGroup2": true,
+          "collidesGroup3": true,
+          "collidesGroup4": true,
+          "collidesPlayers": true,
+          "color": 4013373,
+          "shape": {
+            "type": "bx",
+            "typeName": "rect",
+            "center": {
+              "x": -25,
+              "y": -25
+            },
+            "angle": -1.5707963267948966,
+            "shrink": false,
+            "width": 50,
+            "height": 6
+          }
+        },
+        {
+          "fixtureIndex": 20,
+          "name": "Unnamed Shape",
+          "shapeIndex": 20,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": true,
+          "collidesGroup2": true,
+          "collidesGroup3": true,
+          "collidesGroup4": true,
+          "collidesPlayers": true,
+          "color": 4013373,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": -42,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 20
+          }
+        },
+        {
+          "fixtureIndex": 22,
+          "name": "Unnamed Shape",
+          "shapeIndex": 22,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": true,
+          "collidesGroup2": true,
+          "collidesGroup3": true,
+          "collidesGroup4": true,
+          "collidesPlayers": true,
+          "color": 5066061,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": -42,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 14
+          }
+        },
+        {
+          "fixtureIndex": 21,
+          "name": "Unnamed Shape",
+          "shapeIndex": 21,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": true,
+          "collidesGroup2": true,
+          "collidesGroup3": true,
+          "collidesGroup4": true,
+          "collidesPlayers": true,
+          "color": 4013373,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 20
+          }
+        },
+        {
+          "fixtureIndex": 24,
+          "name": "Unnamed Shape",
+          "shapeIndex": 24,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": true,
+          "collidesGroup2": true,
+          "collidesGroup3": true,
+          "collidesGroup4": true,
+          "collidesPlayers": true,
+          "color": 5066061,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 14
+          }
+        },
+        {
+          "fixtureIndex": 25,
+          "name": "Unnamed Shape",
+          "shapeIndex": 25,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": true,
+          "collidesGroup2": true,
+          "collidesGroup3": true,
+          "collidesGroup4": true,
+          "collidesPlayers": true,
+          "color": 4013373,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 42,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 20
+          }
+        },
+        {
+          "fixtureIndex": 26,
+          "name": "Unnamed Shape",
+          "shapeIndex": 26,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": true,
+          "collidesGroup2": true,
+          "collidesGroup3": true,
+          "collidesGroup4": true,
+          "collidesPlayers": true,
+          "color": 5066061,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 42,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 14
+          }
+        },
+        {
+          "fixtureIndex": 27,
+          "name": "Unnamed Shape",
+          "shapeIndex": 27,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0.5,
+          "restitution": 0.8,
+          "density": 0.3,
+          "fricPlayers": false,
+          "collisionGroup": 1,
+          "collidesGroup1": true,
+          "collidesGroup2": true,
+          "collidesGroup3": true,
+          "collidesGroup4": true,
+          "collidesPlayers": true,
+          "color": 5066061,
+          "shape": {
+            "type": "bx",
+            "typeName": "rect",
+            "center": {
+              "x": 57,
+              "y": 0
+            },
+            "angle": -1.5707963267948966,
+            "shrink": false,
+            "width": 40,
+            "height": 10
+          }
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "name": "Gear Visual BL",
+      "type": "k",
+      "typeName": "kinematic",
+      "position": {
+        "x": -63,
+        "y": 63
+      },
+      "angle": 0.39269908169872414,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": -1.6,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "fixedRotation": false,
+      "fricPlayers": true,
+      "antiTunnel": false,
+      "constantForce": {
+        "x": 0,
+        "y": 0,
+        "torque": -0.01,
+        "absolute": true
+      },
+      "forceZone": {
+        "on": false,
+        "x": 0,
+        "y": 0,
+        "d": true,
+        "p": true,
+        "a": true,
+        "t": 0,
+        "cf": 0
+      },
+      "fixtureIndices": [
+        31,
+        32,
+        33,
+        34
+      ],
+      "fixtures": [
+        {
+          "fixtureIndex": 31,
+          "name": "Unnamed Shape",
+          "shapeIndex": 31,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 3289650,
+          "shape": {
+            "type": "po",
+            "typeName": "polygon",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "scale": 0.585,
+            "vertices": [
+              {
+                "x": -120,
+                "y": -20
+              },
+              {
+                "x": -20,
+                "y": -20
+              },
+              {
+                "x": -20,
+                "y": -120
+              },
+              {
+                "x": 20,
+                "y": -120
+              },
+              {
+                "x": 20,
+                "y": -20
+              },
+              {
+                "x": 120,
+                "y": -20
+              },
+              {
+                "x": 120,
+                "y": 20
+              },
+              {
+                "x": 20,
+                "y": 20
+              },
+              {
+                "x": 20,
+                "y": 120
+              },
+              {
+                "x": -20,
+                "y": 120
+              },
+              {
+                "x": -20,
+                "y": 20
+              },
+              {
+                "x": -120,
+                "y": 20
+              }
+            ]
+          }
+        },
+        {
+          "fixtureIndex": 32,
+          "name": "Unnamed Shape",
+          "shapeIndex": 32,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 3289650,
+          "shape": {
+            "type": "po",
+            "typeName": "polygon",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0.7853981633974483,
+            "shrink": false,
+            "scale": 0.585,
+            "vertices": [
+              {
+                "x": -120,
+                "y": -20
+              },
+              {
+                "x": -20,
+                "y": -20
+              },
+              {
+                "x": -20,
+                "y": -120
+              },
+              {
+                "x": 20,
+                "y": -120
+              },
+              {
+                "x": 20,
+                "y": -20
+              },
+              {
+                "x": 120,
+                "y": -20
+              },
+              {
+                "x": 120,
+                "y": 20
+              },
+              {
+                "x": 20,
+                "y": 20
+              },
+              {
+                "x": 20,
+                "y": 120
+              },
+              {
+                "x": -20,
+                "y": 120
+              },
+              {
+                "x": -20,
+                "y": 20
+              },
+              {
+                "x": -120,
+                "y": 20
+              }
+            ]
+          }
+        },
+        {
+          "fixtureIndex": 33,
+          "name": "Unnamed Shape",
+          "shapeIndex": 33,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 3289650,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 55
+          }
+        },
+        {
+          "fixtureIndex": 34,
+          "name": "Unnamed Shape",
+          "shapeIndex": 34,
+          "death": false,
+          "noPhysics": false,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 5066061,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 32.5
+          }
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "name": "Launcher BL",
+      "type": "k",
+      "typeName": "kinematic",
+      "position": {
+        "x": -63,
+        "y": 63
+      },
+      "angle": 0.39269908169872414,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 1.6,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "fixedRotation": false,
+      "fricPlayers": true,
+      "antiTunnel": false,
+      "constantForce": {
+        "x": 0,
+        "y": 0,
+        "torque": 0.01,
+        "absolute": true
+      },
+      "forceZone": {
+        "on": false,
+        "x": 0,
+        "y": 0,
+        "d": true,
+        "p": true,
+        "a": true,
+        "t": 0,
+        "cf": 0
+      },
+      "fixtureIndices": [
+        35,
+        36
+      ],
+      "fixtures": [
+        {
+          "fixtureIndex": 35,
+          "name": "Unnamed Shape",
+          "shapeIndex": 35,
+          "death": false,
+          "noPhysics": false,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": true,
+          "color": 12944431,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 95
+          }
+        },
+        {
+          "fixtureIndex": 36,
+          "name": "Unnamed Shape",
+          "shapeIndex": 36,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": true,
+          "color": 5066061,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 85
+          }
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "name": "Gear Visual TR",
+      "type": "k",
+      "typeName": "kinematic",
+      "position": {
+        "x": 63,
+        "y": -63
+      },
+      "angle": 0.39269908169872414,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": -1.6,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "fixedRotation": false,
+      "fricPlayers": true,
+      "antiTunnel": false,
+      "constantForce": {
+        "x": 0,
+        "y": 0,
+        "torque": -0.01,
+        "absolute": true
+      },
+      "forceZone": {
+        "on": false,
+        "x": 0,
+        "y": 0,
+        "d": true,
+        "p": true,
+        "a": true,
+        "t": 0,
+        "cf": 0
+      },
+      "fixtureIndices": [
+        37,
+        38,
+        39,
+        40
+      ],
+      "fixtures": [
+        {
+          "fixtureIndex": 37,
+          "name": "Unnamed Shape",
+          "shapeIndex": 37,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 3289650,
+          "shape": {
+            "type": "po",
+            "typeName": "polygon",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "scale": 0.585,
+            "vertices": [
+              {
+                "x": -120,
+                "y": -20
+              },
+              {
+                "x": -20,
+                "y": -20
+              },
+              {
+                "x": -20,
+                "y": -120
+              },
+              {
+                "x": 20,
+                "y": -120
+              },
+              {
+                "x": 20,
+                "y": -20
+              },
+              {
+                "x": 120,
+                "y": -20
+              },
+              {
+                "x": 120,
+                "y": 20
+              },
+              {
+                "x": 20,
+                "y": 20
+              },
+              {
+                "x": 20,
+                "y": 120
+              },
+              {
+                "x": -20,
+                "y": 120
+              },
+              {
+                "x": -20,
+                "y": 20
+              },
+              {
+                "x": -120,
+                "y": 20
+              }
+            ]
+          }
+        },
+        {
+          "fixtureIndex": 38,
+          "name": "Unnamed Shape",
+          "shapeIndex": 38,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 3289650,
+          "shape": {
+            "type": "po",
+            "typeName": "polygon",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0.7853981633974483,
+            "shrink": false,
+            "scale": 0.585,
+            "vertices": [
+              {
+                "x": -120,
+                "y": -20
+              },
+              {
+                "x": -20,
+                "y": -20
+              },
+              {
+                "x": -20,
+                "y": -120
+              },
+              {
+                "x": 20,
+                "y": -120
+              },
+              {
+                "x": 20,
+                "y": -20
+              },
+              {
+                "x": 120,
+                "y": -20
+              },
+              {
+                "x": 120,
+                "y": 20
+              },
+              {
+                "x": 20,
+                "y": 20
+              },
+              {
+                "x": 20,
+                "y": 120
+              },
+              {
+                "x": -20,
+                "y": 120
+              },
+              {
+                "x": -20,
+                "y": 20
+              },
+              {
+                "x": -120,
+                "y": 20
+              }
+            ]
+          }
+        },
+        {
+          "fixtureIndex": 39,
+          "name": "Unnamed Shape",
+          "shapeIndex": 39,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 3289650,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 55
+          }
+        },
+        {
+          "fixtureIndex": 40,
+          "name": "Unnamed Shape",
+          "shapeIndex": 40,
+          "death": false,
+          "noPhysics": false,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 5066061,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 32.5
+          }
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "name": "Gear Visual BR",
+      "type": "k",
+      "typeName": "kinematic",
+      "position": {
+        "x": 63,
+        "y": 63
+      },
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 1.6,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "fixedRotation": false,
+      "fricPlayers": true,
+      "antiTunnel": false,
+      "constantForce": {
+        "x": 0,
+        "y": 0,
+        "torque": 0.01,
+        "absolute": true
+      },
+      "forceZone": {
+        "on": false,
+        "x": 0,
+        "y": 0,
+        "d": true,
+        "p": true,
+        "a": true,
+        "t": 0,
+        "cf": 0
+      },
+      "fixtureIndices": [
+        41,
+        42,
+        43,
+        44
+      ],
+      "fixtures": [
+        {
+          "fixtureIndex": 41,
+          "name": "Unnamed Shape",
+          "shapeIndex": 41,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 3289650,
+          "shape": {
+            "type": "po",
+            "typeName": "polygon",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "scale": 0.585,
+            "vertices": [
+              {
+                "x": -120,
+                "y": -20
+              },
+              {
+                "x": -20,
+                "y": -20
+              },
+              {
+                "x": -20,
+                "y": -120
+              },
+              {
+                "x": 20,
+                "y": -120
+              },
+              {
+                "x": 20,
+                "y": -20
+              },
+              {
+                "x": 120,
+                "y": -20
+              },
+              {
+                "x": 120,
+                "y": 20
+              },
+              {
+                "x": 20,
+                "y": 20
+              },
+              {
+                "x": 20,
+                "y": 120
+              },
+              {
+                "x": -20,
+                "y": 120
+              },
+              {
+                "x": -20,
+                "y": 20
+              },
+              {
+                "x": -120,
+                "y": 20
+              }
+            ]
+          }
+        },
+        {
+          "fixtureIndex": 42,
+          "name": "Unnamed Shape",
+          "shapeIndex": 42,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 3289650,
+          "shape": {
+            "type": "po",
+            "typeName": "polygon",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0.7853981633974483,
+            "shrink": false,
+            "scale": 0.585,
+            "vertices": [
+              {
+                "x": -120,
+                "y": -20
+              },
+              {
+                "x": -20,
+                "y": -20
+              },
+              {
+                "x": -20,
+                "y": -120
+              },
+              {
+                "x": 20,
+                "y": -120
+              },
+              {
+                "x": 20,
+                "y": -20
+              },
+              {
+                "x": 120,
+                "y": -20
+              },
+              {
+                "x": 120,
+                "y": 20
+              },
+              {
+                "x": 20,
+                "y": 20
+              },
+              {
+                "x": 20,
+                "y": 120
+              },
+              {
+                "x": -20,
+                "y": 120
+              },
+              {
+                "x": -20,
+                "y": 20
+              },
+              {
+                "x": -120,
+                "y": 20
+              }
+            ]
+          }
+        },
+        {
+          "fixtureIndex": 43,
+          "name": "Unnamed Shape",
+          "shapeIndex": 43,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 3289650,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 55
+          }
+        },
+        {
+          "fixtureIndex": 44,
+          "name": "Unnamed Shape",
+          "shapeIndex": 44,
+          "death": false,
+          "noPhysics": false,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": false,
+          "color": 5066061,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 32.5
+          }
+        }
+      ]
+    },
+    {
+      "index": 9,
+      "name": "Launcher TR",
+      "type": "k",
+      "typeName": "kinematic",
+      "position": {
+        "x": 63,
+        "y": -63
+      },
+      "angle": 0.39269908169872414,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": -1.6,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "fixedRotation": false,
+      "fricPlayers": true,
+      "antiTunnel": false,
+      "constantForce": {
+        "x": 0,
+        "y": 0,
+        "torque": -0.01,
+        "absolute": true
+      },
+      "forceZone": {
+        "on": false,
+        "x": 0,
+        "y": 0,
+        "d": true,
+        "p": true,
+        "a": true,
+        "t": 0,
+        "cf": 0
+      },
+      "fixtureIndices": [
+        45,
+        46
+      ],
+      "fixtures": [
+        {
+          "fixtureIndex": 45,
+          "name": "Unnamed Shape",
+          "shapeIndex": 45,
+          "death": false,
+          "noPhysics": false,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": true,
+          "color": 12944431,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 95
+          }
+        },
+        {
+          "fixtureIndex": 46,
+          "name": "Unnamed Shape",
+          "shapeIndex": 46,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": true,
+          "color": 5066061,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 85
+          }
+        }
+      ]
+    },
+    {
+      "index": 10,
+      "name": "Launcher BR",
+      "type": "k",
+      "typeName": "kinematic",
+      "position": {
+        "x": 63,
+        "y": 63
+      },
+      "angle": 0.39269908169872414,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": -1.6,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "linearDamping": 0,
+      "angularDamping": 0,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "fixedRotation": false,
+      "fricPlayers": true,
+      "antiTunnel": false,
+      "constantForce": {
+        "x": 0,
+        "y": 0,
+        "torque": -0.01,
+        "absolute": true
+      },
+      "forceZone": {
+        "on": false,
+        "x": 0,
+        "y": 0,
+        "d": true,
+        "p": true,
+        "a": true,
+        "t": 0,
+        "cf": 0
+      },
+      "fixtureIndices": [
+        47,
+        48
+      ],
+      "fixtures": [
+        {
+          "fixtureIndex": 47,
+          "name": "Unnamed Shape",
+          "shapeIndex": 47,
+          "death": false,
+          "noPhysics": false,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": true,
+          "color": 12944431,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 95
+          }
+        },
+        {
+          "fixtureIndex": 48,
+          "name": "Unnamed Shape",
+          "shapeIndex": 48,
+          "death": false,
+          "noPhysics": true,
+          "noGrapple": false,
+          "innerGrapple": false,
+          "friction": 0,
+          "restitution": -1,
+          "density": 99999,
+          "fricPlayers": true,
+          "collisionGroup": 1,
+          "collidesGroup1": false,
+          "collidesGroup2": false,
+          "collidesGroup3": false,
+          "collidesGroup4": false,
+          "collidesPlayers": true,
+          "color": 5066061,
+          "shape": {
+            "type": "ci",
+            "typeName": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "angle": 0,
+            "shrink": false,
+            "radius": 85
+          }
+        }
+      ]
+    }
+  ],
+  "physicsFixtures": [
+    {
+      "index": 0,
+      "name": "Unnamed Shape",
+      "shapeIndex": 0,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 12944431
+    },
+    {
+      "index": 1,
+      "name": "Unnamed Shape",
+      "shapeIndex": 1,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 5066061
+    },
+    {
+      "index": 2,
+      "name": "Unnamed Shape",
+      "shapeIndex": 2,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": null,
+      "frictionCategory": null,
+      "collidesGroup1": null,
+      "collidesGroup2": null,
+      "collidesGroup3": null,
+      "collidesGroup4": null,
+      "collidesPlayers": null,
+      "color": 4013373
+    },
+    {
+      "index": 3,
+      "name": "Unnamed Shape",
+      "shapeIndex": 3,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 2434341
+    },
+    {
+      "index": 4,
+      "name": "Unnamed Shape",
+      "shapeIndex": 4,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": null,
+      "frictionCategory": null,
+      "collidesGroup1": null,
+      "collidesGroup2": null,
+      "collidesGroup3": null,
+      "collidesGroup4": null,
+      "collidesPlayers": null,
+      "color": 5066061
+    },
+    {
+      "index": 5,
+      "name": "Unnamed Shape",
+      "shapeIndex": 5,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": null,
+      "frictionCategory": null,
+      "collidesGroup1": null,
+      "collidesGroup2": null,
+      "collidesGroup3": null,
+      "collidesGroup4": null,
+      "collidesPlayers": null,
+      "color": 4013373
+    },
+    {
+      "index": 6,
+      "name": "Unnamed Shape",
+      "shapeIndex": 6,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": null,
+      "frictionCategory": null,
+      "collidesGroup1": null,
+      "collidesGroup2": null,
+      "collidesGroup3": null,
+      "collidesGroup4": null,
+      "collidesPlayers": null,
+      "color": 4013373
+    },
+    {
+      "index": 7,
+      "name": "Unnamed Shape",
+      "shapeIndex": 7,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": null,
+      "frictionCategory": null,
+      "collidesGroup1": null,
+      "collidesGroup2": null,
+      "collidesGroup3": null,
+      "collidesGroup4": null,
+      "collidesPlayers": null,
+      "color": 4013373
+    },
+    {
+      "index": 8,
+      "name": "Unnamed Shape",
+      "shapeIndex": 8,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": null,
+      "frictionCategory": null,
+      "collidesGroup1": null,
+      "collidesGroup2": null,
+      "collidesGroup3": null,
+      "collidesGroup4": null,
+      "collidesPlayers": null,
+      "color": 4013373
+    },
+    {
+      "index": 9,
+      "name": "Unnamed Shape",
+      "shapeIndex": 9,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": null,
+      "frictionCategory": null,
+      "collidesGroup1": null,
+      "collidesGroup2": null,
+      "collidesGroup3": null,
+      "collidesGroup4": null,
+      "collidesPlayers": null,
+      "color": 3289650
+    },
+    {
+      "index": 10,
+      "name": "Unnamed Shape",
+      "shapeIndex": 10,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": null,
+      "frictionCategory": null,
+      "collidesGroup1": null,
+      "collidesGroup2": null,
+      "collidesGroup3": null,
+      "collidesGroup4": null,
+      "collidesPlayers": null,
+      "color": 4013373
+    },
+    {
+      "index": 11,
+      "name": "Unnamed Shape",
+      "shapeIndex": 11,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": null,
+      "frictionCategory": null,
+      "collidesGroup1": null,
+      "collidesGroup2": null,
+      "collidesGroup3": null,
+      "collidesGroup4": null,
+      "collidesPlayers": null,
+      "color": 3289650
+    },
+    {
+      "index": 12,
+      "name": "Unnamed Shape",
+      "shapeIndex": 12,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": null,
+      "frictionCategory": null,
+      "collidesGroup1": null,
+      "collidesGroup2": null,
+      "collidesGroup3": null,
+      "collidesGroup4": null,
+      "collidesPlayers": null,
+      "color": 5066061
+    },
+    {
+      "index": 13,
+      "name": "Unnamed Shape",
+      "shapeIndex": 13,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650
+    },
+    {
+      "index": 14,
+      "name": "Unnamed Shape",
+      "shapeIndex": 14,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650
+    },
+    {
+      "index": 15,
+      "name": "Unnamed Shape",
+      "shapeIndex": 15,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650
+    },
+    {
+      "index": 16,
+      "name": "Unnamed Shape",
+      "shapeIndex": 16,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 5066061
+    },
+    {
+      "index": 17,
+      "name": "Unnamed Shape",
+      "shapeIndex": 17,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": null,
+      "frictionCategory": null,
+      "collidesGroup1": null,
+      "collidesGroup2": null,
+      "collidesGroup3": null,
+      "collidesGroup4": null,
+      "collidesPlayers": null,
+      "color": 3289650
+    },
+    {
+      "index": 18,
+      "name": "Unnamed Shape",
+      "shapeIndex": 18,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": null,
+      "frictionCategory": null,
+      "collidesGroup1": null,
+      "collidesGroup2": null,
+      "collidesGroup3": null,
+      "collidesGroup4": null,
+      "collidesPlayers": null,
+      "color": 4013373
+    },
+    {
+      "index": 19,
+      "name": "Unnamed Shape",
+      "shapeIndex": 19,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": null,
+      "frictionCategory": null,
+      "collidesGroup1": null,
+      "collidesGroup2": null,
+      "collidesGroup3": null,
+      "collidesGroup4": null,
+      "collidesPlayers": null,
+      "color": 4013373
+    },
+    {
+      "index": 20,
+      "name": "Unnamed Shape",
+      "shapeIndex": 20,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "color": 4013373
+    },
+    {
+      "index": 21,
+      "name": "Unnamed Shape",
+      "shapeIndex": 21,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "color": 4013373
+    },
+    {
+      "index": 22,
+      "name": "Unnamed Shape",
+      "shapeIndex": 22,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "color": 5066061
+    },
+    {
+      "index": 23,
+      "name": "Unnamed Shape",
+      "shapeIndex": 23,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "color": 4013373
+    },
+    {
+      "index": 24,
+      "name": "Unnamed Shape",
+      "shapeIndex": 24,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "color": 5066061
+    },
+    {
+      "index": 25,
+      "name": "Unnamed Shape",
+      "shapeIndex": 25,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "color": 4013373
+    },
+    {
+      "index": 26,
+      "name": "Unnamed Shape",
+      "shapeIndex": 26,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "color": 5066061
+    },
+    {
+      "index": 27,
+      "name": "Unnamed Shape",
+      "shapeIndex": 27,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "color": 5066061
+    },
+    {
+      "index": 28,
+      "name": "Unnamed Shape",
+      "shapeIndex": 28,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 5066061
+    },
+    {
+      "index": 29,
+      "name": "Unnamed Shape",
+      "shapeIndex": 29,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": null,
+      "frictionCategory": null,
+      "collidesGroup1": null,
+      "collidesGroup2": null,
+      "collidesGroup3": null,
+      "collidesGroup4": null,
+      "collidesPlayers": null,
+      "color": 3289650
+    },
+    {
+      "index": 30,
+      "name": "Unnamed Shape",
+      "shapeIndex": 30,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": null,
+      "frictionCategory": null,
+      "collidesGroup1": null,
+      "collidesGroup2": null,
+      "collidesGroup3": null,
+      "collidesGroup4": null,
+      "collidesPlayers": null,
+      "color": 5066061
+    },
+    {
+      "index": 31,
+      "name": "Unnamed Shape",
+      "shapeIndex": 31,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650
+    },
+    {
+      "index": 32,
+      "name": "Unnamed Shape",
+      "shapeIndex": 32,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650
+    },
+    {
+      "index": 33,
+      "name": "Unnamed Shape",
+      "shapeIndex": 33,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650
+    },
+    {
+      "index": 34,
+      "name": "Unnamed Shape",
+      "shapeIndex": 34,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 5066061
+    },
+    {
+      "index": 35,
+      "name": "Unnamed Shape",
+      "shapeIndex": 35,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 12944431
+    },
+    {
+      "index": 36,
+      "name": "Unnamed Shape",
+      "shapeIndex": 36,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 5066061
+    },
+    {
+      "index": 37,
+      "name": "Unnamed Shape",
+      "shapeIndex": 37,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650
+    },
+    {
+      "index": 38,
+      "name": "Unnamed Shape",
+      "shapeIndex": 38,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650
+    },
+    {
+      "index": 39,
+      "name": "Unnamed Shape",
+      "shapeIndex": 39,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650
+    },
+    {
+      "index": 40,
+      "name": "Unnamed Shape",
+      "shapeIndex": 40,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 5066061
+    },
+    {
+      "index": 41,
+      "name": "Unnamed Shape",
+      "shapeIndex": 41,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650
+    },
+    {
+      "index": 42,
+      "name": "Unnamed Shape",
+      "shapeIndex": 42,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650
+    },
+    {
+      "index": 43,
+      "name": "Unnamed Shape",
+      "shapeIndex": 43,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650
+    },
+    {
+      "index": 44,
+      "name": "Unnamed Shape",
+      "shapeIndex": 44,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 5066061
+    },
+    {
+      "index": 45,
+      "name": "Unnamed Shape",
+      "shapeIndex": 45,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 12944431
+    },
+    {
+      "index": 46,
+      "name": "Unnamed Shape",
+      "shapeIndex": 46,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 5066061
+    },
+    {
+      "index": 47,
+      "name": "Unnamed Shape",
+      "shapeIndex": 47,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 12944431
+    },
+    {
+      "index": 48,
+      "name": "Unnamed Shape",
+      "shapeIndex": 48,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 5066061
+    },
+    {
+      "index": 49,
+      "name": "Unnamed Shape",
+      "shapeIndex": 49,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 5066061
+    },
+    {
+      "index": 50,
+      "name": "Unnamed Shape",
+      "shapeIndex": 50,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 5066061
+    },
+    {
+      "index": 51,
+      "name": "Unnamed Shape",
+      "shapeIndex": 51,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 5066061
+    },
+    {
+      "index": 52,
+      "name": "Unnamed Shape",
+      "shapeIndex": 52,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 5066061
+    },
+    {
+      "index": 53,
+      "name": "Unnamed Shape",
+      "shapeIndex": 53,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 5066061
+    },
+    {
+      "index": 54,
+      "name": "Unnamed Shape",
+      "shapeIndex": 54,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 2434341
+    },
+    {
+      "index": 55,
+      "name": "Unnamed Shape",
+      "shapeIndex": 55,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 2434341
+    },
+    {
+      "index": 56,
+      "name": "Unnamed Shape",
+      "shapeIndex": 56,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 2434341
+    },
+    {
+      "index": 57,
+      "name": "Unnamed Shape",
+      "shapeIndex": 57,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 2434341
+    },
+    {
+      "index": 58,
+      "name": "Unnamed Shape",
+      "shapeIndex": 58,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 4013373
+    },
+    {
+      "index": 59,
+      "name": "Unnamed Shape",
+      "shapeIndex": 59,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 4013373
+    },
+    {
+      "index": 60,
+      "name": "Unnamed Shape",
+      "shapeIndex": 60,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 4013373
+    },
+    {
+      "index": 61,
+      "name": "Unnamed Shape",
+      "shapeIndex": 61,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 4013373
+    },
+    {
+      "index": 62,
+      "name": "Unnamed Shape",
+      "shapeIndex": 62,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 5066061
+    },
+    {
+      "index": 63,
+      "name": "Unnamed Shape",
+      "shapeIndex": 63,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 5066061
+    },
+    {
+      "index": 64,
+      "name": "Unnamed Shape",
+      "shapeIndex": 64,
+      "friction": null,
+      "restitution": null,
+      "density": null,
+      "death": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "fricPlayers": null,
+      "collisionGroup": 1,
+      "frictionCategory": null,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 5066061
+    }
+  ],
+  "physicsShapes": [
+    {
+      "index": 0,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 95
+    },
+    {
+      "index": 1,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 85
+    },
+    {
+      "index": 2,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 140
+    },
+    {
+      "index": 3,
+      "type": "bx",
+      "typeName": "rect",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "width": 730,
+      "height": 500
+    },
+    {
+      "index": 4,
+      "type": "po",
+      "typeName": "polygon",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0.7853981633974483,
+      "shrink": false,
+      "scale": 1,
+      "vertices": [
+        {
+          "x": -120,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 20
+        },
+        {
+          "x": -120,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 65
+    },
+    {
+      "index": 6,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 130
+    },
+    {
+      "index": 7,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 140
+    },
+    {
+      "index": 8,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 100
+    },
+    {
+      "index": 9,
+      "type": "po",
+      "typeName": "polygon",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0.7853981633974483,
+      "shrink": false,
+      "scale": 1,
+      "vertices": [
+        {
+          "x": -120,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 20
+        },
+        {
+          "x": -120,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "index": 10,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 65
+    },
+    {
+      "index": 11,
+      "type": "po",
+      "typeName": "polygon",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0.7853981633974483,
+      "shrink": false,
+      "scale": 1,
+      "vertices": [
+        {
+          "x": -120,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 20
+        },
+        {
+          "x": -120,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "index": 12,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 100
+    },
+    {
+      "index": 13,
+      "type": "po",
+      "typeName": "polygon",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "scale": 0.585,
+      "vertices": [
+        {
+          "x": -120,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 20
+        },
+        {
+          "x": -120,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "index": 14,
+      "type": "po",
+      "typeName": "polygon",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0.7853981633974483,
+      "shrink": false,
+      "scale": 0.585,
+      "vertices": [
+        {
+          "x": -120,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 20
+        },
+        {
+          "x": -120,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "index": 15,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 55
+    },
+    {
+      "index": 16,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 32.5
+    },
+    {
+      "index": 17,
+      "type": "po",
+      "typeName": "polygon",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0.7853981633974483,
+      "shrink": false,
+      "scale": 1,
+      "vertices": [
+        {
+          "x": -120,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 20
+        },
+        {
+          "x": -120,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "index": 18,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 65
+    },
+    {
+      "index": 19,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 65
+    },
+    {
+      "index": 20,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": -42,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 20
+    },
+    {
+      "index": 21,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 20
+    },
+    {
+      "index": 22,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": -42,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 14
+    },
+    {
+      "index": 23,
+      "type": "bx",
+      "typeName": "rect",
+      "center": {
+        "x": -25,
+        "y": -25
+      },
+      "angle": -1.5707963267948966,
+      "shrink": false,
+      "width": 50,
+      "height": 6
+    },
+    {
+      "index": 24,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 14
+    },
+    {
+      "index": 25,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 42,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 20
+    },
+    {
+      "index": 26,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 42,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 14
+    },
+    {
+      "index": 27,
+      "type": "bx",
+      "typeName": "rect",
+      "center": {
+        "x": 57,
+        "y": 0
+      },
+      "angle": -1.5707963267948966,
+      "shrink": false,
+      "width": 40,
+      "height": 10
+    },
+    {
+      "index": 28,
+      "type": "bx",
+      "typeName": "rect",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "width": 316,
+      "height": 124
+    },
+    {
+      "index": 29,
+      "type": "po",
+      "typeName": "polygon",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0.7853981633974483,
+      "shrink": false,
+      "scale": 1,
+      "vertices": [
+        {
+          "x": -120,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 20
+        },
+        {
+          "x": -120,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "index": 30,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 65
+    },
+    {
+      "index": 31,
+      "type": "po",
+      "typeName": "polygon",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "scale": 0.585,
+      "vertices": [
+        {
+          "x": -120,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 20
+        },
+        {
+          "x": -120,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "index": 32,
+      "type": "po",
+      "typeName": "polygon",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0.7853981633974483,
+      "shrink": false,
+      "scale": 0.585,
+      "vertices": [
+        {
+          "x": -120,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 20
+        },
+        {
+          "x": -120,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "index": 33,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 55
+    },
+    {
+      "index": 34,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 32.5
+    },
+    {
+      "index": 35,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 95
+    },
+    {
+      "index": 36,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 85
+    },
+    {
+      "index": 37,
+      "type": "po",
+      "typeName": "polygon",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "scale": 0.585,
+      "vertices": [
+        {
+          "x": -120,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 20
+        },
+        {
+          "x": -120,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "index": 38,
+      "type": "po",
+      "typeName": "polygon",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0.7853981633974483,
+      "shrink": false,
+      "scale": 0.585,
+      "vertices": [
+        {
+          "x": -120,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 20
+        },
+        {
+          "x": -120,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "index": 39,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 55
+    },
+    {
+      "index": 40,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 32.5
+    },
+    {
+      "index": 41,
+      "type": "po",
+      "typeName": "polygon",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "scale": 0.585,
+      "vertices": [
+        {
+          "x": -120,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 20
+        },
+        {
+          "x": -120,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "index": 42,
+      "type": "po",
+      "typeName": "polygon",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0.7853981633974483,
+      "shrink": false,
+      "scale": 0.585,
+      "vertices": [
+        {
+          "x": -120,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -20
+        },
+        {
+          "x": -20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -120
+        },
+        {
+          "x": 20,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": -20
+        },
+        {
+          "x": 120,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 20
+        },
+        {
+          "x": 20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 120
+        },
+        {
+          "x": -20,
+          "y": 20
+        },
+        {
+          "x": -120,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "index": 43,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 55
+    },
+    {
+      "index": 44,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 32.5
+    },
+    {
+      "index": 45,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 95
+    },
+    {
+      "index": 46,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 85
+    },
+    {
+      "index": 47,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 95
+    },
+    {
+      "index": 48,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 85
+    },
+    {
+      "index": 49,
+      "type": "bx",
+      "typeName": "rect",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "angle": 0,
+      "shrink": false,
+      "width": 124,
+      "height": 316
+    },
+    {
+      "index": 50,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": -250,
+        "y": -200
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 13
+    },
+    {
+      "index": 51,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 250,
+        "y": -200
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 13
+    },
+    {
+      "index": 52,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": -280,
+        "y": 100
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 13
+    },
+    {
+      "index": 53,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 280,
+        "y": 100
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 13
+    },
+    {
+      "index": 54,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": -250,
+        "y": -200
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 10
+    },
+    {
+      "index": 55,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 250,
+        "y": -200
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 10
+    },
+    {
+      "index": 56,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": -280,
+        "y": 100
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 10
+    },
+    {
+      "index": 57,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 280,
+        "y": 100
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 10
+    },
+    {
+      "index": 58,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": -250,
+        "y": -200
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 7
+    },
+    {
+      "index": 59,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 250,
+        "y": -200
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 7
+    },
+    {
+      "index": 60,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": -280,
+        "y": 100
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 7
+    },
+    {
+      "index": 61,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 280,
+        "y": 100
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 7
+    },
+    {
+      "index": 62,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": -63,
+        "y": 63
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 85
+    },
+    {
+      "index": 63,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 63,
+        "y": 63
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 85
+    },
+    {
+      "index": 64,
+      "type": "ci",
+      "typeName": "circle",
+      "center": {
+        "x": 63,
+        "y": -63
+      },
+      "angle": 0,
+      "shrink": false,
+      "radius": 85
+    }
+  ],
+  "physicsJoints": [],
+  "bodies": [
+    {
+      "bodyIndex": 0,
+      "fixtureIndex": 28,
+      "shapeIndex": 28,
+      "name": "Unnamed Shape",
+      "type": "rect",
+      "bodyType": "static",
+      "x": 0,
+      "y": 0,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": -1,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 5066061,
+      "ppm": 10,
+      "width": 316,
+      "height": 124
+    },
+    {
+      "bodyIndex": 0,
+      "fixtureIndex": 49,
+      "shapeIndex": 49,
+      "name": "Unnamed Shape",
+      "type": "rect",
+      "bodyType": "static",
+      "x": 0,
+      "y": 0,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": -1,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 5066061,
+      "ppm": 10,
+      "width": 124,
+      "height": 316
+    },
+    {
+      "bodyIndex": 0,
+      "fixtureIndex": 62,
+      "shapeIndex": 62,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "static",
+      "x": -63,
+      "y": 63,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": -1,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 5066061,
+      "ppm": 10,
+      "radius": 85
+    },
+    {
+      "bodyIndex": 0,
+      "fixtureIndex": 63,
+      "shapeIndex": 63,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "static",
+      "x": 63,
+      "y": 63,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": -1,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 5066061,
+      "ppm": 10,
+      "radius": 85
+    },
+    {
+      "bodyIndex": 0,
+      "fixtureIndex": 64,
+      "shapeIndex": 64,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "static",
+      "x": 63,
+      "y": -63,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": -1,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 5066061,
+      "ppm": 10,
+      "radius": 85
+    },
+    {
+      "bodyIndex": 1,
+      "fixtureIndex": 0,
+      "shapeIndex": 0,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "kinematic",
+      "x": -63,
+      "y": -63,
+      "angle": 0.39269908169872414,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 12944431,
+      "ppm": 10,
+      "radius": 95
+    },
+    {
+      "bodyIndex": 1,
+      "fixtureIndex": 1,
+      "shapeIndex": 1,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "kinematic",
+      "x": -63,
+      "y": -63,
+      "angle": 0.39269908169872414,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 5066061,
+      "ppm": 10,
+      "radius": 85
+    },
+    {
+      "bodyIndex": 2,
+      "fixtureIndex": 3,
+      "shapeIndex": 3,
+      "name": "Unnamed Shape",
+      "type": "rect",
+      "bodyType": "static",
+      "x": 0,
+      "y": 0,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 2434341,
+      "ppm": 10,
+      "width": 730,
+      "height": 500
+    },
+    {
+      "bodyIndex": 2,
+      "fixtureIndex": 50,
+      "shapeIndex": 50,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "static",
+      "x": -250,
+      "y": -200,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 5066061,
+      "ppm": 10,
+      "radius": 13
+    },
+    {
+      "bodyIndex": 2,
+      "fixtureIndex": 51,
+      "shapeIndex": 51,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "static",
+      "x": 250,
+      "y": -200,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 5066061,
+      "ppm": 10,
+      "radius": 13
+    },
+    {
+      "bodyIndex": 2,
+      "fixtureIndex": 52,
+      "shapeIndex": 52,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "static",
+      "x": -280,
+      "y": 100,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 5066061,
+      "ppm": 10,
+      "radius": 13
+    },
+    {
+      "bodyIndex": 2,
+      "fixtureIndex": 53,
+      "shapeIndex": 53,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "static",
+      "x": 280,
+      "y": 100,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 5066061,
+      "ppm": 10,
+      "radius": 13
+    },
+    {
+      "bodyIndex": 2,
+      "fixtureIndex": 54,
+      "shapeIndex": 54,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "static",
+      "x": -250,
+      "y": -200,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 2434341,
+      "ppm": 10,
+      "radius": 10
+    },
+    {
+      "bodyIndex": 2,
+      "fixtureIndex": 55,
+      "shapeIndex": 55,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "static",
+      "x": 250,
+      "y": -200,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 2434341,
+      "ppm": 10,
+      "radius": 10
+    },
+    {
+      "bodyIndex": 2,
+      "fixtureIndex": 56,
+      "shapeIndex": 56,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "static",
+      "x": -280,
+      "y": 100,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 2434341,
+      "ppm": 10,
+      "radius": 10
+    },
+    {
+      "bodyIndex": 2,
+      "fixtureIndex": 57,
+      "shapeIndex": 57,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "static",
+      "x": 280,
+      "y": 100,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 2434341,
+      "ppm": 10,
+      "radius": 10
+    },
+    {
+      "bodyIndex": 2,
+      "fixtureIndex": 58,
+      "shapeIndex": 58,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "static",
+      "x": -250,
+      "y": -200,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 4013373,
+      "ppm": 10,
+      "radius": 7
+    },
+    {
+      "bodyIndex": 2,
+      "fixtureIndex": 59,
+      "shapeIndex": 59,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "static",
+      "x": 250,
+      "y": -200,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 4013373,
+      "ppm": 10,
+      "radius": 7
+    },
+    {
+      "bodyIndex": 2,
+      "fixtureIndex": 60,
+      "shapeIndex": 60,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "static",
+      "x": -280,
+      "y": 100,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 4013373,
+      "ppm": 10,
+      "radius": 7
+    },
+    {
+      "bodyIndex": 2,
+      "fixtureIndex": 61,
+      "shapeIndex": 61,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "static",
+      "x": 280,
+      "y": 100,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 4013373,
+      "ppm": 10,
+      "radius": 7
+    },
+    {
+      "bodyIndex": 3,
+      "fixtureIndex": 13,
+      "shapeIndex": 13,
+      "name": "Unnamed Shape",
+      "type": "polygon",
+      "bodyType": "kinematic",
+      "x": -63,
+      "y": -63,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650,
+      "ppm": 10,
+      "scale": 0.585,
+      "vertices": [
+        {
+          "x": -183,
+          "y": -83
+        },
+        {
+          "x": -83,
+          "y": -83
+        },
+        {
+          "x": -83,
+          "y": -183
+        },
+        {
+          "x": -43,
+          "y": -183
+        },
+        {
+          "x": -43,
+          "y": -83
+        },
+        {
+          "x": 57,
+          "y": -83
+        },
+        {
+          "x": 57,
+          "y": -43
+        },
+        {
+          "x": -43,
+          "y": -43
+        },
+        {
+          "x": -43,
+          "y": 57
+        },
+        {
+          "x": -83,
+          "y": 57
+        },
+        {
+          "x": -83,
+          "y": -43
+        },
+        {
+          "x": -183,
+          "y": -43
+        }
+      ],
+      "vertexFrame": "absolute"
+    },
+    {
+      "bodyIndex": 3,
+      "fixtureIndex": 14,
+      "shapeIndex": 14,
+      "name": "Unnamed Shape",
+      "type": "polygon",
+      "bodyType": "kinematic",
+      "x": -63,
+      "y": -63,
+      "angle": 0.7853981633974483,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650,
+      "ppm": 10,
+      "scale": 0.585,
+      "vertices": [
+        {
+          "x": -183,
+          "y": -83
+        },
+        {
+          "x": -83,
+          "y": -83
+        },
+        {
+          "x": -83,
+          "y": -183
+        },
+        {
+          "x": -43,
+          "y": -183
+        },
+        {
+          "x": -43,
+          "y": -83
+        },
+        {
+          "x": 57,
+          "y": -83
+        },
+        {
+          "x": 57,
+          "y": -43
+        },
+        {
+          "x": -43,
+          "y": -43
+        },
+        {
+          "x": -43,
+          "y": 57
+        },
+        {
+          "x": -83,
+          "y": 57
+        },
+        {
+          "x": -83,
+          "y": -43
+        },
+        {
+          "x": -183,
+          "y": -43
+        }
+      ],
+      "vertexFrame": "absolute"
+    },
+    {
+      "bodyIndex": 3,
+      "fixtureIndex": 15,
+      "shapeIndex": 15,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "kinematic",
+      "x": -63,
+      "y": -63,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650,
+      "ppm": 10,
+      "radius": 55
+    },
+    {
+      "bodyIndex": 3,
+      "fixtureIndex": 16,
+      "shapeIndex": 16,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "kinematic",
+      "x": -63,
+      "y": -63,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 5066061,
+      "ppm": 10,
+      "radius": 32.5
+    },
+    {
+      "bodyIndex": 4,
+      "fixtureIndex": 23,
+      "shapeIndex": 23,
+      "name": "Unnamed Shape",
+      "type": "rect",
+      "bodyType": "static",
+      "x": -20,
+      "y": 1675,
+      "angle": -1.5707963267948966,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "color": 4013373,
+      "ppm": 10,
+      "width": 50,
+      "height": 6
+    },
+    {
+      "bodyIndex": 4,
+      "fixtureIndex": 20,
+      "shapeIndex": 20,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "static",
+      "x": -37,
+      "y": 1700,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "color": 4013373,
+      "ppm": 10,
+      "radius": 20
+    },
+    {
+      "bodyIndex": 4,
+      "fixtureIndex": 22,
+      "shapeIndex": 22,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "static",
+      "x": -37,
+      "y": 1700,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "color": 5066061,
+      "ppm": 10,
+      "radius": 14
+    },
+    {
+      "bodyIndex": 4,
+      "fixtureIndex": 21,
+      "shapeIndex": 21,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "static",
+      "x": 5,
+      "y": 1700,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "color": 4013373,
+      "ppm": 10,
+      "radius": 20
+    },
+    {
+      "bodyIndex": 4,
+      "fixtureIndex": 24,
+      "shapeIndex": 24,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "static",
+      "x": 5,
+      "y": 1700,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "color": 5066061,
+      "ppm": 10,
+      "radius": 14
+    },
+    {
+      "bodyIndex": 4,
+      "fixtureIndex": 25,
+      "shapeIndex": 25,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "static",
+      "x": 47,
+      "y": 1700,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "color": 4013373,
+      "ppm": 10,
+      "radius": 20
+    },
+    {
+      "bodyIndex": 4,
+      "fixtureIndex": 26,
+      "shapeIndex": 26,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "static",
+      "x": 47,
+      "y": 1700,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "color": 5066061,
+      "ppm": 10,
+      "radius": 14
+    },
+    {
+      "bodyIndex": 4,
+      "fixtureIndex": 27,
+      "shapeIndex": 27,
+      "name": "Unnamed Shape",
+      "type": "rect",
+      "bodyType": "static",
+      "x": 62,
+      "y": 1700,
+      "angle": -1.5707963267948966,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 0,
+      "static": true,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0.5,
+      "restitution": 0.8,
+      "density": 0.3,
+      "fricPlayers": false,
+      "collisionGroup": 1,
+      "collidesGroup1": true,
+      "collidesGroup2": true,
+      "collidesGroup3": true,
+      "collidesGroup4": true,
+      "collidesPlayers": true,
+      "color": 5066061,
+      "ppm": 10,
+      "width": 40,
+      "height": 10
+    },
+    {
+      "bodyIndex": 5,
+      "fixtureIndex": 31,
+      "shapeIndex": 31,
+      "name": "Unnamed Shape",
+      "type": "polygon",
+      "bodyType": "kinematic",
+      "x": -63,
+      "y": 63,
+      "angle": 0.39269908169872414,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": -1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650,
+      "ppm": 10,
+      "scale": 0.585,
+      "vertices": [
+        {
+          "x": -183,
+          "y": 43
+        },
+        {
+          "x": -83,
+          "y": 43
+        },
+        {
+          "x": -83,
+          "y": -57
+        },
+        {
+          "x": -43,
+          "y": -57
+        },
+        {
+          "x": -43,
+          "y": 43
+        },
+        {
+          "x": 57,
+          "y": 43
+        },
+        {
+          "x": 57,
+          "y": 83
+        },
+        {
+          "x": -43,
+          "y": 83
+        },
+        {
+          "x": -43,
+          "y": 183
+        },
+        {
+          "x": -83,
+          "y": 183
+        },
+        {
+          "x": -83,
+          "y": 83
+        },
+        {
+          "x": -183,
+          "y": 83
+        }
+      ],
+      "vertexFrame": "absolute"
+    },
+    {
+      "bodyIndex": 5,
+      "fixtureIndex": 32,
+      "shapeIndex": 32,
+      "name": "Unnamed Shape",
+      "type": "polygon",
+      "bodyType": "kinematic",
+      "x": -63,
+      "y": 63,
+      "angle": 1.1780972450961724,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": -1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650,
+      "ppm": 10,
+      "scale": 0.585,
+      "vertices": [
+        {
+          "x": -183,
+          "y": 43
+        },
+        {
+          "x": -83,
+          "y": 43
+        },
+        {
+          "x": -83,
+          "y": -57
+        },
+        {
+          "x": -43,
+          "y": -57
+        },
+        {
+          "x": -43,
+          "y": 43
+        },
+        {
+          "x": 57,
+          "y": 43
+        },
+        {
+          "x": 57,
+          "y": 83
+        },
+        {
+          "x": -43,
+          "y": 83
+        },
+        {
+          "x": -43,
+          "y": 183
+        },
+        {
+          "x": -83,
+          "y": 183
+        },
+        {
+          "x": -83,
+          "y": 83
+        },
+        {
+          "x": -183,
+          "y": 83
+        }
+      ],
+      "vertexFrame": "absolute"
+    },
+    {
+      "bodyIndex": 5,
+      "fixtureIndex": 33,
+      "shapeIndex": 33,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "kinematic",
+      "x": -63,
+      "y": 63,
+      "angle": 0.39269908169872414,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": -1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650,
+      "ppm": 10,
+      "radius": 55
+    },
+    {
+      "bodyIndex": 5,
+      "fixtureIndex": 34,
+      "shapeIndex": 34,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "kinematic",
+      "x": -63,
+      "y": 63,
+      "angle": 0.39269908169872414,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": -1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 5066061,
+      "ppm": 10,
+      "radius": 32.5
+    },
+    {
+      "bodyIndex": 6,
+      "fixtureIndex": 35,
+      "shapeIndex": 35,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "kinematic",
+      "x": -63,
+      "y": 63,
+      "angle": 0.39269908169872414,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 12944431,
+      "ppm": 10,
+      "radius": 95
+    },
+    {
+      "bodyIndex": 6,
+      "fixtureIndex": 36,
+      "shapeIndex": 36,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "kinematic",
+      "x": -63,
+      "y": 63,
+      "angle": 0.39269908169872414,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 5066061,
+      "ppm": 10,
+      "radius": 85
+    },
+    {
+      "bodyIndex": 7,
+      "fixtureIndex": 37,
+      "shapeIndex": 37,
+      "name": "Unnamed Shape",
+      "type": "polygon",
+      "bodyType": "kinematic",
+      "x": 63,
+      "y": -63,
+      "angle": 0.39269908169872414,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": -1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650,
+      "ppm": 10,
+      "scale": 0.585,
+      "vertices": [
+        {
+          "x": -57,
+          "y": -83
+        },
+        {
+          "x": 43,
+          "y": -83
+        },
+        {
+          "x": 43,
+          "y": -183
+        },
+        {
+          "x": 83,
+          "y": -183
+        },
+        {
+          "x": 83,
+          "y": -83
+        },
+        {
+          "x": 183,
+          "y": -83
+        },
+        {
+          "x": 183,
+          "y": -43
+        },
+        {
+          "x": 83,
+          "y": -43
+        },
+        {
+          "x": 83,
+          "y": 57
+        },
+        {
+          "x": 43,
+          "y": 57
+        },
+        {
+          "x": 43,
+          "y": -43
+        },
+        {
+          "x": -57,
+          "y": -43
+        }
+      ],
+      "vertexFrame": "absolute"
+    },
+    {
+      "bodyIndex": 7,
+      "fixtureIndex": 38,
+      "shapeIndex": 38,
+      "name": "Unnamed Shape",
+      "type": "polygon",
+      "bodyType": "kinematic",
+      "x": 63,
+      "y": -63,
+      "angle": 1.1780972450961724,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": -1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650,
+      "ppm": 10,
+      "scale": 0.585,
+      "vertices": [
+        {
+          "x": -57,
+          "y": -83
+        },
+        {
+          "x": 43,
+          "y": -83
+        },
+        {
+          "x": 43,
+          "y": -183
+        },
+        {
+          "x": 83,
+          "y": -183
+        },
+        {
+          "x": 83,
+          "y": -83
+        },
+        {
+          "x": 183,
+          "y": -83
+        },
+        {
+          "x": 183,
+          "y": -43
+        },
+        {
+          "x": 83,
+          "y": -43
+        },
+        {
+          "x": 83,
+          "y": 57
+        },
+        {
+          "x": 43,
+          "y": 57
+        },
+        {
+          "x": 43,
+          "y": -43
+        },
+        {
+          "x": -57,
+          "y": -43
+        }
+      ],
+      "vertexFrame": "absolute"
+    },
+    {
+      "bodyIndex": 7,
+      "fixtureIndex": 39,
+      "shapeIndex": 39,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "kinematic",
+      "x": 63,
+      "y": -63,
+      "angle": 0.39269908169872414,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": -1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650,
+      "ppm": 10,
+      "radius": 55
+    },
+    {
+      "bodyIndex": 7,
+      "fixtureIndex": 40,
+      "shapeIndex": 40,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "kinematic",
+      "x": 63,
+      "y": -63,
+      "angle": 0.39269908169872414,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": -1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 5066061,
+      "ppm": 10,
+      "radius": 32.5
+    },
+    {
+      "bodyIndex": 8,
+      "fixtureIndex": 41,
+      "shapeIndex": 41,
+      "name": "Unnamed Shape",
+      "type": "polygon",
+      "bodyType": "kinematic",
+      "x": 63,
+      "y": 63,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650,
+      "ppm": 10,
+      "scale": 0.585,
+      "vertices": [
+        {
+          "x": -57,
+          "y": 43
+        },
+        {
+          "x": 43,
+          "y": 43
+        },
+        {
+          "x": 43,
+          "y": -57
+        },
+        {
+          "x": 83,
+          "y": -57
+        },
+        {
+          "x": 83,
+          "y": 43
+        },
+        {
+          "x": 183,
+          "y": 43
+        },
+        {
+          "x": 183,
+          "y": 83
+        },
+        {
+          "x": 83,
+          "y": 83
+        },
+        {
+          "x": 83,
+          "y": 183
+        },
+        {
+          "x": 43,
+          "y": 183
+        },
+        {
+          "x": 43,
+          "y": 83
+        },
+        {
+          "x": -57,
+          "y": 83
+        }
+      ],
+      "vertexFrame": "absolute"
+    },
+    {
+      "bodyIndex": 8,
+      "fixtureIndex": 42,
+      "shapeIndex": 42,
+      "name": "Unnamed Shape",
+      "type": "polygon",
+      "bodyType": "kinematic",
+      "x": 63,
+      "y": 63,
+      "angle": 0.7853981633974483,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650,
+      "ppm": 10,
+      "scale": 0.585,
+      "vertices": [
+        {
+          "x": -57,
+          "y": 43
+        },
+        {
+          "x": 43,
+          "y": 43
+        },
+        {
+          "x": 43,
+          "y": -57
+        },
+        {
+          "x": 83,
+          "y": -57
+        },
+        {
+          "x": 83,
+          "y": 43
+        },
+        {
+          "x": 183,
+          "y": 43
+        },
+        {
+          "x": 183,
+          "y": 83
+        },
+        {
+          "x": 83,
+          "y": 83
+        },
+        {
+          "x": 83,
+          "y": 183
+        },
+        {
+          "x": 43,
+          "y": 183
+        },
+        {
+          "x": 43,
+          "y": 83
+        },
+        {
+          "x": -57,
+          "y": 83
+        }
+      ],
+      "vertexFrame": "absolute"
+    },
+    {
+      "bodyIndex": 8,
+      "fixtureIndex": 43,
+      "shapeIndex": 43,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "kinematic",
+      "x": 63,
+      "y": 63,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 3289650,
+      "ppm": 10,
+      "radius": 55
+    },
+    {
+      "bodyIndex": 8,
+      "fixtureIndex": 44,
+      "shapeIndex": 44,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "kinematic",
+      "x": 63,
+      "y": 63,
+      "angle": 0,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": 1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": false,
+      "color": 5066061,
+      "ppm": 10,
+      "radius": 32.5
+    },
+    {
+      "bodyIndex": 9,
+      "fixtureIndex": 45,
+      "shapeIndex": 45,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "kinematic",
+      "x": 63,
+      "y": -63,
+      "angle": 0.39269908169872414,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": -1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 12944431,
+      "ppm": 10,
+      "radius": 95
+    },
+    {
+      "bodyIndex": 9,
+      "fixtureIndex": 46,
+      "shapeIndex": 46,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "kinematic",
+      "x": 63,
+      "y": -63,
+      "angle": 0.39269908169872414,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": -1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 5066061,
+      "ppm": 10,
+      "radius": 85
+    },
+    {
+      "bodyIndex": 10,
+      "fixtureIndex": 47,
+      "shapeIndex": 47,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "kinematic",
+      "x": 63,
+      "y": 63,
+      "angle": 0.39269908169872414,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": -1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": false,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 12944431,
+      "ppm": 10,
+      "radius": 95
+    },
+    {
+      "bodyIndex": 10,
+      "fixtureIndex": 48,
+      "shapeIndex": 48,
+      "name": "Unnamed Shape",
+      "type": "circle",
+      "bodyType": "kinematic",
+      "x": 63,
+      "y": 63,
+      "angle": 0.39269908169872414,
+      "linearVelocity": {
+        "x": 0,
+        "y": 0
+      },
+      "angularVelocity": -1.6,
+      "static": false,
+      "isLethal": false,
+      "noPhysics": true,
+      "noGrapple": false,
+      "innerGrapple": false,
+      "friction": 0,
+      "restitution": -1,
+      "density": 99999,
+      "fricPlayers": true,
+      "collisionGroup": 1,
+      "collidesGroup1": false,
+      "collidesGroup2": false,
+      "collidesGroup3": false,
+      "collidesGroup4": false,
+      "collidesPlayers": true,
+      "color": 5066061,
+      "ppm": 10,
+      "radius": 85
+    }
+  ],
+  "exportedAt": "2026-12-26T06:49:10.609Z"
+}
