@@ -13,11 +13,5 @@ legacy RL engine.
   at the top of `box2d.ts`.
 
 SafeTrig is independently implemented in `src/core/safe-trig.ts` from the
-observed numeric contract of the pinned public dependency. The original native
-SafeTrig artifact is used only by opt-in differential validation; it is not
-bundled into production.
-
-The scoped project-authored Classic implementation and focused tests were ported
-from the pinned Bonk.io client build on 2026-10-26.
-That workspace is not a runtime or package dependency. Production imports only
-RL-local files.
+observed numeric contract of the pinned dependency. The original SafeTrig
+artifact is used only by opt-in differential validation.

@@ -11,7 +11,7 @@ This directory contains active validation for the native physics/map core. It do
 | `compare-native-football.cjs` | Pinned original `FootballPhysics` `createNewState`/`step` against isolated `football-physics.ts` for bounded Football scenarios | 13 scenarios, 1,177 ticks, 32,373 comparisons; max error 0; negative controls detected |
 | `compare-native-unified.cjs` | End-to-end pinned original `alpha2s` `createNewState`/`Physics.step` against `createNativeMapModeSession` (dynamic maps, all 6 Classic modes `b`/`sp`/`bs`/`ar`/`ard`/`v`, force zones, cap zones, respawn/elimination, gear joints) | 19 scenarios, 2,940 ticks, 118,516 comparisons; max error 0; negative control detected |
 
-These are bounded comparisons, not claims of public-engine, whole-game, online, or cross-platform bit parity. Each command requires the pinned original raw client, modified Box2D artifact, and SafeTrig artifact. The raw client defaults to `.deobf/alpha2s.raw.js`; `BOX2D_REFERENCE_FILE`, `SAFETRIG_REFERENCE_FILE`, and `BONK_RAW_REFERENCE_FILE` can supply explicit paths. The original artifacts are not bundled with the package.
+These are bounded comparisons, not claims of whole-game, online, or cross-platform bit parity. Each command requires the pinned reference artifacts (see [PROVENANCE.md](../../docs/PROVENANCE.md)); supply explicit paths via `BONK_RAW_REFERENCE_FILE`, `BOX2D_REFERENCE_FILE`, and `SAFETRIG_REFERENCE_FILE`.
 
 Missing artifacts or hash mismatches must fail the comparator. Never use a self-comparison or silently skip a requested parity check. Comparator reports written with `--out` must target a new path; runners refuse to overwrite existing reports.
 
@@ -33,8 +33,6 @@ The commands use the pinned local Box2D and SafeTrig paths and run the full boun
 - `native-environment-final-v6.json`
 - `native-mode-environment-final-v8.json`
 - `native-mode-dynamic-map-v4.json`
-
-The prior environment comparators are archived under `validation/archive/native-history/`. Regenerating environment receipts requires a future environment API and comparator migration.
 
 ## Map codec evidence
 
