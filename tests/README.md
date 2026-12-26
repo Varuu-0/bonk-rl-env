@@ -1,6 +1,6 @@
 # Native Core Tests
 
-The active Vitest suite covers native physics, map decoding/state/session contracts, deterministic behavior, rendering, preview argument handling, and public exports.
+Vitest unit and integration suites covering native physics, map decoding/state/session contracts, determinism, rendering, Canvas 2D runner, preview CLI, and public exports.
 
 ```powershell
 npm test
@@ -10,11 +10,15 @@ npm run typecheck
 npm run format:check
 ```
 
-Oracle-backed differential tests execute the retained harnesses against pinned reference artifacts; they are not part of the default unit-test command:
+## Differential Tests
+
+Oracle-backed differential suites compare against pinned reference artifacts and are run explicitly:
 
 ```powershell
 npm run test:native-modes
 npm run test:native-map-joints
+npm run test:native-football
+npm run test:native-unified
 ```
 
-If required oracle files are unavailable, these explicit commands fail with a dependency error. They must not be interpreted as passing or skipped parity checks. The harness scopes and artifact hashes are documented in `validation/native/README.md`.
+If required reference artifacts are missing or hash-mismatched, these commands fail closed with `BLOCKED`. Artifact hashes are documented in [docs/PROVENANCE.md](../docs/PROVENANCE.md), and scopes/receipts in [validation/native/README.md](../validation/native/README.md).

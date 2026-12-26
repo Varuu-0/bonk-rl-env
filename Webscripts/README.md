@@ -1,12 +1,16 @@
 # Webscripts
 
-Browser userscripts in this directory are separate tools, not part of the native TypeScript runtime package.
+Browser userscripts and map-export tooling kept separate from the native TypeScript runtime package.
 
 ## Files
 
-- `mapexporter.js`: exports map data used by fixtures in [`../maps/`](../maps/)
-- `codeinjector.js`, `bonkbot.js`, and `bonkhost.js`: browser-side helpers and userscripts
-- `bonk-live-drift.user.js`, `rl-trace-capture.user.js`, `heavy-flip-probe.user.js`: live observation or research instrumentation
-- `capture-init.js` and `mapexporter.d.ts`: exporter support and typing
+| File | Purpose |
+| :--- | :--- |
+| `mapexporter.js` / `mapexporter.d.ts` | Exports Bonk.io map JSON used by fixtures in [`../maps/`](../maps/) |
+| `capture-init.js` | Support script for map exporter capture |
+| `bonk-live-drift-local.user.js` | Bundled local-engine drift userscript (`npm run build:drift-userscript`) |
+| `bonk-live-drift.user.js` | Live drift observation userscript |
+| `bonk-live-tool.user.js` | Live inspection/overlay userscript |
+| `codeinjector.js`, `bonkbot.js`, `bonkhost.js` | Browser-side helpers and userscripts |
 
-Treat live capture scripts as environment-specific tooling. Their outputs should be reviewed before being promoted to fixtures or validation evidence. The active native-core command surface is documented in [`../scripts/README.md`](../scripts/README.md).
+See [`../scripts/README.md`](../scripts/README.md) for the supported npm command surface.

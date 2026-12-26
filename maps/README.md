@@ -1,20 +1,21 @@
 # Map Fixtures
 
-This directory contains exported Bonk.io map JSON fixtures used for native map loading and renderer verification. These are fixtures, not runtime defaults for a removed environment layer.
+Exported Bonk.io map JSON files used for physics testing, preview rendering, and the live Canvas 2D runner.
 
-## Included maps
+## Included Maps
 
-| File | Purpose |
-| --- | --- |
-| `bonk_Simple_1v1_123.json` | Minimal single-platform map for preview smoke tests |
+| Path | Purpose |
+| :--- | :--- |
+| `bonk_Simple_1v1_123.json` | Minimal single-platform map for smoke tests |
 | `bonk_Gang_Grounds_2_0_37368.json` | Box/circle geometry fixture |
 | `bonk_WDB__No_Mapshake__716916.json` | Capture-zone, joint, and polygon fixture |
 | `bonk_WDB__no_nothing__1232248.json` | Larger WDB variant with additional bodies and joints |
 | `bonk_WeiRd_DeAth_BalL__80622.json` | Dynamic platforms and cap zones |
-| `training-platform.json` | Small local training fixture |
+| `training-platform.json` | Small local fixture |
+| `top100/` | Top 100 Top Rated Bonk 2 maps + `manifest.json` (`npm run fetch:top100`) |
 
-## Loading and rendering
+## Loading & Rendering
 
-Use `loadNativeMapFile` or `nativeMapGeometry` for the renderer path. Simulation uses the distinct native database payload decoder `decodeNativeMapDatabasePayload`; exporter JSON should not be assumed to be a simulation payload. See [the root README](../README.md) for the public source API example and [native validation](../validation/native/README.md) for current verification scope.
+Exporter JSON is converted for the preview/Canvas 2D runner (`npm run play:canvas`, `src/render/canvas-runner.ts`, `src/render/native-map-render.ts`). Simulation from raw Bonk database payloads uses `decodeNativeMapDatabasePayload` in `src/core/native-map-codec.ts`.
 
-Map export tooling is maintained separately in [`Webscripts/mapexporter.js`](../Webscripts/mapexporter.js). Its browser workflow is documented in [`Webscripts/README.md`](../Webscripts/README.md).
+Map export tooling lives in [`Webscripts/mapexporter.js`](../Webscripts/mapexporter.js).

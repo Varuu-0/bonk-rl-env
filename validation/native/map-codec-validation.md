@@ -9,7 +9,7 @@ Validated 2026-10-26. The maintained decoder is `src/core/native-map-codec.ts`; 
 - **PSON**: an independent reader with the exact pinned static dictionary and original merge semantics. PSON/legacy final merge starts from a blank map and resets `v` to 1; database binary retains its actual `v`.
 - **Validation is not simulation support.** `native-json` validates optional fields independently when original merge output resets `v` to 1. The default `database-version` policy retains the v1-v15 binary-layout gates. Both reject unknown fields rather than silently discarding mechanics.
 
-No production dependency on `bonk-game`, LZString, or PSON was added. No package or shared/session/state file was edited for this codec work.
+No production dependency on LZString or PSON was added. No package or shared/session/state file was edited for this codec work.
 
 ## Maintained files
 
@@ -25,9 +25,9 @@ No production dependency on `bonk-game`, LZString, or PSON was added. No package
 
 | Pinned artifact                   | SHA256                                                             |
 | --------------------------------- | ------------------------------------------------------------------ |
-| `.deobf/alpha2s.raw.js`           | `e549ed7b6840a908bc0e9c595321aa5e9dcfa787190bae9b60938e32dfa65c8e` |
-| `.deobf/alpha2s.readable.js`      | `2097916f16311692a5a457690e3bd8377ac0d07e7d58ad95490c73ff74baadd3` |
-| `.deobf/alpha2s.slot-accurate.js` | `9da97285e3c5ea36a88ef99e9927d4a513be913ebc376aae9696282f86c37f89` |
+| `alpha2s.raw.js`           | `e549ed7b6840a908bc0e9c595321aa5e9dcfa787190bae9b60938e32dfa65c8e` |
+| `alpha2s.readable.js`      | `2097916f16311692a5a457690e3bd8377ac0d07e7d58ad95490c73ff74baadd3` |
+| `alpha2s.slot-accurate.js` | `9da97285e3c5ea36a88ef99e9927d4a513be913ebc376aae9696282f86c37f89` |
 
 The original-produced built-in records were recovered from the readable/slot-accurate artifacts and bound to the pinned raw hash. **The raw artifact does not contain literal map strings; this is not raw-substring extraction.** Oracle execution uses pinned slot-accurate routines, not direct raw-decoder execution.
 
