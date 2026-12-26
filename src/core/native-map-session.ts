@@ -207,6 +207,9 @@ function localPlatform(
       localAngle: shape.a,
     });
   }
+  if (shape.type === 'ch') {
+    unsupported(`physics.shapes[${shapeId}]`, 'chain shapes require the dynamic native world');
+  }
   checkPolygon(shape, shapeId);
   return Object.freeze({
     ...common,
@@ -370,21 +373,10 @@ export function nativeMapToArena(
   ) {
     unsupported('roomMode', `room mode ${JSON.stringify(roomMode)} is not a supported room mode`);
   }
-  if (map.s.pq !== 1 && map.s.pq !== 2) unsupported('s.pq', `quality ${map.s.pq} is not 1 or 2`);
-  for (let index = 0; index < map.physics.fixtures.length; index++) {
-    const fixture = map.physics.fixtures[index];
-    if (!fixture) continue;
-    if (has(fixture, 'fs'))
-      unsupported(
-        `physics.fixtures[${index}].fs`,
-        'foot-sound presentation is not represented by a native session arena',
-      );
-    if (has(fixture, 'zp'))
-      unsupported(
-        `physics.fixtures[${index}].zp`,
-        'platform-zone metadata is not represented by a native session arena',
-      );
-  }
+  // Native Physics.step uses quality 2 only when pq == 2; every other value
+  // takes the quality 1 iteration branch. Fixture fs/zp are presentation and
+  // editor metadata never read by createNewState or Physics.step.
+  const quality = map.s.pq === 2 ? 2 : 1;
   const physics = normalizeNativeMap(map as NativeMapSource, { authored: true });
   if (map.spawns.length === 0)
     unsupported('spawns', 'map has no authored spawns; refusing to synthesize fallback positions');
@@ -397,8 +389,6 @@ export function nativeMapToArena(
       fixtureOwners.add(id);
       if (!physics.fixtures[id]!.np) {
         physicalFixtures++;
-        const shape = physics.shapes[physics.fixtures[id]!.sh]!;
-        if (shape.type === 'po') checkPolygon(shape, physics.fixtures[id]!.sh);
       }
     }
   }
@@ -406,7 +396,7 @@ export function nativeMapToArena(
     unsupported('physics.bodies', 'map has no physical fixtures; refusing to substitute an empty arena');
   return Object.freeze({
     ppm: physics.ppm,
-    settings: Object.freeze({ respawn: map.s.re, noCollision: map.s.nc, fly: map.s.fl, quality: map.s.pq }),
+    settings: Object.freeze({ respawn: map.s.re, noCollision: map.s.nc, fly: map.s.fl, quality }),
     spawns: sessionSpawns(map, physics),
     physics,
     capZones: Object.freeze(map.capZones.map((zone) => Object.freeze({ ...zone }))),

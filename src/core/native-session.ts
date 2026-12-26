@@ -310,10 +310,10 @@ function freezePhysics(physics: NativeMapPhysics): NativeMapPhysics {
   for (const shape of physics.shapes)
     if (shape) {
       freeze(shape.c);
-      if (shape.type === 'po') freeze(shape.v.map(freeze));
+      if (shape.type === 'po' || shape.type === 'ch') freeze(shape.v.map(freeze));
     }
   for (const joint of physics.joints)
-    if (joint) {
+    if (joint && joint.type !== 'g') {
       freeze(joint.d);
       if (joint.type === 'rv' || joint.type === 'p' || joint.type === 'd') {
         freeze(joint.aa);

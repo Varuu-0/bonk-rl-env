@@ -355,8 +355,14 @@ function compareMapPhysics(
     const lj = localPhys.joints[i];
     if (!bj || !lj) continue;
     checkEq(`joint[${i}].type`, bj.type, lj.type);
-    checkEq(`joint[${i}].ba`, bj.ba, lj.ba);
-    checkEq(`joint[${i}].bb`, bj.bb, lj.bb);
+    if (lj.type === 'g') {
+      checkEq(`joint[${i}].ja`, bj.ja, lj.ja);
+      checkEq(`joint[${i}].jb`, bj.jb, lj.jb);
+      checkNum(`joint[${i}].r`, bj.r, lj.r);
+    } else {
+      checkEq(`joint[${i}].ba`, bj.ba, lj.ba);
+      checkEq(`joint[${i}].bb`, bj.bb, lj.bb);
+    }
   }
 
   return {

@@ -324,6 +324,112 @@ describe('native dynamic world', () => {
     expect(next.joints[1]).toBeNull();
   });
 
+  it('skips fixture creation for chain shapes and matches alpha2s empty branch', () => {
+    const world = makeWorld();
+    let fixtureCount = -1;
+    let bodyExists = false;
+    const next = world.stepWith(
+      state({
+        shapes: [
+          {
+            type: 'ch',
+            c: [0, 0],
+            a: 0,
+            s: 1,
+            l: false,
+            sk: false,
+            v: [
+              [0, 0],
+              [4, 0],
+              [4, 2],
+            ],
+          },
+        ],
+        fixtures: [{ sh: 0, fr: 0, fp: false, re: 0, de: 1, f: 0, d: false, np: false, ng: false, ig: false }],
+        bodies: [body({ fx: [0], s: { ...body().s, type: 's' } })],
+      }),
+      { quality: 1 },
+      {
+        afterMap(context) {
+          bodyExists = context.bodies[0] !== undefined;
+          fixtureCount = context.fixtures.filter(Boolean).length;
+        },
+      },
+    );
+    expect(bodyExists).toBe(true);
+    expect(fixtureCount).toBe(0);
+    expect(next.shapes[0]?.type).toBe('ch');
+  });
+
+  it('creates gear joints in the second pass and cascades deletion when a target joint breaks', () => {
+    const world = makeWorld();
+    let gearCreated = false;
+    const coupled = world.stepWith(
+      state({
+        shapes: [
+          { type: 'bx', c: [0, 0], a: 0, w: 20, h: 20, sk: false },
+          { type: 'bx', c: [0, 0], a: 0, w: 20, h: 20, sk: false },
+        ],
+        fixtures: [
+          { sh: 0, fr: 0.5, fp: false, re: 0, de: 1, f: 0, d: false, np: false, ng: false, ig: false },
+          { sh: 1, fr: 0.5, fp: false, re: 0, de: 1, f: 0, d: false, np: false, ng: false, ig: false },
+        ],
+        bodies: [body({ p: [0, 0], fx: [0] }), body({ p: [100, 0], fx: [1] })],
+        joints: [
+          {
+            type: 'rv',
+            ba: 0,
+            bb: -1,
+            aa: [0, 0],
+            ab: [0, 0],
+            ra: 0,
+            d: { cc: false, bf: 0, el: false, la: 0, ua: 0, em: true, ms: 2, mmt: 1000 },
+          },
+          {
+            type: 'rv',
+            ba: 1,
+            bb: -1,
+            aa: [0, 0],
+            ab: [0, 0],
+            ra: 0,
+            d: { cc: false, bf: 0, el: false, la: 0, ua: 0, em: false, ms: 0, mmt: 0 },
+          },
+          { type: 'g', n: 'couple', ja: 0, jb: 1, r: -1 },
+          { type: 'g', n: 'dangling', ja: 99, jb: 1, r: 1 },
+        ],
+      }),
+      { quality: 1 },
+      {
+        afterMap(context) {
+          gearCreated = context.joints[2] !== undefined && context.joints[3] === undefined;
+        },
+      },
+    );
+    expect(gearCreated).toBe(true);
+    expect(coupled.joints[2]).toEqual({ type: 'g', n: 'couple', ja: 0, jb: 1, r: -1 });
+    expect(coupled.bodies[1]!.av).not.toBe(0);
+
+    // When a referenced joint breaks, the gear joint referencing it is nulled out.
+    const broken = world.step(
+      state({
+        joints: [
+          {
+            type: 'd',
+            ba: -1,
+            bb: 0,
+            aa: [0, 0],
+            ab: [0, 0],
+            len: 0.01,
+            d: { cc: false, bf: 1e-20, fh: 10000, dr: 0 },
+          },
+          { type: 'g', n: 'linked', ja: 0, jb: 99, r: 1 },
+        ],
+      }),
+    );
+    expect(broken.joints[0]).toBeNull();
+    expect(broken.joints[1]).toBeNull();
+  });
+
   it('composes a disc and moving map bodies in one world before one shared step', () => {
     const initial = state({
       shapes: [{ type: 'bx', c: [0, 0], a: 0, w: 400, h: 20, sk: false }],

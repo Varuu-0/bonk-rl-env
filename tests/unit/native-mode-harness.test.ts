@@ -196,7 +196,7 @@ describe('native Arrow/Death Arrow/VTOL differential harness', () => {
         missing('trig.js'),
         '--negative-control-only',
       ],
-      { cwd: ROOT, encoding: 'utf8', timeout: 30_000 },
+      { cwd: ROOT, encoding: 'utf8', timeout: 30_000, env: { ...process.env, NODE_NO_WARNINGS: '1' } },
     );
     expect(result.error).toBeUndefined();
     expect(result.status).not.toBe(0);

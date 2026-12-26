@@ -75,7 +75,7 @@ export function nativeShapeExtent(
   shapeIndex: number,
   shrink: readonly (readonly [number, number])[],
 ): number | undefined {
-  if (shape.type === 'po') return undefined;
+  if (shape.type === 'po' || shape.type === 'ch') return undefined;
   let extent = shape.type === 'bx' ? shape.w : shape.r;
   if (shape.sk) {
     for (const entry of shrink) {
@@ -89,7 +89,7 @@ export function nativeShapeExtent(
 }
 
 function shrunkExtent(shape: NativeShape, shapeIndex: number, physics: NativeMapPhysics): number | undefined {
-  if (shape.type === 'po') return undefined;
+  if (shape.type === 'po' || shape.type === 'ch') return undefined;
   return nativeShapeExtent(shape, shapeIndex, physics.ss);
 }
 
@@ -104,6 +104,7 @@ export function createNativeWorld(): NativeWorld {
   const RevoluteJointDef = B.Dynamics.Joints.b2RevoluteJointDef;
   const PrismaticJointDef = B.Dynamics.Joints.b2PrismaticJointDef;
   const DistanceJointDef = B.Dynamics.Joints.b2DistanceJointDef;
+  const GearJointDef = B.Dynamics.Joints.b2GearJointDef;
   let world: any = new B.Dynamics.b2World(new Vec2(0, 20));
   world.SetWarmStarting(false);
   let disposed = false;
@@ -136,6 +137,9 @@ export function createNativeWorld(): NativeWorld {
         circle.SetLocalPosition(new Vec2(shape.c[0], shape.c[1]));
         circle.arrayID = index;
         shapes[index] = circle;
+      } else if (shape.type === 'ch') {
+        // Native Physics.step has an empty branch for chain shapes: no Box2D
+        // shape or fixture geometry is created.
       } else {
         if (shape.v.length >= 3) {
           const polygon = new PolygonShape();
@@ -183,7 +187,7 @@ export function createNativeWorld(): NativeWorld {
       definition.linearDamping = state.s.ld;
       definition.angularDamping = state.s.ad;
       definition.fixedRotation =
-        state.s.fr && !physics.joints.some((joint) => joint && (joint.ba === index || joint.bb === index));
+        state.s.fr && !physics.joints.some((joint) => joint && joint.type !== 'g' && (joint.ba === index || joint.bb === index));
       definition.bullet = state.s.bu;
       definition.userData = { type: 'phys', arrayID: index };
       const body = world.CreateBody(definition);
@@ -192,6 +196,8 @@ export function createNativeWorld(): NativeWorld {
         const fixtureState = physics.fixtures[fixtureIndex];
         if (!fixtureState) invalid(`body ${index} references missing fixture ${fixtureIndex}`);
         if (fixtureState.np) continue;
+        const shapeState = physics.shapes[fixtureState.sh];
+        if (shapeState?.type === 'ch') continue;
         const shape = shapes[fixtureState.sh];
         if (!shape) invalid(`fixture ${fixtureIndex} references missing shape ${fixtureState.sh}`);
         const fixture = new FixtureDef();
@@ -240,6 +246,7 @@ export function createNativeWorld(): NativeWorld {
   }
 
   function createJoint(joint: NativeJoint, bodies: readonly any[], ground: any): any {
+    if (joint.type === 'g') invalid('gear joints must be constructed in the second pass');
     const bodyA = joint.ba === -1 ? ground : bodies[joint.ba];
     const bodyB = joint.bb === -1 ? ground : bodies[joint.bb];
     if (!bodyA || !bodyB) invalid('joint references a missing body');
@@ -438,7 +445,7 @@ export function createNativeWorld(): NativeWorld {
     if (physics.ftu !== undefined && physics.ftu <= 0) {
       for (let index = 0; index < physics.shapes.length; index++) {
         const shape = physics.shapes[index];
-        if (!shape || !shape.sk || shape.type === 'po') continue;
+        if (!shape || !shape.sk || shape.type === 'po' || shape.type === 'ch') continue;
         const current = shrunkExtent(shape, index, physics)!;
         if (shape.type === 'bx') output.ss.push([index, Math.max(1, current - 0.03)]);
         else output.ss.push([index, Math.max(0.5, current - 0.015)]);
@@ -472,7 +479,20 @@ export function createNativeWorld(): NativeWorld {
     buildBodies(physics, shapes, applyConstantForce, fixtures, bodies);
     for (let index = 0; index < physics.joints.length; index++) {
       const joint = physics.joints[index];
-      if (joint) joints[index] = createJoint(joint, bodies, ground);
+      if (joint && joint.type !== 'g') joints[index] = createJoint(joint, bodies, ground);
+    }
+    // Native creates gear joints in a second pass after all target joints exist.
+    for (let index = 0; index < physics.joints.length; index++) {
+      const joint = physics.joints[index];
+      if (joint && joint.type === 'g' && joints[joint.ja] && joints[joint.jb]) {
+        const definition = new GearJointDef();
+        definition.joint1 = joints[joint.ja];
+        definition.joint2 = joints[joint.jb];
+        definition.bodyA = joints[joint.ja].GetBodyA();
+        definition.bodyB = joints[joint.jb].GetBodyB();
+        definition.ratio = joint.r;
+        joints[index] = world.CreateJoint(definition);
+      }
     }
     composition.afterMap?.(context, carrier);
     composition.buildProjectiles?.(context, carrier);
@@ -497,10 +517,11 @@ export function createNativeWorld(): NativeWorld {
       state.av = body.GetAngularVelocity();
       state.lv = [velocity.x, velocity.y];
     }
+    const brokenJoints: number[] = [];
     for (let index = 0; index < physics.joints.length; index++) {
       const joint = output.joints[index];
       const handle = joints[index];
-      if (!joint || !handle) continue;
+      if (!joint || !handle || joint.type === 'g') continue;
       if (joint.type === 'p') {
         joint.cs = handle.GetUserData().changeSide;
         joint.d.ms = handle.GetMotorSpeed();
@@ -513,6 +534,16 @@ export function createNativeWorld(): NativeWorld {
       // Native uses 1/deltaMs (not actual dt or 1/(deltaMs*stepScale)) here.
       if (joint.d.bf > 0 && handle.GetReactionForce(1 / options.deltaMs).Length() > joint.d.bf) {
         output.joints[index] = null;
+        brokenJoints.push(index);
+      }
+    }
+    // Native removes any gear joint referencing a joint that broke this tick.
+    for (const broken of brokenJoints) {
+      for (let index = 0; index < output.joints.length; index++) {
+        const joint = output.joints[index];
+        if (joint && joint.type === 'g' && (joint.ja === broken || joint.jb === broken)) {
+          output.joints[index] = null;
+        }
       }
     }
     composition.extract?.(context, carrier);

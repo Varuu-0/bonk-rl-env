@@ -231,7 +231,11 @@ describe('native map normalization', () => {
       joint({ type: 'd', d: { cc: false, bf: 0, fh: 2, dr: 0.7, dl: false } }),
     ];
     const normalized = normalizeNativeMap(source({ joints: variants }));
-    expect(normalized.joints.map((entry) => entry?.d.dl)).toEqual([false, true, false]);
+    expect(normalized.joints.map((entry) => (entry && entry.type !== 'g' ? entry.d.dl : undefined))).toEqual([
+      false,
+      true,
+      false,
+    ]);
     expect(normalized.joints[1]).toMatchObject({ type: 'p', n: 'authored prism' });
     const optional = joint({
       type: 'p',
@@ -241,6 +245,7 @@ describe('native map normalization', () => {
       d: { cc: false, bf: 0, el: false, lt: 0, ut: 10, em: false, ms: 0, mmf: 0, cd: false },
     });
     const retained = normalizeNativeMap(source({ joints: [optional] })).joints[0]!;
+    if (retained.type === 'g') throw new Error('expected prismatic joint');
     expect('dl' in retained.d).toBe(false);
     expect('n' in retained).toBe(false);
     expect(
@@ -268,14 +273,51 @@ describe('native map normalization', () => {
 
   it('retains disabled and active force zones for contact-time application', () => {
     expect(normalizeNativeMap(source()).bodies[0]?.fz.on).toBe(false);
-    // lpj/lsj are now normalized (native createNewState :4302-4322); only the
-    // gear joint remains rejected here.
-    expect(() => normalizeNativeMap(source({ joints: [joint({ type: 'g' })] }))).toThrow(/g is unsupported/);
     const active = normalizeNativeMap(source({ bodies: [body({ fz: { ...body().fz, on: true } })] }));
     expect(active.bodies[0]?.fz.on).toBe(true);
-    expect(() => normalizeNativeMap(source({ shapes: [{ type: 'ch', c: [0, 0], a: 0, sk: false, v: [] }] }))).toThrow(
-      /chain shapes/,
-    );
+  });
+
+  it('normalizes gear joints without ba/bb/bf conversion and normalizes chain shapes like polygons', () => {
+    const raw = source({
+      shapes: [
+        {
+          type: 'ch',
+          c: [10, 20],
+          a: 0,
+          s: 2,
+          l: true,
+          sk: false,
+          v: [
+            [0, 0],
+            [0, 0],
+            [10, 0],
+            [10, 5],
+          ],
+        },
+      ],
+      joints: [{ type: 'g', n: 'gear', ja: 0, jb: 1, r: -1.5 }],
+    });
+    const state = normalizeNativeMap(raw);
+    expect(state.shapes[0]).toEqual({
+      type: 'ch',
+      c: [1, 2],
+      a: 0,
+      s: 2,
+      l: true,
+      sk: false,
+      v: [
+        [1, 2],
+        [3, 2],
+        [3, 3],
+      ],
+    });
+    expect(state.joints[0]).toEqual({
+      type: 'g',
+      n: 'gear',
+      ja: 0,
+      jb: 1,
+      r: -1.5,
+    });
   });
 
   it('normalizes lpj and lsj joints with createNewState unit conversions', () => {

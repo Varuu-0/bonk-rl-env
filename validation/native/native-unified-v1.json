@@ -1,0 +1,219 @@
+{
+  "schema": "bonk-rl-env.native-unified-differential",
+  "version": 1,
+  "pass": true,
+  "tolerance": 1e-9,
+  "bitParityClaimed": false,
+  "negativeControlDetected": true,
+  "scope": "End-to-end unified differential: pinned original alpha2s createNewState/Physics.step versus createNativeMapModeSession (nativeMapToArena -> createNativeSession -> NativeClassicWorld + NativeWorld) across dynamic maps, all 6 Classic modes (b/sp/bs/ar/ard/v), active force zones, cap zones, respawn/elimination lifecycle, and gear joints.",
+  "provenance": {
+    "rawClientSha256": "e549ed7b6840a908bc0e9c595321aa5e9dcfa787190bae9b60938e32dfa65c8e",
+    "modifiedBox2DSha256": "0f7645c88f53b51b731819c2f8ee3d9af5040c3c741371f8b1ff82c2074f3a83",
+    "safeTrigSha256": "d1d09e414ba4c16bfb9ce8492f135bbc87b581c364a3b91019c4f93a18557b08",
+    "nativeSessionSha256": "2136f593578a50a9dcdf93a41ee93d557be51b4d9b3fd62bb9b7d89c78339f8b",
+    "nativeClassicWorldSha256": "ff12ac64732f998ff2f6b95b5ec47d0cdb561e6bbc3c89d3388397aded53db9d",
+    "nativeWorldSha256": "6a3f7145e37dda72be51c3b0104ee791b31325c05cff8214e658b5a337af1d4f",
+    "nativeMapSessionSha256": "536cd15afd1721d4b8b287a6aa904414532c59f6c2e70b28f2d5005d22086fe9",
+    "nativeMapStateSha256": "ea15c763edc6ae9abcf01db06e5dfb41dce8caa57e78dd0172661016c913e458"
+  },
+  "totals": {
+    "scenarios": 19,
+    "passed": 19,
+    "failed": 0,
+    "ticks": 2940,
+    "comparisons": 118516,
+    "maximumAbsoluteError": 0
+  },
+  "scenarios": [
+    {
+      "name": "unified-b-q1",
+      "mode": "b",
+      "quality": 1,
+      "ticks": 150,
+      "comparisons": 6150,
+      "maxError": 0,
+      "pass": true,
+      "firstMismatch": null
+    },
+    {
+      "name": "unified-b-q2",
+      "mode": "b",
+      "quality": 2,
+      "ticks": 150,
+      "comparisons": 6150,
+      "maxError": 0,
+      "pass": true,
+      "firstMismatch": null
+    },
+    {
+      "name": "unified-sp-q1",
+      "mode": "sp",
+      "quality": 1,
+      "ticks": 150,
+      "comparisons": 6150,
+      "maxError": 0,
+      "pass": true,
+      "firstMismatch": null
+    },
+    {
+      "name": "unified-sp-q2",
+      "mode": "sp",
+      "quality": 2,
+      "ticks": 150,
+      "comparisons": 6150,
+      "maxError": 0,
+      "pass": true,
+      "firstMismatch": null
+    },
+    {
+      "name": "unified-bs-q1",
+      "mode": "bs",
+      "quality": 1,
+      "ticks": 150,
+      "comparisons": 6150,
+      "maxError": 0,
+      "pass": true,
+      "firstMismatch": null
+    },
+    {
+      "name": "unified-bs-q2",
+      "mode": "bs",
+      "quality": 2,
+      "ticks": 150,
+      "comparisons": 6150,
+      "maxError": 0,
+      "pass": true,
+      "firstMismatch": null
+    },
+    {
+      "name": "unified-ar-q1",
+      "mode": "ar",
+      "quality": 1,
+      "ticks": 165,
+      "comparisons": 6765,
+      "maxError": 0,
+      "pass": true,
+      "firstMismatch": null
+    },
+    {
+      "name": "unified-ar-q2",
+      "mode": "ar",
+      "quality": 2,
+      "ticks": 165,
+      "comparisons": 6765,
+      "maxError": 0,
+      "pass": true,
+      "firstMismatch": null
+    },
+    {
+      "name": "unified-ard-q1",
+      "mode": "ard",
+      "quality": 1,
+      "ticks": 165,
+      "comparisons": 6765,
+      "maxError": 0,
+      "pass": true,
+      "firstMismatch": null
+    },
+    {
+      "name": "unified-ard-q2",
+      "mode": "ard",
+      "quality": 2,
+      "ticks": 165,
+      "comparisons": 6765,
+      "maxError": 0,
+      "pass": true,
+      "firstMismatch": null
+    },
+    {
+      "name": "unified-v-q1",
+      "mode": "v",
+      "quality": 1,
+      "ticks": 150,
+      "comparisons": 6150,
+      "maxError": 0,
+      "pass": true,
+      "firstMismatch": null
+    },
+    {
+      "name": "unified-v-q2",
+      "mode": "v",
+      "quality": 2,
+      "ticks": 150,
+      "comparisons": 6150,
+      "maxError": 0,
+      "pass": true,
+      "firstMismatch": null
+    },
+    {
+      "name": "unified-force-zone-q1",
+      "mode": "b",
+      "quality": 1,
+      "ticks": 140,
+      "comparisons": 5740,
+      "maxError": 0,
+      "pass": true,
+      "firstMismatch": null
+    },
+    {
+      "name": "unified-force-zone-q2",
+      "mode": "b",
+      "quality": 2,
+      "ticks": 140,
+      "comparisons": 5740,
+      "maxError": 0,
+      "pass": true,
+      "firstMismatch": null
+    },
+    {
+      "name": "unified-cap-zone-q1",
+      "mode": "b",
+      "quality": 1,
+      "ticks": 150,
+      "comparisons": 6153,
+      "maxError": 0,
+      "pass": true,
+      "firstMismatch": null
+    },
+    {
+      "name": "unified-cap-zone-q2",
+      "mode": "b",
+      "quality": 2,
+      "ticks": 150,
+      "comparisons": 6153,
+      "maxError": 0,
+      "pass": true,
+      "firstMismatch": null
+    },
+    {
+      "name": "unified-elimination-round-end",
+      "mode": "b",
+      "quality": 1,
+      "ticks": 180,
+      "comparisons": 5590,
+      "maxError": 0,
+      "pass": true,
+      "firstMismatch": null
+    },
+    {
+      "name": "unified-respawn-lifecycle",
+      "mode": "b",
+      "quality": 1,
+      "ticks": 180,
+      "comparisons": 6300,
+      "maxError": 0,
+      "pass": true,
+      "firstMismatch": null
+    },
+    {
+      "name": "unified-gear-joint-rv",
+      "mode": "b",
+      "quality": 1,
+      "ticks": 140,
+      "comparisons": 6580,
+      "maxError": 0,
+      "pass": true,
+      "firstMismatch": null
+    }
+  ]
+}

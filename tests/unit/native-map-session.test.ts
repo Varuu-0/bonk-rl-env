@@ -330,7 +330,7 @@ describe('strict native raw-map static Classic arena', () => {
       (map: any) => {
         map.physics.shapes[0] = shape('po', { type: 'ch', l: false });
       },
-      'Invalid native map state',
+      'physics.shapes[0]',
     ],
     [
       'joint',
@@ -534,5 +534,41 @@ describe('strict native raw-map static Classic arena', () => {
       angle: forked.discs[0]!.angle,
     });
     session.dispose();
+  });
+
+  it('accepts degenerate and self-intersecting polygons in the unified dynamic arena like alpha2s', () => {
+    const degenerate = baseMap();
+    degenerate.physics.shapes[0] = shape('po', {
+      v: [
+        [0, 0],
+        [10, 0],
+      ],
+    });
+    const degArena = nativeMapToArena(degenerate, 'b');
+    expect(degArena).toHaveProperty('physics');
+
+    const bowtie = baseMap();
+    bowtie.physics.shapes[0] = shape('po', {
+      v: [
+        [-20, -20],
+        [20, 20],
+        [-20, 20],
+        [20, -20],
+      ],
+    });
+    const bowtieArena = nativeMapToArena(bowtie, 'b');
+    expect(bowtieArena).toHaveProperty('physics');
+  });
+
+  it('accepts fs/zp presentation metadata and maps non-2 s.pq to quality 1 in the unified arena', () => {
+    const map = baseMap();
+    map.physics.fixtures[0].fs = 'metal';
+    map.physics.fixtures[0].zp = 2;
+    map.s.pq = 3;
+    const arena = nativeMapToArena(map, 'b');
+    expect(arena.settings.quality).toBe(1);
+
+    map.s.pq = 2;
+    expect(nativeMapToArena(map, 'b').settings.quality).toBe(2);
   });
 });

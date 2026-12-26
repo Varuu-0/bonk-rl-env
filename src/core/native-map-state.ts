@@ -88,7 +88,18 @@ export interface NativePolygonShape {
   sk: boolean;
 }
 
-export type NativeShape = NativeBoxShape | NativeCircleShape | NativePolygonShape;
+export interface NativeChainShape {
+  type: 'ch';
+  c: NativePoint;
+  a: number;
+  /** Normalization bakes scale, angle and centre into these local vertices. */
+  s: number;
+  v: readonly NativePoint[];
+  l: boolean;
+  sk: boolean;
+}
+
+export type NativeShape = NativeBoxShape | NativeCircleShape | NativePolygonShape | NativeChainShape;
 
 export interface NativeFixture {
   sh: number;
@@ -197,8 +208,24 @@ export interface NativeLinearSpringJoint extends NativeJointCommon {
   slen: number;
 }
 
+export interface NativeGearJoint {
+  type: 'g';
+  /** Presentation-only editor label; absence is native state, not a default. */
+  n?: string;
+  /** Joint-table references; alpha2s skips gear joints when either target is absent. */
+  ja: number;
+  jb: number;
+  /** Gear ratio passed directly to b2GearJointDef.ratio. */
+  r: number;
+}
+
 export type NativeJoint =
-  NativeRevoluteJoint | NativePrismaticJoint | NativeDistanceJoint | NativeLinearPathJoint | NativeLinearSpringJoint;
+  | NativeRevoluteJoint
+  | NativePrismaticJoint
+  | NativeDistanceJoint
+  | NativeLinearPathJoint
+  | NativeLinearSpringJoint
+  | NativeGearJoint;
 
 export interface NativeShrink extends Array<number> {
   /** Authored shape index; retained as a tuple to match the native carrier. */
@@ -341,7 +368,7 @@ function normalizeShape(rawValue: unknown, index: number, ppm: number, authored:
     if (radius <= 0) fail(`${label}.r must be positive`);
     return { type, c: centre, a: angle, r: authored ? radius / ppm : radius, sk };
   }
-  if (type === 'po') {
+  if (type === 'po' || type === 'ch') {
     const scale = number(Object.prototype.hasOwnProperty.call(raw, 's') ? own(raw, 's', label) : 1, `${label}.s`);
     const rawVertices = own(raw, 'v', label);
     if (!Array.isArray(rawVertices)) fail(`${label}.v must be an array`);
@@ -360,9 +387,12 @@ function normalizeShape(rawValue: unknown, index: number, ppm: number, authored:
       if (previous && previous[0] === vertex[0] && previous[1] === vertex[1]) continue;
       vertices.push(vertex);
     }
+    if (type === 'ch') {
+      const loop = bool(Object.prototype.hasOwnProperty.call(raw, 'l') ? own(raw, 'l', label) : false, `${label}.l`);
+      return { type, c: centre, a: angle, s: scale, v: vertices, l: loop, sk };
+    }
     return { type, c: centre, a: angle, s: scale, v: vertices, sk };
   }
-  if (type === 'ch') fail(`${label} chain shapes are unsupported by native Physics.step`);
   fail(`${label}.type ${String(type)} is unsupported`);
 }
 
@@ -525,7 +555,14 @@ function normalizeJoint(
   const label = `physics.joints[${index}]`;
   const raw = record(rawValue, label);
   const type = own(raw, 'type', label);
-  if (type === 'g') fail(`${label}.type g is unsupported`);
+  // Native createNewState skips gear joints entirely (no ba/bb/bf conversion).
+  if (type === 'g') {
+    const n = optionalString(raw, 'n', label);
+    const ja = integer(own(raw, 'ja', label), `${label}.ja`);
+    const jb = integer(own(raw, 'jb', label), `${label}.jb`);
+    const r = number(own(raw, 'r', label), `${label}.r`);
+    return { type: 'g', ...(n === undefined ? {} : { n }), ja, jb, r };
+  }
   if (type !== 'rv' && type !== 'p' && type !== 'd' && type !== 'lpj' && type !== 'lsj')
     fail(`${label}.type ${String(type)} is unsupported`);
   const base = jointBase(raw, label, ppm, authored);
@@ -730,7 +767,7 @@ function clonePhysics(physics: NativeMapPhysics): NativeMapPhysics {
         ({
           ...shape,
           c: [...shape.c] as NativePoint,
-          ...(shape.type === 'po' ? { v: shape.v.map((v) => [...v] as NativePoint) } : {}),
+          ...(shape.type === 'po' || shape.type === 'ch' ? { v: shape.v.map((v) => [...v] as NativePoint) } : {}),
         }) as NativeShape,
     ),
     fixtures: copySlots(physics.fixtures, (fixture) => ({ ...fixture })),
@@ -746,17 +783,19 @@ function clonePhysics(physics: NativeMapPhysics): NativeMapPhysics {
     joints: copySlots(
       physics.joints,
       (joint) =>
-        ({
-          ...joint,
-          d: { ...joint.d },
-          ...(joint.type === 'rv' || joint.type === 'p' || joint.type === 'd'
-            ? {
-                aa: [...joint.aa] as NativePoint,
-                ab: [...joint.ab] as NativePoint,
-              }
-            : {}),
-          ...(joint.type === 'p' ? { axa: [...joint.axa] as NativePoint } : {}),
-        }) as NativeJoint,
+        (joint.type === 'g'
+          ? { ...joint }
+          : {
+              ...joint,
+              d: { ...joint.d },
+              ...(joint.type === 'rv' || joint.type === 'p' || joint.type === 'd'
+                ? {
+                    aa: [...joint.aa] as NativePoint,
+                    ab: [...joint.ab] as NativePoint,
+                  }
+                : {}),
+              ...(joint.type === 'p' ? { axa: [...joint.axa] as NativePoint } : {}),
+            }) as NativeJoint,
     ),
     bro: [...physics.bro],
     ss: physics.ss.map((entry) => [entry[0], entry[1]] as NativeShrink),
@@ -810,7 +849,7 @@ export function normalizeNativeMap(source: NativeMapSource, options: NormalizeNa
   }
   for (let jointIndex = 0; jointIndex < joints.length; jointIndex++) {
     const joint = joints[jointIndex];
-    if (!joint) continue;
+    if (!joint || joint.type === 'g') continue;
     if (joint.ba === -2 || joint.bb === -2) {
       if (!authored) fail(`physics.joints[${jointIndex}] has an unresolved deleted body reference`);
       joints[jointIndex] = null;
