@@ -51,3 +51,10 @@ temp/
 *.bak
 *.backup
 *.orig
+
+# Rust build artifacts and native extensions
+.venv/
+rust/target/
+*.pyd
+*.so
+*.node
