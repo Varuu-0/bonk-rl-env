@@ -203,7 +203,10 @@ const batch = vec.step(new Uint8Array(256 * 2));
 ## Commands
 
 ```powershell
-# 1. Type-check and run unit + pinned fixture parity suites (16/16)
+# 1. Zero-setup console TUI benchmark (1T / 4T / 8T, embedded arenas)
+cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example bench --release
+
+# 2. Type-check and run unit + pinned fixture parity suites (16/16)
 cargo check --manifest-path rust/Cargo.toml --workspace --all-targets --release
 cargo test --manifest-path rust/Cargo.toml -p bonk-box2d -p bonk-core --release
 

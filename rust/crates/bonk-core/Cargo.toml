@@ -15,3 +15,7 @@ serde_json = { version = "1.0.157", optional = true }
 [[example]]
 name = "stress_72m"
 required-features = ["json"]
+
+[[example]]
+name = "bench"
+required-features = ["json"]
