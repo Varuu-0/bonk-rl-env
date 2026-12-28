@@ -1,0 +1,179 @@
+[
+  {
+    "name": "ffa_basic",
+    "seed": 42,
+    "teamsEnabled": false,
+    "spawns": [
+      {
+        "x": -10,
+        "y": 0,
+        "xv": 0,
+        "yv": 0,
+        "priority": 1,
+        "ffa": true,
+        "red": true,
+        "blue": false,
+        "green": false,
+        "yellow": false
+      },
+      {
+        "x": 10,
+        "y": 0,
+        "xv": 0,
+        "yv": 0,
+        "priority": 1,
+        "ffa": true,
+        "red": false,
+        "blue": true,
+        "green": false,
+        "yellow": false
+      },
+      {
+        "x": 0,
+        "y": -5,
+        "xv": 1,
+        "yv": -2,
+        "priority": 2,
+        "ffa": true,
+        "red": true,
+        "blue": true,
+        "green": false,
+        "yellow": false
+      }
+    ],
+    "players": [
+      {
+        "id": 0,
+        "team": 1
+      },
+      {
+        "id": 1,
+        "team": 1
+      },
+      {
+        "id": 5,
+        "team": 1
+      }
+    ],
+    "expected": {
+      "seed": 35,
+      "assignments": [
+        {
+          "playerId": 0,
+          "spawnIndex": 0,
+          "x": -10,
+          "y": 0,
+          "xv": 0,
+          "yv": 0
+        },
+        {
+          "playerId": 1,
+          "spawnIndex": 2,
+          "x": 0,
+          "y": -5,
+          "xv": 1,
+          "yv": -2
+        },
+        {
+          "playerId": 5,
+          "spawnIndex": 1,
+          "x": 10,
+          "y": 0,
+          "xv": 0,
+          "yv": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "teams_green_yellow_fallback",
+    "seed": 99,
+    "teamsEnabled": true,
+    "spawns": [
+      {
+        "x": -12,
+        "y": 2,
+        "xv": 0,
+        "yv": 0,
+        "priority": 5,
+        "ffa": false,
+        "red": true,
+        "blue": false,
+        "green": false,
+        "yellow": false
+      },
+      {
+        "x": 12,
+        "y": 2,
+        "xv": 0,
+        "yv": 0,
+        "priority": 5,
+        "ffa": false,
+        "red": false,
+        "blue": true,
+        "green": false,
+        "yellow": false
+      }
+    ],
+    "players": [
+      {
+        "id": 0,
+        "team": 2
+      },
+      {
+        "id": 1,
+        "team": 3
+      },
+      {
+        "id": 2,
+        "team": 4
+      },
+      {
+        "id": 3,
+        "team": 5
+      },
+      {
+        "id": 4,
+        "team": 0,
+        "spectator": true
+      }
+    ],
+    "expected": {
+      "seed": 22,
+      "assignments": [
+        {
+          "playerId": 0,
+          "spawnIndex": 0,
+          "x": -12,
+          "y": 2,
+          "xv": 0,
+          "yv": 0
+        },
+        {
+          "playerId": 1,
+          "spawnIndex": 1,
+          "x": 12,
+          "y": 2,
+          "xv": 0,
+          "yv": 0
+        },
+        {
+          "playerId": 2,
+          "spawnIndex": 0,
+          "x": -12,
+          "y": 2,
+          "xv": 0,
+          "yv": 0
+        },
+        {
+          "playerId": 3,
+          "spawnIndex": 1,
+          "x": 12,
+          "y": 2,
+          "xv": 0,
+          "yv": 0
+        }
+      ]
+    }
+  }
+]
