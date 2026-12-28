@@ -45,7 +45,7 @@
 
 | Command | Backing Script | Purpose |
 | :--- | :--- | :--- |
-| `npm run play:canvas` | `src/render/canvas-runner.ts` | Live 30 TPS HTML5 Canvas 2D server at `http://127.0.0.1:4174` |
+| `npm run play:canvas` | `src/render/canvas-runner.ts` | Live 30 TPS HTML5 Canvas 2D server at `http://127.0.0.1:4174` (pass `-- --rust` to step via `bonk_napi`) |
 | `npm run preview -- --map <map.json>` | `src/render/preview.ts` | Render static SVG preview frames to disk |
 | `npm run preview:live -- --map <map.json>` | `src/render/preview-server.ts` | Serve live-updating SVG preview over HTTP |
 | `npm run drift:live` | `src/tools/live-drift-server.ts` | Serve the live-drift browser comparison overlay |

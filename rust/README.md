@@ -60,7 +60,7 @@
 | :--- | :--- | :--- |
 | `crates/bonk-box2d` | *None (std only)* | 1:1 `f64` arena-indexed port of `src/vendor/box2d.ts` (GJ-modified Box2DWeb 2.1alpha) with reusable `World.shapes` table |
 | `crates/bonk-core` | `bonk-box2d` *(+ optional `serde_json` via `json`)* | 1:1 port of `src/core/` (`safe_trig`, `prng`, `map_state`, `spawns`, `classic_world`, `football`, `session`, optional `arena_json`) |
-| `crates/bonk-py` | `bonk-core[json]`, `pyo3`, `numpy`, `rayon`, `mimalloc` | GIL-free vectorized Python RL environment (`BonkVecEnv.step` and zero-copy `step_into`) |
+| `crates/bonk-py` | `bonk-core[json]`, `pyo3`, `numpy`, `rayon`, `mimalloc` | GIL-free vectorized Python RL environments (`BonkVecEnv` & `FootballVecEnv`, `step` / zero-copy `step_into`) |
 | `crates/bonk-napi` | `bonk-core[json]`, `napi`, `rayon`, `mimalloc` | Node.js / TypeScript addon exposing `RustSession`, `RustFootballSession`, and `RustVecEnv` |
 
 ## Benchmarks
@@ -155,6 +155,11 @@ done_buf = np.empty((256,), dtype=np.bool_)
 alive_buf = np.empty((256, 2), dtype=np.bool_)
 
 env.step_into(actions, obs_buf, rew_buf, done_buf, alive_buf)
+
+# Football (`f`) — zero-copy batched stepping (171k SPS 1T / 552k SPS 8T)
+fb = bonk_py.FootballVecEnv(num_envs=256, max_players=2, base_seed=0, num_threads=8)
+obs_f, ball_f = fb.reset()
+obs_f, ball_f, rew_f, done_f = fb.step(np.zeros((256, 2), dtype=np.uint8))
 ```
 
 ### Node.js / TypeScript (`bonk-napi` — Single Session, Football & Batched VecEnv)

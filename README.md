@@ -55,7 +55,8 @@
 # TypeScript engine, tests, and live Canvas 2D viewer
 npm run typecheck    # TypeScript typecheck (tsc --noEmit)
 npm test             # Run all 24 Vitest suites (284 tests)
-npm run play:canvas  # Live 30 TPS Canvas 2D runner at http://127.0.0.1:4174
+npm run play:canvas          # Live 30 TPS Canvas 2D runner at http://127.0.0.1:4174
+npm run play:canvas -- --rust # Same live Canvas 2D runner backed by Rust (bonk_napi)
 npm run preview -- --map maps/bonk_Simple_1v1_123.json --ticks 1
 npm run fetch:top100 # Refresh maps/top100/ Top Rated Bonk 2 corpus
 ```
