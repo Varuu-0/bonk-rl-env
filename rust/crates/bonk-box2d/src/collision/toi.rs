@@ -1,6 +1,6 @@
 //! Continuous collision detection (`b2TimeOfImpact` & `b2SeparationFunction`).
 
-use crate::collision::distance::{DistanceOutput, DistanceProxy, SimplexCache};
+use crate::collision::distance::{DistanceOutput, DistanceProxy, ShapeProxy, SimplexCache};
 use crate::math::{cross_vf, dot_vv, mul_mv, mul_x, Sweep, Transform, Vec2};
 use crate::settings::LINEAR_SLOP;
 
@@ -45,8 +45,8 @@ enum SeparationType {
 }
 
 struct SeparationFunction<'a> {
-    proxy_a: &'a DistanceProxy,
-    proxy_b: &'a DistanceProxy,
+    proxy_a: ShapeProxy<'a>,
+    proxy_b: ShapeProxy<'a>,
     sep_type: SeparationType,
     local_point: Vec2,
     axis: Vec2,
@@ -55,9 +55,9 @@ struct SeparationFunction<'a> {
 impl<'a> SeparationFunction<'a> {
     fn initialize(
         cache: &SimplexCache,
-        proxy_a: &'a DistanceProxy,
+        proxy_a: ShapeProxy<'a>,
         sweep_a: &Sweep,
-        proxy_b: &'a DistanceProxy,
+        proxy_b: ShapeProxy<'a>,
         sweep_b: &Sweep,
         t1: f64,
     ) -> (Self, f64) {
@@ -201,11 +201,11 @@ impl<'a> SeparationFunction<'a> {
     }
 }
 
-/// Zero-allocation TOI call borrowing pre-filled `DistanceProxy` buffers.
+/// Zero-copy TOI call borrowing shape vertices directly from `&Shape`.
 pub fn time_of_impact_ref(
     output: &mut TOIOutput,
-    proxy_a: &DistanceProxy,
-    proxy_b: &DistanceProxy,
+    proxy_a: ShapeProxy<'_>,
+    proxy_b: ShapeProxy<'_>,
     sweep_a: Sweep,
     sweep_b: Sweep,
 ) {
@@ -322,5 +322,11 @@ pub fn time_of_impact_ref(
 
 /// Port of `b2TimeOfImpact.TimeOfImpact` (Box2DWeb 2.1alpha, `box2d.ts:2422-2525`).
 pub fn time_of_impact(output: &mut TOIOutput, input: &TOIInput) {
-    time_of_impact_ref(output, &input.proxy_a, &input.proxy_b, input.sweep_a, input.sweep_b);
+    time_of_impact_ref(
+        output,
+        input.proxy_a.as_shape_proxy(),
+        input.proxy_b.as_shape_proxy(),
+        input.sweep_a,
+        input.sweep_b,
+    );
 }

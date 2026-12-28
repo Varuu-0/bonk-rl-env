@@ -8,10 +8,12 @@ use crate::settings::{AABB_EXTENSION, AABB_MULTIPLIER, NULL_IDX};
 struct TreeNode {
     aabb: AABB,
     user_data: u32,
+    body_id: u32,
     parent: u32,
     child1: u32,
     child2: u32,
     next_free: u32,
+    all_static: bool,
 }
 
 impl Default for TreeNode {
@@ -19,10 +21,12 @@ impl Default for TreeNode {
         Self {
             aabb: AABB::default(),
             user_data: NULL_IDX,
+            body_id: NULL_IDX,
             parent: NULL_IDX,
             child1: NULL_IDX,
             child2: NULL_IDX,
             next_free: NULL_IDX,
+            all_static: false,
         }
     }
 }
@@ -84,12 +88,24 @@ impl DynamicTree {
     }
 
     pub fn create_proxy(&mut self, aabb: &AABB, user_data: u32) -> u32 {
+        self.create_proxy_with_body(aabb, user_data, NULL_IDX, false)
+    }
+
+    pub fn create_proxy_with_body(
+        &mut self,
+        aabb: &AABB,
+        user_data: u32,
+        body_id: u32,
+        is_static: bool,
+    ) -> u32 {
         let proxy = self.allocate_node();
         self.nodes[proxy as usize].aabb = AABB::new(
             Vec2::new(aabb.lower_bound.x - AABB_EXTENSION, aabb.lower_bound.y - AABB_EXTENSION),
             Vec2::new(aabb.upper_bound.x + AABB_EXTENSION, aabb.upper_bound.y + AABB_EXTENSION),
         );
         self.nodes[proxy as usize].user_data = user_data;
+        self.nodes[proxy as usize].body_id = body_id;
+        self.nodes[proxy as usize].all_static = is_static;
         self.insert_leaf(proxy);
         proxy
     }
@@ -126,6 +142,16 @@ impl DynamicTree {
         self.nodes[proxy as usize].user_data
     }
 
+    #[inline]
+    pub fn get_body_id(&self, proxy: u32) -> u32 {
+        self.nodes[proxy as usize].body_id
+    }
+
+    #[inline]
+    pub fn is_all_static(&self, proxy: u32) -> bool {
+        self.nodes[proxy as usize].all_static
+    }
+
     fn insert_leaf(&mut self, leaf: u32) {
         self.insertion_count += 1;
         if self.root == NULL_IDX {
@@ -152,9 +178,19 @@ impl DynamicTree {
         }
 
         let parent = self.nodes[sibling as usize].parent;
+        let leaf_body = self.nodes[leaf as usize].body_id;
+        let leaf_static = self.nodes[leaf as usize].all_static;
+        let sibling_body = self.nodes[sibling as usize].body_id;
+        let sibling_static = self.nodes[sibling as usize].all_static;
         let node2 = self.allocate_node();
         self.nodes[node2 as usize].parent = parent;
         self.nodes[node2 as usize].user_data = NULL_IDX;
+        self.nodes[node2 as usize].body_id = if leaf_body != NULL_IDX && sibling_body == leaf_body {
+            leaf_body
+        } else {
+            NULL_IDX
+        };
+        self.nodes[node2 as usize].all_static = leaf_static && sibling_static;
         let sibling_aabb = self.nodes[sibling as usize].aabb;
         let leaf_aabb = self.nodes[leaf as usize].aabb;
         self.nodes[node2 as usize].aabb.combine(&leaf_aabb, &sibling_aabb);
@@ -171,19 +207,34 @@ impl DynamicTree {
             self.nodes[leaf as usize].parent = node2;
 
             let mut cur = parent;
-            loop {
-                if self.nodes[cur as usize].aabb.contains(&self.nodes[node2 as usize].aabb) {
+            let mut need_aabb = true;
+            while cur != NULL_IDX {
+                let mut changed = false;
+                let cur_body = self.nodes[cur as usize].body_id;
+                if cur_body != NULL_IDX && cur_body != leaf_body {
+                    self.nodes[cur as usize].body_id = NULL_IDX;
+                    changed = true;
+                }
+                if !leaf_static && self.nodes[cur as usize].all_static {
+                    self.nodes[cur as usize].all_static = false;
+                    changed = true;
+                }
+                if need_aabb {
+                    if self.nodes[cur as usize].aabb.contains(&self.nodes[node2 as usize].aabb) {
+                        need_aabb = false;
+                    } else {
+                        let c1 = self.nodes[cur as usize].child1;
+                        let c2 = self.nodes[cur as usize].child2;
+                        let a1 = self.nodes[c1 as usize].aabb;
+                        let a2 = self.nodes[c2 as usize].aabb;
+                        self.nodes[cur as usize].aabb.combine(&a1, &a2);
+                        changed = true;
+                    }
+                }
+                if !need_aabb && !changed {
                     break;
                 }
-                let c1 = self.nodes[cur as usize].child1;
-                let c2 = self.nodes[cur as usize].child2;
-                let a1 = self.nodes[c1 as usize].aabb;
-                let a2 = self.nodes[c2 as usize].aabb;
-                self.nodes[cur as usize].aabb.combine(&a1, &a2);
                 cur = self.nodes[cur as usize].parent;
-                if cur == NULL_IDX {
-                    break;
-                }
             }
         } else {
             self.nodes[node2 as usize].child1 = sibling;
@@ -236,7 +287,17 @@ impl DynamicTree {
         }
     }
 
-    pub fn query<F: FnMut(u32) -> bool>(&self, aabb: &AABB, mut callback: F) {
+    pub fn query<F: FnMut(u32) -> bool>(&self, aabb: &AABB, callback: F) {
+        self.query_filtered(aabb, NULL_IDX, false, callback);
+    }
+
+    pub fn query_filtered<F: FnMut(u32) -> bool>(
+        &self,
+        aabb: &AABB,
+        exclude_body: u32,
+        exclude_static: bool,
+        mut callback: F,
+    ) {
         if self.root == NULL_IDX {
             return;
         }
@@ -248,6 +309,11 @@ impl DynamicTree {
             sp -= 1;
             let node_id = stack[sp];
             let node = &self.nodes[node_id as usize];
+            if (exclude_body != NULL_IDX && node.body_id == exclude_body)
+                || (exclude_static && node.all_static)
+            {
+                continue;
+            }
             if node.aabb.test_overlap(aabb) {
                 if node.is_leaf() {
                     if !callback(node.user_data) {
@@ -372,7 +438,17 @@ impl DynamicTreeBroadPhase {
     }
 
     pub fn create_proxy(&mut self, aabb: &AABB, user_data: u32) -> u32 {
-        let proxy = self.tree.create_proxy(aabb, user_data);
+        self.create_proxy_with_body(aabb, user_data, NULL_IDX, false)
+    }
+
+    pub fn create_proxy_with_body(
+        &mut self,
+        aabb: &AABB,
+        user_data: u32,
+        body_id: u32,
+        is_static: bool,
+    ) -> u32 {
+        let proxy = self.tree.create_proxy_with_body(aabb, user_data, body_id, is_static);
         self.proxy_count += 1;
         self.move_buffer.push(proxy);
         proxy
@@ -381,7 +457,17 @@ impl DynamicTreeBroadPhase {
     /// Inserts a proxy into the tree without queuing it in `move_buffer`
     /// (for trailing static fixtures that can never initiate a new contact).
     pub fn create_proxy_no_move(&mut self, aabb: &AABB, user_data: u32) -> u32 {
-        let proxy = self.tree.create_proxy(aabb, user_data);
+        self.create_proxy_no_move_with_body(aabb, user_data, NULL_IDX, false)
+    }
+
+    pub fn create_proxy_no_move_with_body(
+        &mut self,
+        aabb: &AABB,
+        user_data: u32,
+        body_id: u32,
+        is_static: bool,
+    ) -> u32 {
+        let proxy = self.tree.create_proxy_with_body(aabb, user_data, body_id, is_static);
         self.proxy_count += 1;
         proxy
     }
@@ -436,9 +522,11 @@ impl DynamicTreeBroadPhase {
         for i in 0..self.move_buffer.len() {
             let query_proxy = self.move_buffer[i];
             let fat_aabb = self.tree.get_fat_aabb(query_proxy);
+            let query_body = self.tree.get_body_id(query_proxy);
+            let query_static = self.tree.is_all_static(query_proxy);
+            let a = self.tree.get_user_data(query_proxy);
             let pairs = &mut self.pair_buffer;
-            self.tree.query(&fat_aabb, |proxy_user_data| {
-                let a = self.tree.get_user_data(query_proxy);
+            self.tree.query_filtered(&fat_aabb, query_body, query_static, |proxy_user_data| {
                 if a != proxy_user_data {
                     // Box2DWeb compares `b2DynamicTreeNode` objects (`proxy < queryProxy`), which is
                     // always `false` in JS (`"[object Object]" < "[object Object]"`), so `proxyA` is

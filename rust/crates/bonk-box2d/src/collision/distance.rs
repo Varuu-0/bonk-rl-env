@@ -3,6 +3,47 @@
 use crate::collision::shapes::Shape;
 use crate::math::{cross_fv, cross_vv, distance_squared, dot_vv, mul_tmv, mul_x, Transform, Vec2};
 
+#[derive(Clone, Copy, Debug)]
+pub struct ShapeProxy<'a> {
+    pub vertices: &'a [Vec2],
+    pub m_radius: f64,
+}
+
+impl<'a> ShapeProxy<'a> {
+    #[inline]
+    pub fn from_shape(shape: &'a Shape) -> Self {
+        match shape {
+            Shape::Circle(circle) => Self {
+                vertices: std::slice::from_ref(&circle.m_p),
+                m_radius: circle.m_radius,
+            },
+            Shape::Polygon(poly) => Self {
+                vertices: &poly.m_vertices,
+                m_radius: poly.m_radius,
+            },
+        }
+    }
+
+    #[inline]
+    pub fn get_support(&self, d: Vec2) -> usize {
+        let mut best_index = 0usize;
+        let mut best_value = dot_vv(self.vertices[0], d);
+        for i in 1..self.vertices.len() {
+            let value = dot_vv(self.vertices[i], d);
+            if value > best_value {
+                best_index = i;
+                best_value = value;
+            }
+        }
+        best_index
+    }
+
+    #[inline]
+    pub fn get_vertex(&self, index: usize) -> Vec2 {
+        self.vertices[index]
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct DistanceProxy {
     pub m_vertices: Vec<Vec2>,
@@ -21,6 +62,14 @@ impl DistanceProxy {
                 self.m_vertices.extend_from_slice(&poly.m_vertices);
                 self.m_radius = poly.m_radius;
             }
+        }
+    }
+
+    #[inline]
+    pub fn as_shape_proxy(&self) -> ShapeProxy<'_> {
+        ShapeProxy {
+            vertices: &self.m_vertices,
+            m_radius: self.m_radius,
         }
     }
 
@@ -95,9 +144,9 @@ impl Simplex {
     fn read_cache(
         &mut self,
         cache: &SimplexCache,
-        proxy_a: &DistanceProxy,
+        proxy_a: ShapeProxy<'_>,
         xf_a: &Transform,
-        proxy_b: &DistanceProxy,
+        proxy_b: ShapeProxy<'_>,
         xf_b: &Transform,
     ) {
         self.count = cache.count;
@@ -309,8 +358,8 @@ pub fn distance(output: &mut DistanceOutput, cache: &mut SimplexCache, input: &D
     distance_ref(
         output,
         cache,
-        &input.proxy_a,
-        &input.proxy_b,
+        input.proxy_a.as_shape_proxy(),
+        input.proxy_b.as_shape_proxy(),
         &input.transform_a,
         &input.transform_b,
         input.use_radii,
@@ -320,8 +369,8 @@ pub fn distance(output: &mut DistanceOutput, cache: &mut SimplexCache, input: &D
 pub fn distance_ref(
     output: &mut DistanceOutput,
     cache: &mut SimplexCache,
-    proxy_a: &DistanceProxy,
-    proxy_b: &DistanceProxy,
+    proxy_a: ShapeProxy<'_>,
+    proxy_b: ShapeProxy<'_>,
     xf_a: &Transform,
     xf_b: &Transform,
     use_radii: bool,

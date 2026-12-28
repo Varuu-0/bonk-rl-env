@@ -1,9 +1,7 @@
 //! Arena-indexed `b2World` with full `Step`, `Solve`, `SolveTOI`, `QueryAABB`, `RayCast`,
 //! and zero-allocation `reset()` reuse across ticks.
 
-use crate::collision::{
-    DistanceProxy, RayCastInput, RayCastOutput, Shape, TOIOutput, AABB,
-};
+use crate::collision::{RayCastInput, RayCastOutput, Shape, TOIOutput, AABB};
 use crate::dynamics::body::{Body, BodyDef, BodyType, FLAG_ACTIVE, FLAG_AWAKE, FLAG_ISLAND};
 use crate::dynamics::contact::{
     Contact, ContactEdge, ContactImpulse, ContactListener, ContactSolver, NoopContactListener,
@@ -56,8 +54,6 @@ pub struct World {
     pending_pairs: Vec<(u32, u32)>,
     stack: Vec<u32>,
     contact_solver: ContactSolver,
-    toi_proxy_a: DistanceProxy,
-    toi_proxy_b: DistanceProxy,
     toi_queue: Vec<u32>,
 }
 
@@ -86,8 +82,6 @@ impl World {
             pending_pairs: Vec::with_capacity(64),
             stack: Vec::with_capacity(64),
             contact_solver: ContactSolver::new(),
-            toi_proxy_a: DistanceProxy::default(),
-            toi_proxy_b: DistanceProxy::default(),
             toi_queue: Vec::with_capacity(64),
         }
     }
@@ -174,10 +168,11 @@ impl World {
         );
         fixture.aabb = aabb;
         if self.bodies[body_id as usize].is_active() {
+            let is_static = self.bodies[body_id as usize].body_type == BodyType::Static;
             let proxy = if track_move {
-                self.broad_phase.create_proxy(&fixture.aabb, f_id)
+                self.broad_phase.create_proxy_with_body(&fixture.aabb, f_id, body_id, is_static)
             } else {
-                self.broad_phase.create_proxy_no_move(&fixture.aabb, f_id)
+                self.broad_phase.create_proxy_no_move_with_body(&fixture.aabb, f_id, body_id, is_static)
             };
             fixture.proxy_id = proxy;
         }
@@ -957,8 +952,6 @@ impl World {
         }
 
         let mut toi_output = TOIOutput::default();
-        let mut proxy_a = std::mem::take(&mut self.toi_proxy_a);
-        let mut proxy_b = std::mem::take(&mut self.toi_proxy_b);
         let mut queue = std::mem::take(&mut self.toi_queue);
         queue.clear();
 
@@ -1014,12 +1007,14 @@ impl World {
                     let sweep_b = self.bodies[bb_id as usize].sweep;
                     let fa = &self.fixtures[fa_id as usize];
                     let fb = &self.fixtures[fb_id as usize];
-                    proxy_a.set(&self.shapes[fa.shape_id as usize]);
-                    proxy_b.set(&self.shapes[fb.shape_id as usize]);
+                    let shape_proxy_a =
+                        crate::collision::distance::ShapeProxy::from_shape(&self.shapes[fa.shape_id as usize]);
+                    let shape_proxy_b =
+                        crate::collision::distance::ShapeProxy::from_shape(&self.shapes[fb.shape_id as usize]);
                     crate::collision::toi::time_of_impact_ref(
                         &mut toi_output,
-                        &proxy_a,
-                        &proxy_b,
+                        shape_proxy_a,
+                        shape_proxy_b,
                         sweep_a,
                         sweep_b,
                     );
@@ -1204,8 +1199,6 @@ impl World {
             self.find_new_contacts();
         }
 
-        self.toi_proxy_a = proxy_a;
-        self.toi_proxy_b = proxy_b;
         self.toi_queue = queue;
     }
 
