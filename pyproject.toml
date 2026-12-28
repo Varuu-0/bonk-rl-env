@@ -1,0 +1,14 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "bonk-py"
+version = "0.1.0"
+requires-python = ">=3.9"
+dependencies = ["numpy>=1.26"]
+
+[tool.maturin]
+manifest-path = "rust/crates/bonk-py/Cargo.toml"
+features = ["pyo3/extension-module"]
+module-name = "bonk_py"
