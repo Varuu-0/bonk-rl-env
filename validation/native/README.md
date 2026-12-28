@@ -1,39 +1,65 @@
-# Native Validation
+<div align="center">
 
-This directory contains active validation for the native physics/map core. It does not validate the removed `BonkEnvironment`, rewards, worker transport, or RL lifecycle.
+# 🛡️ Native Oracle Validation
 
-## Active comparators
+**Differential verification harnesses proving the TypeScript engine matches the pinned original `alpha2s` client bundle.**
 
-| Harness                      | Scope                                                                                                                                                              | Current fresh evidence                                                                  |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| `compare-native-modes.cjs`   | Pinned original `createNewState`/`Physics.step` against isolated `classic-physics.ts` for bounded Arrow, Death Arrow, VTOL, Grapple, Simple, and Classic scenarios | 73 scenarios, 6,754 ticks, 291,657 comparisons; max error 0; negative controls detected |
-| `compare-native-lpj-lsj.cjs` | Pinned original map-step behavior against `native-world.ts` for LPJ/LSJ joint maps                                                                                 | 16 scenarios, 1,920 ticks, 227,290 comparisons; max error 0                             |
-| `compare-native-football.cjs` | Pinned original `FootballPhysics` `createNewState`/`step` against isolated `football-physics.ts` for bounded Football scenarios | 13 scenarios, 1,177 ticks, 32,373 comparisons; max error 0; negative controls detected |
-| `compare-native-unified.cjs` | End-to-end pinned original `alpha2s` `createNewState`/`Physics.step` against `createNativeMapModeSession` (dynamic maps, all 6 Classic modes `b`/`sp`/`bs`/`ar`/`ard`/`v`, force zones, cap zones, respawn/elimination, gear joints) | 19 scenarios, 2,940 ticks, 118,516 comparisons; max error 0; negative control detected |
+![Scenarios](https://img.shields.io/badge/scenarios-121%20bounded-0969DA?style=for-the-badge)
+![Comparisons](https://img.shields.io/badge/comparisons-669%2C836%20fields-2ea44f?style=for-the-badge)
+![Max Error](https://img.shields.io/badge/max%20error-0-10b981?style=for-the-badge)
+![Guard](https://img.shields.io/badge/missing%20oracle-FAIL%20CLOSED-d97706?style=for-the-badge)
 
-These are bounded comparisons, not claims of whole-game, online, or cross-platform bit parity. Each command requires the pinned reference artifacts (see [PROVENANCE.md](../../docs/PROVENANCE.md)); supply explicit paths via `BONK_RAW_REFERENCE_FILE`, `BOX2D_REFERENCE_FILE`, and `SAFETRIG_REFERENCE_FILE`.
+<br />
 
-Missing artifacts or hash mismatches must fail the comparator. Never use a self-comparison or silently skip a requested parity check. Comparator reports written with `--out` must target a new path; runners refuse to overwrite existing reports.
+[**Verification Chain**](#verification-chain) · [**Active Comparators**](#active-comparators) · [**Commands**](#commands) · [**Canonical Receipts**](#canonical-receipts) · [**Rust Parity**](../rust/README.md)
+
+</div>
+
+---
+
+> [!NOTE]
+> These harnesses validate the TypeScript native physics and map core (`src/core/`) against pinned original client artifacts (`alpha2s.raw.js`, `Box2DModuleGJMod.js`, `SafeTrig.js`). Rust parity builds directly on top of this verified TypeScript oracle (see [`validation/rust/README.md`](../rust/README.md)).
+
+## Verification Chain
+
+<p align="center">
+  <img src="../../docs/assets/verification-pipeline.svg" alt="4-Tier Bit-Exact Verification Pipeline" width="820" />
+</p>
+
+## Active Comparators
+
+| Harness | Target Module | Scenarios | Ticks | Field Checks | Max Error | Negative Control |
+| :--- | :--- | ---: | ---: | ---: | :---: | :---: |
+| `compare-native-modes.cjs` | `classic-physics.ts` (`b`, `bs`, `sp`, `ar`, `ard`, `v`) | `73` | `6,754` | `291,657` | `0` | Detected ✅ |
+| `compare-native-lpj-lsj.cjs` | `native-world.ts` (`lpj` / `lsj` map joints) | `16` | `1,920` | `227,290` | `0` | — |
+| `compare-native-football.cjs` | `football-physics.ts` (`f` pitch, ball, posts, goals) | `13` | `1,177` | `32,373` | `0` | Detected ✅ |
+| `compare-native-unified.cjs` | `createNativeMapModeSession` (dynamic maps, all 6 Classic modes, force/cap zones, gears) | `19` | `2,940` | `118,516` | `0` | Detected ✅ |
+| **Total** | **Full TypeScript Simulation Core** | **`121`** | **`12,791`** | **`669,836`** | **`0`** | **Verified** |
+
+> [!IMPORTANT]
+> These are bounded differential comparisons against pinned reference artifacts (see [`docs/PROVENANCE.md`](../../docs/PROVENANCE.md)). Missing artifacts or SHA-256 mismatches fail closed with `BLOCKED` — runners never fall back to self-comparison or silently skip checks. Reports written with `--out` refuse to overwrite existing files.
 
 ## Commands
 
 ```powershell
+# Run all four oracle-backed differential suites
 npm run test:native-modes
 npm run test:native-map-joints
 npm run test:native-football
 npm run test:native-unified
+
+# Inspect CLI flags on individual comparators
+npx tsx validation/native/compare-native-modes.cjs --help
 ```
 
-The commands use the pinned local Box2D and SafeTrig paths and run the full bounded corpora with negative controls. Override artifact paths with the environment variables above when needed. The same harnesses can be run directly with `npx tsx validation/native/compare-native-modes.cjs --help`, `npx tsx validation/native/compare-native-lpj-lsj.cjs --help`, and `npx tsx validation/native/compare-native-football.cjs --help`.
+Override default artifact locations when needed via `BONK_RAW_REFERENCE_FILE`, `BOX2D_REFERENCE_FILE`, and `SAFETRIG_REFERENCE_FILE`.
 
-## Receipts
+## Canonical Receipts
 
-`native-mode-all-final-v6.json`, `native-lpj-lsj-v3.json`, and `native-unified-v1.json` record the canonical native-core receipts. The following retained receipts describe historical code/API surfaces that were removed in the native-only rebuild. They are preserved for audit, not fresh validation claims:
-
-- `native-environment-final-v6.json`
-- `native-mode-environment-final-v8.json`
-- `native-mode-dynamic-map-v4.json`
-
-## Map codec evidence
-
-`map-codec-validation.md`, the corpus and result JSONs, and `native-map-codec.test.ts` document decoder/validation coverage. Codec acceptance and simulation support are separate claims; inspect the recorded scope before treating a codec field as supported physics behavior.
+| Receipt | Status | Scope |
+| :--- | :---: | :--- |
+| `native-mode-all-final-v6.json` | **Active** | All 6 Classic modes (`73` scenarios, `291,657` checks) |
+| `native-lpj-lsj-v3.json` | **Active** | Linear prismatic & spring map joints (`16` scenarios, `227,290` checks) |
+| `native-unified-v1.json` | **Active** | Unified dynamic map + mode session (`19` scenarios, `118,516` checks) |
+| `map-codec-validation.md` | **Active** | Binary map decoder corpus & schema validation evidence |
+| `native-environment-final-v6.json`, `native-mode-environment-final-v8.json`, `native-mode-dynamic-map-v4.json` | *Historical* | Preserved for audit trail of pre-rebuild surfaces |

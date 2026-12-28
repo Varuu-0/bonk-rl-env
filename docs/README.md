@@ -1,26 +1,61 @@
-# Documentation Index
+<div align="center">
 
-> Active documentation for **`bonk-native-core`** — native Bonk.io physics, map codec, Canvas 2D runner, and verified rendering pipeline.
+# 📚 Documentation Index
+
+**Architecture, provenance, differential verification, performance charts, and client research for `bonk-native-core`.**
+
+![Docs](https://img.shields.io/badge/docs-architecture%20%26%20provenance-0969DA?style=for-the-badge)
+![Parity](https://img.shields.io/badge/verified-80M%20Rust%20%2B%20670k%20oracle-2ea44f?style=for-the-badge)
+
+<br />
+
+[**Core Guides**](#core-architecture--verification) · [**Subsystems**](#subsystem-references) · [**Client Research**](#client-research--network-notes) · [**Visual Assets**](#visual-assets-docsassets)
+
+</div>
 
 ---
 
-## Project References
+## Core Architecture & Verification
 
 | Document | Focus |
 | :--- | :--- |
-| [Project Overview](../README.md) | Quick start, supported modes, architecture diagram, and directory map |
-| [Status & Architecture](STATUS.md) | Module boundaries, verification matrix, and active receipts |
-| [Provenance Chain](PROVENANCE.md) | Hash-pinned SHA-256 verification chain and oracle usage |
-| [Native Validation](../validation/native/README.md) | Differential commands, scope, and receipt status |
-| [Map Codec Validation](../validation/native/map-codec-validation.md) | Decoder corpus and validation evidence |
-| [Map Fixtures](../maps/README.md) | Core fixtures and `maps/top100/` dataset |
-| [Scripts Reference](../scripts/README.md) | Supported npm commands and utility scripts |
+| [**Root Project Overview**](../README.md) | Quick start, 8-mode verification matrix, system architecture, and benchmark charts |
+| [**Rust Port Workspace**](../rust/README.md) | 4-crate Rust engine (`bonk-box2d`, `bonk-core`, `bonk-py`, `bonk-napi`), speed tuning, and 80M parity receipts |
+| [**Status & Architecture**](STATUS.md) | Module boundaries, verification matrix, and active receipts |
+| [**Provenance Chain**](PROVENANCE.md) | Hash-pinned SHA-256 artifact chain and oracle usage rules |
+| [**Native Oracle Validation**](../validation/native/README.md) | Differential comparators against pinned `alpha2s` (`121` scenarios, `669,836` checks, `max error = 0`) |
+| [**Rust Parity Validation**](../validation/rust/README.md) | Pinned `to_bits()` traces, `parity_100k`, 32-worker `8M` live lockstep, and `72M` stress runner |
+| [**Map Codec Validation**](../validation/native/map-codec-validation.md) | Binary map decoder corpus and validation evidence |
 
-## Client Research
+## Subsystem References
 
 | Document | Focus |
 | :--- | :--- |
-| [Deobfuscation Findings](DEOBFUSCATION.md) | Original client bundle extraction and symbol mapping |
-| [Live State Extraction](LIVE_STATE_EXTRACTION.md) | Reading live match state from the running client |
-| [Bonk Automation](BONK_AUTOMATION.md) | Client automation notes and harness design |
-| [Network Input Amplification](NETWORK_INPUT_AMPLIFICATION.md) | Client-side input handling and network behaviour |
+| [**Source Package (`src/`)**](../src/README.md) | Subsystem map across `core/`, `render/`, `tools/`, `shared/`, and `vendor/` |
+| [**Simulation Core (`src/core/`)**](../src/core/README.md) | File-by-file reference for all 16 core physics, session, and binding modules |
+| [**Scripts & CLI (`scripts/`)**](../scripts/README.md) | All npm scripts plus `scripts/rust/` verification & exporter tools |
+| [**Test Suites (`tests/`)**](../tests/README.md) | Vitest unit/integration suites (`284` tests), oracle checks, and Rust parity commands |
+| [**Map Corpus (`maps/`)**](../maps/README.md) | Core fixtures and measured `maps/top100/` physics complexity stats |
+| [**Browser Userscripts (`Webscripts/`)**](../Webscripts/README.md) | Map exporter and live-drift overlay userscripts |
+| [**Historical Reference (`reference/`)**](../reference/README.md) | Archived Bonk 1 AS3 Box2D source, HTML snapshots, and constants manifest |
+
+## Client Research & Network Notes
+
+| Document | Focus |
+| :--- | :--- |
+| [**Deobfuscation Findings**](DEOBFUSCATION.md) | Original client bundle extraction and symbol mapping |
+| [**Live State Extraction**](LIVE_STATE_EXTRACTION.md) | Reading live match state from the running client |
+| [**Bonk Automation**](BONK_AUTOMATION.md) | Client automation notes and harness design |
+| [**Network Input Amplification**](NETWORK_INPUT_AMPLIFICATION.md) | Client-side input handling and network behaviour |
+
+## Visual Assets (`docs/assets/`)
+
+| SVG Asset | Displayed In |
+| :--- | :--- |
+| `architecture-overview.svg` | [`README.md`](../README.md), [`src/README.md`](../src/README.md) |
+| `rust-crate-graph.svg` | [`rust/README.md`](../rust/README.md) |
+| `perf-single-thread.svg` | [`README.md`](../README.md), [`rust/README.md`](../rust/README.md) |
+| `perf-rust-vs-ts.svg` | [`rust/README.md`](../rust/README.md) |
+| `perf-multithread-scaling.svg` | [`README.md`](../README.md), [`rust/README.md`](../rust/README.md) |
+| `perf-80m-modes.svg` | [`rust/README.md`](../rust/README.md) |
+| `verification-pipeline.svg` | [`validation/rust/README.md`](../validation/rust/README.md), [`validation/native/README.md`](../validation/native/README.md) |

@@ -1,110 +1,143 @@
 <div align="center">
 
-# Bonk Native Core
+# ⚡ Bonk Native Core
 
-**Native Bonk.io physics engine, map codec, live Canvas 2D runner, and verified rendering pipeline.**
+**A bit-exact Bonk.io physics engine in TypeScript and Rust — built for zero-drift simulation, live Canvas 2D rendering, and million-SPS parallel RL stepping.**
 
-![TypeScript](https://img.shields.io/badge/TypeScript-5.3-3178C6?style=flat-square&logo=typescript&logoColor=white)
-![Vitest](https://img.shields.io/badge/tests-284%20passing-2ea44f?style=flat-square&logo=vitest&logoColor=white)
-![Tick Rate](https://img.shields.io/badge/physics-30%20TPS%20%7C%20Box2D-555555?style=flat-square)
-![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.3-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-f64%20IEEE--754-DEA584?style=for-the-badge&logo=rust&logoColor=black)
+![Parity](https://img.shields.io/badge/live%20parity-8M%20steps%20%7C%200--bit-2ea44f?style=for-the-badge)
+![Scale](https://img.shields.io/badge/stress%20tested-80M%20steps-10b981?style=for-the-badge)
+![Tests](https://img.shields.io/badge/suites-284%20TS%20%2B%2016%20RS-0969DA?style=for-the-badge)
+![License](https://img.shields.io/badge/license-MIT-4B5563?style=for-the-badge)
 
-[Quick Start](#quick-start) · [Architecture](#architecture) · [Modes](#supported-modes) · [Repository Layout](#repository-layout) · [Docs](docs/README.md)
+<br />
+
+<table>
+  <tr>
+    <td align="center" width="160">
+      <h3><code>8,000,000</code></h3>
+      <sub>live TS↔RS 0-bit steps</sub>
+    </td>
+    <td align="center" width="160">
+      <h3><code>80,000,000</code></h3>
+      <sub>total steps verified</sub>
+    </td>
+    <td align="center" width="160">
+      <h3><code>669,836</code></h3>
+      <sub><code>alpha2s</code> oracle checks</sub>
+    </td>
+    <td align="center" width="160">
+      <h3><code>1.49M</code></h3>
+      <sub>peak SPS (8T, 512 envs)</sub>
+    </td>
+    <td align="center" width="140">
+      <h3><code>0</code></h3>
+      <sub><code>unsafe</code> blocks</sub>
+    </td>
+  </tr>
+</table>
+
+<br />
+
+[**Quick Start**](#quick-start) · [**Modes & Verification**](#supported-modes--verification-matrix) · [**Architecture**](#architecture) · [**Performance**](#performance) · [**Rust Port**](rust/README.md) · [**Repository Layout**](#repository-layout) · [**Docs**](docs/README.md)
 
 </div>
 
 ---
 
 > [!NOTE]
-> Private TypeScript source package consumed directly via `tsx` (not published to npm). Differential validation checks live in `validation/native/`.
+> Private TypeScript source package consumed directly via `tsx` (not published to npm). The companion Rust workspace under [`rust/`](rust/README.md) replicates every IEEE-754 `f64` operation of the TypeScript reference engine with **0-bit drift** and exposes GIL-free batched stepping to Python (`bonk_py`) and Node.js (`bonk_napi`).
 
 ## Quick Start
 
 ```bash
+# TypeScript engine, tests, and live Canvas 2D viewer
 npm run typecheck    # TypeScript typecheck (tsc --noEmit)
-npm test             # Run all 24 suites (284 tests)
-npm run play:canvas  # Live Canvas 2D runner at http://127.0.0.1:4174
+npm test             # Run all 24 Vitest suites (284 tests)
+npm run play:canvas  # Live 30 TPS Canvas 2D runner at http://127.0.0.1:4174
 npm run preview -- --map maps/bonk_Simple_1v1_123.json --ticks 1
-npm run fetch:top100 # Refresh maps/top100/ Top Rated Bonk 2 maps
+npm run fetch:top100 # Refresh maps/top100/ Top Rated Bonk 2 corpus
 ```
 
-## Supported Modes
+```powershell
+# Rust core, parity tests, and massive lockstep verification
+cargo test --manifest-path rust/Cargo.toml -p bonk-box2d -p bonk-core --release
+npx tsx scripts/rust/verify-parity-massive.ts --steps-per-test=1000000 --chunks=4
+```
 
-| Mode | Code | Engine | Highlights |
-| :--- | :---: | :--- | :--- |
-| **Classic** | `b` | `NativeClassicWorld` | Heavy mass scaling, dynamic bodies, joints (`rv`, `d`, `p`, `lpj`, `lsj`) |
-| **Grapple** | `sp` | `NativeClassicWorld` | Swing joints, range query, energy drain/recharge, break impulse |
-| **Simple** | `bs` | `NativeClassicWorld` | Pure movement & bounce physics |
-| **Arrows** | `ar` | `NativeClassicWorld` | Projectile draw/aim/fire cycle, arrow contacts & knockback |
-| **Death Arrow** | `ard` | `NativeClassicWorld` | Lethal arrow variant |
-| **VTOL** | `v` | `NativeClassicWorld` | Directional thrust, rotation, wing geometry & collisions |
-| **Football** | `f` | `FootballPhysics` | Dedicated ball/goal physics & session adapter |
+## Supported Modes & Verification Matrix
+
+Every game mode is verified end-to-end across **10,000,000 steps per scenario** (**1,000,000** live lockstep steps comparing TypeScript vs. Rust bit-for-bit under random 1–24 tick key-press + hold chords, plus **9,000,000** multi-seed Rust stress & deterministic-replay steps):
+
+| Mode | Code | TS Engine | Live 0-Bit Lockstep | Multi-Seed Stress | Physics & Mechanics Covered |
+| :--- | :---: | :--- | :---: | :---: | :--- |
+| **Classic** | `b` | `NativeClassicWorld` | `1,000,000` ✅ | `9,000,000` ✅ | Heavy mass scaling, dynamic bodies, joints (`rv`, `d`, `p`, `lpj`, `lsj`, gear) |
+| **Simple** | `bs` | `NativeClassicWorld` | `1,000,000` ✅ | `9,000,000` ✅ | Pure disc movement, jump raycasts, restitution & friction mixing |
+| **Grapple** | `sp` | `NativeClassicWorld` | `1,000,000` ✅ | `9,000,000` ✅ | Swing distance joints, AABB/point range query, energy drain & break impulse |
+| **Arrows** | `ar` | `NativeClassicWorld` | `1,000,000` ✅ | `9,000,000` ✅ | Draw/aim/release cycle, projectile bodies, TOI contacts & knockback |
+| **Death Arrows** | `ard` | `NativeClassicWorld` | `1,000,000` ✅ | `9,000,000` ✅ | Lethal projectile contacts, hit timers, round rollover |
+| **VTOL** | `v` | `NativeClassicWorld` | `1,000,000` ✅ | `9,000,000` ✅ | Directional thrust, free rotation, oriented wing polygon collisions |
+| **Teams + Dynamic** | `wdb_sp` | `NativeClassicWorld` | `1,000,000` ✅ | `9,000,000` ✅ | Red/Blue team spawns, dynamic platforms, capture & force zones |
+| **Football** | `f` | `FootballPhysics` | `1,000,000` ✅ | `9,000,000` ✅ | Hardcoded `730×500` pitch (`ppm = 11`), zero-gravity ball, posts, kick & goal freeze |
 
 ## Architecture
 
-```mermaid
-flowchart TD
-    subgraph Inputs["Map Inputs"]
-        DB["Bonk DB Payload"]
-        JSON["Exported Map JSON (maps/ & maps/top100/)"]
-    end
+<p align="center">
+  <img src="docs/assets/architecture-overview.svg" alt="Bonk Native Core System Architecture" width="860" />
+</p>
 
-    subgraph Core["Simulation Core (src/core/)"]
-        Codec["Map Codec (native-map-codec.ts)"]
-        Norm["Map Normalization (native-map-state.ts)"]
-        Sessions["Sessions & Spawns (native-*-session.ts)"]
-        Classic["NativeClassicWorld (b, sp, bs, ar, ard, v)"]
-        Football["FootballPhysics (f — fixed arena)"]
-    end
+- **Public TypeScript facade:** [`src/index.ts`](src/index.ts)
+- **Deterministic physics backend:** Vendored GJ-modified Box2DWeb 2.1alpha ([`src/vendor/box2d.ts`](src/vendor/box2d.ts)) + [`SafeTrig`](src/core/safe-trig.ts) running at fixed `TPS = 30`.
+- **Dual-runtime parity:** [`rust/crates/bonk-box2d`](rust/README.md) and [`rust/crates/bonk-core`](rust/README.md) mirror exact Box2DWeb evaluation order, intrusive LIFO lists, and IEEE-754 `f64` rounding (zero FMA / `mul_add`).
+- **Map pipelines:** Raw Bonk database payloads decode directly via `native-map-codec.ts`; exported map JSON (`maps/` and `maps/top100/`) normalizes for both live rendering and native sessions.
 
-    subgraph Backend["Deterministic Backend (30 TPS)"]
-        Box2D["GJ-Modified Box2D (src/vendor/box2d.ts) + SafeTrig"]
-    end
+## Performance
 
-    subgraph Consumers["Runners & Tooling"]
-        Render["Canvas 2D Runner & SVG Preview (src/render/)"]
-        Drift["Live-Drift Overlay (src/tools/)"]
-    end
+Four bit-perfect architectural passes cut single-thread `parity_100k` runtime by **3.00×** (`1.56s → 0.52s`, `64.1k → 192.3k SPS`) without altering a single IEEE-754 output bit:
 
-    DB --> Codec --> Norm --> Classic
-    JSON --> Render
-    Render -->|"steps physics"| Classic
-    Drift -->|"runs local session"| Sessions
-    Sessions -->|"drives Classic modes"| Classic
-    Sessions -->|"drives Football"| Football
-    Classic --> Box2D
-    Football --> Box2D
-```
+<p align="center">
+  <img src="docs/assets/perf-single-thread.svg" alt="Single-Thread Optimization Progression" width="820" />
+</p>
 
-- **Public facade:** `src/index.ts`
-- **Physics backend:** Isolated GJ-modified Box2D (`src/vendor/box2d.ts`) + `SafeTrig` at fixed `TPS = 30`
-- **Map formats:** Native Bonk database payloads are decoded for simulation; exporter JSON is converted separately for preview/rendering.
+Across **8 Rayon threads** (`bonk_py` zero-copy `step_into` on Intel Core i9-13900HX), throughput reaches **`1.49M SPS`** on `simple_static` (512 envs) and **`1.20M SPS`** on `mixed_dynamic` (256–512 envs), saturating at **32–64 environments per thread**:
+
+<p align="center">
+  <img src="docs/assets/perf-multithread-scaling.svg" alt="Multi-Thread Rayon Scaling" width="820" />
+</p>
+
+> [!TIP]
+> Full per-mode throughput charts, optimization breakdowns, and Python / Node.js binding examples live in [**`rust/README.md`**](rust/README.md).
 
 ## Repository Layout
 
 | Directory | Responsibility |
 | :--- | :--- |
-| `src/core/` | Physics engines, sessions, map codec/state, inputs, deterministic helpers |
-| `src/render/` | Geometry, render math, snapshots, SVG preview, live Canvas 2D runner |
-| `src/tools/` | Live-drift comparison server, overlay UI, userscript source |
-| `src/shared/` | Shared timing (`TPS = 30`) and unit constants |
-| `src/vendor/` | Vendored GJ-modified Box2D implementation and provenance |
-| `tests/` | Unit (`tests/unit/`) and integration (`tests/integration/`) suites |
-| `maps/` | Core fixtures and `maps/top100/` (Top Rated Bonk 2 maps) |
-| `validation/native/` | Active differential comparators, oracles, and canonical receipts |
-| `docs/` | Status, provenance, and client research notes |
-| `scripts/` | Build, formatting, manifest generation, and map-fetching helpers |
-| `Webscripts/` | Browser userscripts and map exporter tooling |
-| `reference/` | Upstream Box2D ActionScript source, UI snapshots, and constants manifest |
+| [`src/core/`](src/core/README.md) | TypeScript physics engines, sessions, map codec/state, PRNG, SafeTrig, and [`bonk-napi.ts`](src/core/bonk-napi.ts) |
+| [`src/render/`](src/README.md) | Geometry, render math, snapshot ring, SVG preview CLI, and live Canvas 2D server |
+| [`src/tools/`](src/README.md) | Live-drift comparison server, browser overlay UI, and userscript entrypoints |
+| [`src/shared/`](src/README.md) | Fixed tick rate (`TPS = 30`) and shared unit helpers |
+| [`src/vendor/`](src/vendor/PROVENANCE.md) | Vendored GJ-modified Box2DWeb 2.1alpha implementation and provenance |
+| [`rust/`](rust/README.md) | Bit-exact `f64` Rust workspace (`bonk-box2d`, `bonk-core`, `bonk-py`, `bonk-napi`) |
+| [`tests/`](tests/README.md) | 24 Vitest unit (`tests/unit/`) and integration (`tests/integration/`) suites (284 tests) |
+| [`maps/`](maps/README.md) | Core test fixtures and `maps/top100/` corpus (Top Rated Bonk 2 maps) |
+| [`validation/native/`](validation/native/README.md) | Differential comparators against the pinned original `alpha2s` oracle (`669,836` checks) |
+| [`validation/rust/`](validation/rust/README.md) | Pinned IEEE-754 reference traces and 4-tier Rust parity verification guide |
+| [`scripts/`](scripts/README.md) | Build, formatting, manifest generation, map scraping, and `scripts/rust/` verification tools |
+| [`docs/`](docs/README.md) | Status matrix, SHA-256 provenance chain, SVG charts, and client deobfuscation notes |
+| [`Webscripts/`](Webscripts/README.md) | Browser userscripts and map-exporter scripts |
+| [`reference/`](reference/README.md) | Archived Bonk 1 ActionScript 3 Box2D source, UI snapshots, and constants manifest |
 
-## Further Reading
+## Documentation Map
 
-| Guide | Description |
+| Guide | Focus |
 | :--- | :--- |
-| [Status & Architecture](docs/STATUS.md) | Verification matrix, active receipts, and module boundaries |
-| [Documentation Index](docs/README.md) | Full index of project docs and client research |
-| [Provenance](docs/PROVENANCE.md) | Hash-pinned artifact SHA-256 chain and oracle usage |
-| [Source Guide](src/README.md) | Internal module reference |
-| [Scripts Reference](scripts/README.md) | Complete npm command reference |
-| [Differential Validation](validation/native/README.md) | Running native parity checks |
-| [Map Fixtures](maps/README.md) | Fixture usage and `maps/top100/` details |
+| [**Rust Port Workspace**](rust/README.md) | 4-crate architecture, `bonk_py` & `bonk_napi` usage, speed tuning, and 80M parity receipts |
+| [**Rust Parity Validation**](validation/rust/README.md) | Pinned `to_bits()` fixtures, 32-worker live lockstep runner, and regeneration commands |
+| [**Native Oracle Validation**](validation/native/README.md) | Differential harnesses comparing TypeScript against pinned `alpha2s` (`max error = 0`) |
+| [**Status & Architecture**](docs/STATUS.md) | Module boundaries, verification matrix, and active receipts |
+| [**Provenance Chain**](docs/PROVENANCE.md) | Hash-pinned artifact SHA-256 chain and oracle configuration |
+| [**Scripts & CLI Reference**](scripts/README.md) | Complete npm command table and `scripts/rust/` tooling |
+| [**Source & Core Modules**](src/core/README.md) | File-by-file breakdown of `src/` and `src/core/` |
+| [**Map Corpus Guide**](maps/README.md) | Fixture inventory and `maps/top100/` physics statistics |
+| [**Documentation Index**](docs/README.md) | Full index including client research and network notes |

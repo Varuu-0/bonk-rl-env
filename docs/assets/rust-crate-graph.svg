@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 250" width="820" height="250" role="img" aria-label="Rust Workspace Crate Dependency Graph">
+  <defs>
+    <linearGradient id="crateBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#111722"/>
+      <stop offset="100%" stop-color="#0b0f17"/>
+    </linearGradient>
+    <marker id="cArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#fb923c"/>
+    </marker>
+    <marker id="cArrowDash" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="cArrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#34d399"/>
+    </marker>
+  </defs>
+
+  <rect x="2" y="2" width="816" height="246" rx="14" fill="url(#crateBg)" stroke="#263042" stroke-width="1.5"/>
+
+  <text x="28" y="34" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="15.5" font-weight="700">Rust Workspace Architecture — 4 Crates, Zero Unsafe, Dependency-Free Core</text>
+  <text x="28" y="53" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="12">bonk-box2d &amp; bonk-core compile with zero external dependencies by default · JSON parsing gated behind feature = "json"</text>
+
+  <!-- bonk-box2d -->
+  <rect x="26" y="84" width="176" height="134" rx="10" fill="#181512" stroke="#fb923c" stroke-opacity="0.7" stroke-width="1.3"/>
+  <text x="114" y="109" text-anchor="middle" fill="#fdba74" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13.5" font-weight="700">bonk-box2d</text>
+  <text x="114" y="129" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5">GJ Box2DWeb 2.1alpha</text>
+  <text x="114" y="150" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">• Arena-indexed World</text>
+  <text x="114" y="167" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">• Shape table (shape_id)</text>
+  <text x="114" y="184" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">• 0 external deps</text>
+  <text x="114" y="203" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600">6/6 physics suites ✓</text>
+
+  <!-- bonk-core -->
+  <rect x="242" y="84" width="194" height="134" rx="10" fill="#181512" stroke="#fb923c" stroke-opacity="0.85" stroke-width="1.3"/>
+  <text x="339" y="109" text-anchor="middle" fill="#fdba74" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13.5" font-weight="700">bonk-core</text>
+  <text x="339" y="129" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5">All 7 Modes &amp; Session Loop</text>
+  <text x="339" y="150" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">• b, bs, sp, ar, ard, v, f</text>
+  <text x="339" y="167" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">• SafeTrig, PRNG, spawns</text>
+  <text x="339" y="184" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">• Compiled map/AABB cache</text>
+  <text x="339" y="203" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600">10/10 parity suites ✓</text>
+
+  <!-- arena_json feature pill + validation/rust -->
+  <rect x="468" y="84" width="124" height="58" rx="8" fill="#111d2e" stroke="#38bdf8" stroke-opacity="0.6"/>
+  <text x="530" y="106" text-anchor="middle" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700">arena_json</text>
+  <text x="530" y="123" text-anchor="middle" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">feature = "json"</text>
+  <text x="530" y="136" text-anchor="middle" fill="#64748b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="9.5">Shared map parser</text>
+
+  <rect x="468" y="160" width="124" height="58" rx="8" fill="#062e22" stroke="#10b981" stroke-opacity="0.65"/>
+  <text x="530" y="182" text-anchor="middle" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700">validation/rust</text>
+  <text x="530" y="198" text-anchor="middle" fill="#d1fae5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">8M live 0-bit</text>
+  <text x="530" y="211" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5">+ 72M stress</text>
+
+  <!-- bonk-py -->
+  <rect x="628" y="84" width="166" height="60" rx="9" fill="#141c2b" stroke="#a855f7" stroke-opacity="0.65" stroke-width="1.2"/>
+  <text x="711" y="106" text-anchor="middle" fill="#e9d5ff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700">bonk-py</text>
+  <text x="711" y="123" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5">PyO3 · Rayon · NumPy</text>
+  <text x="711" y="137" text-anchor="middle" fill="#c084fc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">mimalloc · 1.49M SPS</text>
+
+  <!-- bonk-napi -->
+  <rect x="628" y="158" width="166" height="60" rx="9" fill="#141c2b" stroke="#38bdf8" stroke-opacity="0.65" stroke-width="1.2"/>
+  <text x="711" y="180" text-anchor="middle" fill="#bae6fd" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700">bonk-napi</text>
+  <text x="711" y="197" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5">N-API · Rayon · Node/TS</text>
+  <text x="711" y="211" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">Classic + Football + VecEnv</text>
+
+  <!-- Connectors -->
+  <line x1="202" y1="151" x2="238" y2="151" stroke="#fb923c" stroke-width="2" marker-end="url(#cArrow)"/>
+  <line x1="436" y1="113" x2="464" y2="113" stroke="#38bdf8" stroke-width="1.8" stroke-dasharray="3 3" marker-end="url(#cArrowDash)"/>
+  <line x1="468" y1="189" x2="440" y2="189" stroke="#34d399" stroke-width="1.8" stroke-dasharray="3 3" marker-end="url(#cArrowGreen)"/>
+  <line x1="592" y1="106" x2="624" y2="106" stroke="#fb923c" stroke-width="1.8" marker-end="url(#cArrow)"/>
+  <line x1="592" y1="124" x2="624" y2="176" stroke="#fb923c" stroke-width="1.8" marker-end="url(#cArrow)"/>
+</svg>

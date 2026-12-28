@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 225" width="820" height="225" role="img" aria-label="4-Tier Bit-Exact Verification Pipeline">
+  <defs>
+    <linearGradient id="verBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#111722"/>
+      <stop offset="100%" stop-color="#0b0f17"/>
+    </linearGradient>
+    <marker id="vArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#34d399"/>
+    </marker>
+  </defs>
+
+  <rect x="2" y="2" width="816" height="221" rx="14" fill="url(#verBg)" stroke="#263042" stroke-width="1.5"/>
+
+  <text x="28" y="34" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="15.5" font-weight="700">4-Tier Differential &amp; Lockstep Verification Chain</text>
+  <text x="28" y="53" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="12">From original client bundle to 80,000,000 verified Rust steps — zero tolerance for float drift</text>
+
+  <!-- Stage 1 -->
+  <rect x="24" y="76" width="174" height="122" rx="9" fill="#141c2b" stroke="#3b82f6" stroke-opacity="0.6"/>
+  <text x="111" y="99" text-anchor="middle" fill="#60a5fa" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700">TIER 1 · ORACLE</text>
+  <text x="111" y="121" text-anchor="middle" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="700">alpha2s → TS</text>
+  <text x="111" y="143" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">669,836 checks</text>
+  <text x="111" y="162" text-anchor="middle" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5">121 bounded scenarios</text>
+  <text x="111" y="182" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600">max error = 0</text>
+
+  <!-- Stage 2 -->
+  <rect x="222" y="76" width="174" height="122" rx="9" fill="#141c2b" stroke="#38bdf8" stroke-opacity="0.6"/>
+  <text x="309" y="99" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700">TIER 2 · FIXTURES</text>
+  <text x="309" y="121" text-anchor="middle" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="700">Pinned Traces</text>
+  <text x="309" y="143" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">16 / 16 Rust suites</text>
+  <text x="309" y="162" text-anchor="middle" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5">6 JSON/TXT artifacts</text>
+  <text x="309" y="182" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600">f64::to_bits() exact</text>
+
+  <!-- Stage 3 -->
+  <rect x="420" y="76" width="174" height="122" rx="9" fill="#141c2b" stroke="#2dd4bf" stroke-opacity="0.6"/>
+  <text x="507" y="99" text-anchor="middle" fill="#2dd4bf" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700">TIER 3 · CHECKPOINTS</text>
+  <text x="507" y="121" text-anchor="middle" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="700">parity_100k</text>
+  <text x="507" y="143" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">100,000 steps · 0.52s</text>
+  <text x="507" y="162" text-anchor="middle" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5">8 FNV-1a hash chains</text>
+  <text x="507" y="182" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600">0-bit diff</text>
+
+  <!-- Stage 4 -->
+  <rect x="618" y="76" width="178" height="122" rx="9" fill="#062e22" stroke="#10b981" stroke-width="1.3"/>
+  <text x="707" y="99" text-anchor="middle" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700">TIER 4 · MASSIVE SCALE</text>
+  <text x="707" y="121" text-anchor="middle" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="700">80,000,000 Steps</text>
+  <text x="707" y="143" text-anchor="middle" fill="#d1fae5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">8M live TS↔RS 0-bit</text>
+  <text x="707" y="162" text-anchor="middle" fill="#a7f3d0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5">+ 72M press+hold stress</text>
+  <text x="707" y="182" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700">32/32 chunks · 0 NaN</text>
+
+  <!-- Arrows -->
+  <line x1="198" y1="137" x2="218" y2="137" stroke="#34d399" stroke-width="2" marker-end="url(#vArrow)"/>
+  <line x1="396" y1="137" x2="416" y2="137" stroke="#34d399" stroke-width="2" marker-end="url(#vArrow)"/>
+  <line x1="594" y1="137" x2="614" y2="137" stroke="#34d399" stroke-width="2" marker-end="url(#vArrow)"/>
+</svg>

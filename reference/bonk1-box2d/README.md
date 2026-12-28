@@ -31,6 +31,6 @@ This directory exists as **reference material only**. It serves to:
 
 ## Warning
 
-**This code is NOT compiled or used by the RL environment.** It is purely reference material.
+**This code is NOT compiled or used at runtime.** It is purely historical reference material.
 
-The RL environment (`src/`, `python/`) reimplements the physics simulation independently. The ActionScript code here cannot be directly executed — it requires Adobe Flash/AIR toolchain and is archived for historical accuracy only.
+The active engines (`src/` in TypeScript and `rust/` in Rust) implement the Bonk 2 GJ-modified Box2DWeb 2.1alpha physics independently. The ActionScript 3 code here requires the legacy Adobe Flash/AIR toolchain and is archived solely for constant and solver cross-checking.

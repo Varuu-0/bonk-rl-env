@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 405" width="820" height="405" role="img" aria-label="80-Million-Step Verification and Per-Mode Throughput">
+  <defs>
+    <linearGradient id="bgCard3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#111722"/>
+      <stop offset="100%" stop-color="#0b0f17"/>
+    </linearGradient>
+    <linearGradient id="hBarFast" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <linearGradient id="hBarMid" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="hBarPoly" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#d97706"/>
+      <stop offset="100%" stop-color="#fbbf24"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Card frame -->
+  <rect x="2" y="2" width="816" height="401" rx="14" fill="url(#bgCard3)" stroke="#263042" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="32" y="36" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="16.5" font-weight="700">80-Million-Step Verification &amp; Per-Mode Rust Throughput</text>
+  <text x="32" y="57" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5">Per-scenario single-worker SPS during stress_72m · Plus 1M live TS-vs-Rust 0-bit lockstep checks each</text>
+
+  <!-- Aggregate badge -->
+  <rect x="614" y="20" width="174" height="28" rx="14" fill="#062e22" stroke="#10b981" stroke-width="1"/>
+  <text x="701" y="38.5" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700">569.7k AGGREGATE SPS</text>
+
+  <!-- Vertical gridlines: x=176 start, max 160k = 384px (2.4 px per k SPS) -->
+  <g stroke="#1e2736" stroke-width="1" stroke-dasharray="4 4">
+    <line x1="272" y1="82" x2="272" y2="366"/>
+    <line x1="368" y1="82" x2="368" y2="366"/>
+    <line x1="464" y1="82" x2="464" y2="366"/>
+    <line x1="560" y1="82" x2="560" y2="366"/>
+  </g>
+  <line x1="176" y1="82" x2="176" y2="366" stroke="#334155" stroke-width="1.5"/>
+
+  <!-- X-axis scale labels -->
+  <g fill="#7d8590" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" text-anchor="middle">
+    <text x="176" y="384">0</text>
+    <text x="272" y="384">40k</text>
+    <text x="368" y="384">80k</text>
+    <text x="464" y="384">120k</text>
+    <text x="560" y="384">160k SPS</text>
+  </g>
+
+  <!-- Rows (y = 92, 127, 162, 197, 232, 267, 302, 337) -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">
+    <!-- 1. simple_bs: 143.1k -> w = 343.5 -->
+    <text x="164" y="106" text-anchor="end" fill="#e6edf3" font-weight="600">simple_bs</text>
+    <rect x="176" y="91" width="343.5" height="20" rx="4" fill="url(#hBarFast)"/>
+    <text x="527" y="105.5" fill="#6ee7b7" font-weight="700">143.1k</text>
+    <rect x="618" y="90" width="170" height="22" rx="11" fill="#0d281e" stroke="#10b981" stroke-opacity="0.5"/>
+    <text x="703" y="105" text-anchor="middle" fill="#34d399" font-size="11" font-weight="600">1M 0-bit + 9M stress ✓</text>
+
+    <!-- 2. simple_b: 142.3k -> w = 341.6 -->
+    <text x="164" y="141" text-anchor="end" fill="#e6edf3" font-weight="600">simple_b</text>
+    <rect x="176" y="126" width="341.6" height="20" rx="4" fill="url(#hBarFast)"/>
+    <text x="525" y="140.5" fill="#6ee7b7" font-weight="700">142.3k</text>
+    <rect x="618" y="125" width="170" height="22" rx="11" fill="#0d281e" stroke="#10b981" stroke-opacity="0.5"/>
+    <text x="703" y="140" text-anchor="middle" fill="#34d399" font-size="11" font-weight="600">1M 0-bit + 9M stress ✓</text>
+
+    <!-- 3. grapple_sp: 133.3k -> w = 320.0 -->
+    <text x="164" y="176" text-anchor="end" fill="#e6edf3" font-weight="600">grapple_sp</text>
+    <rect x="176" y="161" width="320.0" height="20" rx="4" fill="url(#hBarFast)"/>
+    <text x="504" y="175.5" fill="#6ee7b7" font-weight="700">133.3k</text>
+    <rect x="618" y="160" width="170" height="22" rx="11" fill="#0d281e" stroke="#10b981" stroke-opacity="0.5"/>
+    <text x="703" y="175" text-anchor="middle" fill="#34d399" font-size="11" font-weight="600">1M 0-bit + 9M stress ✓</text>
+
+    <!-- 4. football_f: 126.3k -> w = 303.2 -->
+    <text x="164" y="211" text-anchor="end" fill="#e6edf3" font-weight="600">football_f</text>
+    <rect x="176" y="196" width="303.2" height="20" rx="4" fill="url(#hBarFast)"/>
+    <text x="487" y="210.5" fill="#6ee7b7" font-weight="700">126.3k</text>
+    <rect x="618" y="195" width="170" height="22" rx="11" fill="#0d281e" stroke="#10b981" stroke-opacity="0.5"/>
+    <text x="703" y="210" text-anchor="middle" fill="#34d399" font-size="11" font-weight="600">1M 0-bit + 9M stress ✓</text>
+
+    <!-- 5. simple_v: 91.9k -> w = 220.5 -->
+    <text x="164" y="246" text-anchor="end" fill="#e6edf3" font-weight="600">simple_v</text>
+    <rect x="176" y="231" width="220.5" height="20" rx="4" fill="url(#hBarMid)"/>
+    <text x="405" y="245.5" fill="#7dd3fc" font-weight="700">91.9k</text>
+    <rect x="618" y="230" width="170" height="22" rx="11" fill="#0d281e" stroke="#10b981" stroke-opacity="0.5"/>
+    <text x="703" y="245" text-anchor="middle" fill="#34d399" font-size="11" font-weight="600">1M 0-bit + 9M stress ✓</text>
+
+    <!-- 6. wdb_sp_teams: 74.4k -> w = 178.6 -->
+    <text x="164" y="281" text-anchor="end" fill="#e6edf3" font-weight="600">wdb_sp_teams</text>
+    <rect x="176" y="266" width="178.6" height="20" rx="4" fill="url(#hBarMid)"/>
+    <text x="363" y="280.5" fill="#7dd3fc" font-weight="700">74.4k</text>
+    <rect x="618" y="265" width="170" height="22" rx="11" fill="#0d281e" stroke="#10b981" stroke-opacity="0.5"/>
+    <text x="703" y="280" text-anchor="middle" fill="#34d399" font-size="11" font-weight="600">1M 0-bit + 9M stress ✓</text>
+
+    <!-- 7. simple_ard: 72.9k -> w = 174.9 -->
+    <text x="164" y="316" text-anchor="end" fill="#e6edf3" font-weight="600">simple_ard</text>
+    <rect x="176" y="301" width="174.9" height="20" rx="4" fill="url(#hBarPoly)"/>
+    <text x="359" y="315.5" fill="#fcd34d" font-weight="700">72.9k</text>
+    <rect x="618" y="300" width="170" height="22" rx="11" fill="#0d281e" stroke="#10b981" stroke-opacity="0.5"/>
+    <text x="703" y="315" text-anchor="middle" fill="#34d399" font-size="11" font-weight="600">1M 0-bit + 9M stress ✓</text>
+
+    <!-- 8. simple_ar: 71.2k -> w = 170.9 -->
+    <text x="164" y="351" text-anchor="end" fill="#e6edf3" font-weight="600">simple_ar</text>
+    <rect x="176" y="336" width="170.9" height="20" rx="4" fill="url(#hBarPoly)"/>
+    <text x="355" y="350.5" fill="#fcd34d" font-weight="700">71.2k</text>
+    <rect x="618" y="335" width="170" height="22" rx="11" fill="#0d281e" stroke="#10b981" stroke-opacity="0.5"/>
+    <text x="703" y="350" text-anchor="middle" fill="#34d399" font-size="11" font-weight="600">1M 0-bit + 9M stress ✓</text>
+  </g>
+</svg>

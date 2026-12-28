@@ -1,14 +1,22 @@
-# Reference (`reference/`)
+<div align="center">
 
-Upstream source code, UI snapshots, and constants manifest kept for understanding original Bonk.io physics behavior and verifying constants.
+# 🏛️ Historical & Constants Reference (`reference/`)
+
+**Archived upstream Box2D ActionScript source, static client UI snapshots, and pinned physics constants manifest.**
+
+![Status](https://img.shields.io/badge/role-read--only%20archive-64748b?style=for-the-badge)
+
+</div>
+
+---
 
 ## Contents
 
-| Directory | Description |
+| Path | Description |
 | :--- | :--- |
-| `bonk1-box2d/` | Original ActionScript 3 Box2D physics source from Bonk 1 (Flash) |
+| [`bonk1-box2d/`](bonk1-box2d/README.md) | Original ActionScript 3 Box2D v2.1alpha project from Bonk 1 (Flash), including `b2ChazSafeTrig.as` |
 | `webpages/` | Static Bonk.io HTML UI snapshots (`homepage`, `lobby`, `mapwindow`, `roomlist`) |
-| `manifests/` | Pinned backend constants manifest (`backend-constants.json`, regenerated via `scripts/generate-constants-manifest.ts`) |
+| `manifests/backend-constants.json` | Pinned physics constants manifest (regenerated via `npx tsx scripts/generate-constants-manifest.ts`) |
 
 > [!NOTE]
-> Nothing in `reference/` is imported or compiled at runtime. The engine runs on the vendored GJ-modified Box2D backend in `src/vendor/box2d.ts`.
+> Nothing in `reference/` is imported or compiled at runtime. Active simulation runs on [`src/vendor/box2d.ts`](../src/vendor/box2d.ts) (TypeScript) and [`rust/crates/bonk-box2d`](../rust/README.md) (Rust).

@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 390" width="860" height="390" role="img" aria-label="Bonk Native Core System Architecture">
+  <defs>
+    <linearGradient id="archBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#111722"/>
+      <stop offset="100%" stop-color="#0b0f17"/>
+    </linearGradient>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrowRust" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#fb923c"/>
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#34d399"/>
+    </marker>
+  </defs>
+
+  <!-- Outer Card -->
+  <rect x="2" y="2" width="856" height="386" rx="14" fill="url(#archBg)" stroke="#263042" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="28" y="34" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="16" font-weight="700">System Architecture — Dual TypeScript &amp; Rust Deterministic Physics Pipeline</text>
+  <text x="28" y="53" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="12">Fixed 30 TPS simulation · Identical IEEE-754 f64 arithmetic across browser/Node tooling and native Rayon workers</text>
+
+  <!-- Column 1: Map Inputs (x=24..184) -->
+  <rect x="24" y="74" width="160" height="290" rx="10" fill="#141c2b" stroke="#293548" stroke-width="1"/>
+  <text x="104" y="96" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="700" letter-spacing="0.8">1 · INPUTS &amp; CORPUS</text>
+
+  <rect x="36" y="114" width="136" height="68" rx="7" fill="#0d131f" stroke="#3b82f6" stroke-opacity="0.55"/>
+  <text x="104" y="138" text-anchor="middle" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="600">Bonk DB Payload</text>
+  <text x="104" y="156" text-anchor="middle" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">native-map-codec</text>
+  <text x="104" y="171" text-anchor="middle" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10">Binary LZ map decode</text>
+
+  <rect x="36" y="202" width="136" height="74" rx="7" fill="#0d131f" stroke="#3b82f6" stroke-opacity="0.55"/>
+  <text x="104" y="226" text-anchor="middle" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="600">Exported JSON</text>
+  <text x="104" y="244" text-anchor="middle" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">maps/ &amp; top100/</text>
+  <text x="104" y="261" text-anchor="middle" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10">89 top-rated arenas</text>
+
+  <rect x="36" y="294" width="136" height="56" rx="7" fill="#0d131f" stroke="#10b981" stroke-opacity="0.5"/>
+  <text x="104" y="317" text-anchor="middle" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" font-weight="600">alpha2s Oracle</text>
+  <text x="104" y="336" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">669,836 checks · 0 err</text>
+
+  <!-- Column 2: TypeScript Reference Core (x=218..424) -->
+  <rect x="218" y="74" width="206" height="290" rx="10" fill="#131d31" stroke="#2563eb" stroke-opacity="0.5" stroke-width="1.2"/>
+  <text x="321" y="96" text-anchor="middle" fill="#60a5fa" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="700" letter-spacing="0.8">2 · TYPESCRIPT CORE (src/)</text>
+
+  <rect x="232" y="114" width="178" height="54" rx="7" fill="#0d131f" stroke="#38bdf8" stroke-opacity="0.5"/>
+  <text x="321" y="136" text-anchor="middle" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="600">Sessions &amp; Spawns</text>
+  <text x="321" y="154" text-anchor="middle" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">native-*-session · prng</text>
+
+  <rect x="232" y="180" width="178" height="60" rx="7" fill="#0d131f" stroke="#38bdf8" stroke-opacity="0.65"/>
+  <text x="321" y="202" text-anchor="middle" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="600">NativeClassicWorld</text>
+  <text x="321" y="220" text-anchor="middle" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">b · bs · sp · ar · ard · v</text>
+  <text x="321" y="233" text-anchor="middle" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="9.5">Discs, arrows, joints, cap/force zones</text>
+
+  <rect x="232" y="250" width="178" height="44" rx="7" fill="#0d131f" stroke="#38bdf8" stroke-opacity="0.5"/>
+  <text x="321" y="270" text-anchor="middle" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" font-weight="600">FootballPhysics (f)</text>
+  <text x="321" y="285" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">730×500 pitch · ppm 11</text>
+
+  <rect x="232" y="306" width="178" height="44" rx="7" fill="#172554" stroke="#60a5fa" stroke-opacity="0.7"/>
+  <text x="321" y="326" text-anchor="middle" fill="#eff6ff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" font-weight="700">GJ Box2DWeb + SafeTrig</text>
+  <text x="321" y="341" text-anchor="middle" fill="#93c5fd" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">src/vendor/box2d.ts · 30 TPS</text>
+
+  <!-- Column 3: Rust Core (x=462..652) -->
+  <rect x="462" y="74" width="190" height="290" rx="10" fill="#211815" stroke="#fb923c" stroke-opacity="0.55" stroke-width="1.2"/>
+  <text x="557" y="96" text-anchor="middle" fill="#fdba74" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="700" letter-spacing="0.8">3 · RUST ENGINE (rust/)</text>
+
+  <rect x="476" y="114" width="162" height="68" rx="7" fill="#0d131f" stroke="#fb923c" stroke-opacity="0.65"/>
+  <text x="557" y="136" text-anchor="middle" fill="#f0f6fc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700">bonk-core</text>
+  <text x="557" y="154" text-anchor="middle" fill="#fdba74" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5">All 7 modes + session</text>
+  <text x="557" y="170" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">Compiled map &amp; AABB cache</text>
+
+  <rect x="476" y="196" width="162" height="64" rx="7" fill="#0d131f" stroke="#fb923c" stroke-opacity="0.65"/>
+  <text x="557" y="218" text-anchor="middle" fill="#f0f6fc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700">bonk-box2d</text>
+  <text x="557" y="236" text-anchor="middle" fill="#fdba74" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5">Arena-indexed solver</text>
+  <text x="557" y="251" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">Shape table · 0 unsafe</text>
+
+  <rect x="476" y="276" width="162" height="74" rx="7" fill="#062e22" stroke="#10b981" stroke-width="1.2"/>
+  <text x="557" y="298" text-anchor="middle" fill="#6ee7b7" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" font-weight="700">BIT-PERFECT PARITY</text>
+  <text x="557" y="317" text-anchor="middle" fill="#ecfdf5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700">8M live 0-bit checks</text>
+  <text x="557" y="335" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">+ 72M stress · 0 NaN</text>
+
+  <!-- Column 4: Runners & Bindings (x=686..836) -->
+  <rect x="686" y="74" width="150" height="290" rx="10" fill="#141c2b" stroke="#293548" stroke-width="1"/>
+  <text x="761" y="96" text-anchor="middle" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="700" letter-spacing="0.8">4 · CONSUMERS</text>
+
+  <rect x="698" y="114" width="126" height="54" rx="7" fill="#0d131f" stroke="#38bdf8" stroke-opacity="0.5"/>
+  <text x="761" y="136" text-anchor="middle" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" font-weight="600">Canvas 2D &amp; SVG</text>
+  <text x="761" y="153" text-anchor="middle" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">src/render/</text>
+
+  <rect x="698" y="178" width="126" height="50" rx="7" fill="#0d131f" stroke="#38bdf8" stroke-opacity="0.5"/>
+  <text x="761" y="199" text-anchor="middle" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" font-weight="600">Live-Drift UI</text>
+  <text x="761" y="215" text-anchor="middle" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">src/tools/</text>
+
+  <rect x="698" y="240" width="126" height="52" rx="7" fill="#0d131f" stroke="#fb923c" stroke-opacity="0.65"/>
+  <text x="761" y="261" text-anchor="middle" fill="#f0f6fc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700">bonk-py</text>
+  <text x="761" y="278" text-anchor="middle" fill="#fdba74" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">PyO3 · 1.49M SPS</text>
+
+  <rect x="698" y="302" width="126" height="48" rx="7" fill="#0d131f" stroke="#fb923c" stroke-opacity="0.65"/>
+  <text x="761" y="322" text-anchor="middle" fill="#f0f6fc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700">bonk-napi</text>
+  <text x="761" y="338" text-anchor="middle" fill="#fdba74" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">N-API · Rayon</text>
+
+  <!-- Connectors -->
+  <line x1="172" y1="148" x2="228" y2="148" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <line x1="172" y1="238" x2="228" y2="212" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <line x1="172" y1="322" x2="228" y2="322" stroke="#34d399" stroke-width="1.8" stroke-dasharray="3 3" marker-end="url(#arrowGreen)"/>
+
+  <!-- TS <-> Rust parity links -->
+  <line x1="410" y1="208" x2="472" y2="152" stroke="#34d399" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arrowGreen)"/>
+  <line x1="410" y1="328" x2="472" y2="232" stroke="#34d399" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arrowGreen)"/>
+
+  <!-- TS -> Render / Drift -->
+  <line x1="410" y1="140" x2="694" y2="140" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1.5" marker-end="url(#arrowBlue)"/>
+  <line x1="410" y1="192" x2="694" y2="198" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1.5" marker-end="url(#arrowBlue)"/>
+
+  <!-- Rust -> Py / Napi -->
+  <line x1="638" y1="152" x2="694" y2="264" stroke="#fb923c" stroke-width="1.8" marker-end="url(#arrowRust)"/>
+  <line x1="638" y1="166" x2="694" y2="324" stroke="#fb923c" stroke-width="1.8" marker-end="url(#arrowRust)"/>
+</svg>
