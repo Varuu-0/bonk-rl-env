@@ -108,6 +108,7 @@ enum BenchKind {
 struct Scenario {
     name: &'static str,
     mode_tag: &'static str,
+    map_desc: &'static str,
     kind: BenchKind,
 }
 
@@ -119,6 +120,7 @@ struct TierStat {
 struct BenchResult {
     name: &'static str,
     mode_tag: &'static str,
+    map_desc: &'static str,
     stats: Vec<TierStat>,
 }
 
@@ -382,9 +384,122 @@ fn pad_box(content: &str, width: usize) -> String {
     }
 }
 
+fn read_line_trimmed() -> Option<String> {
+    let mut buf = String::new();
+    match io::stdin().read_line(&mut buf) {
+        Ok(0) => None,
+        Ok(_) => Some(buf.trim().to_string()),
+        Err(_) => None,
+    }
+}
+
+fn parse_threads_csv(raw: &str) -> Option<Vec<usize>> {
+    let parsed: Vec<usize> = raw
+        .split(',')
+        .filter(|s| !s.trim().is_empty())
+        .filter_map(|s| s.trim().parse::<usize>().ok().map(|n| n.max(1)))
+        .collect();
+    if parsed.is_empty() {
+        None
+    } else {
+        Some(parsed)
+    }
+}
+
+/// Interactive setup menu shown only on a TTY when no CLI flags are passed.
+/// Returns `false` if the user chose to quit.
+fn run_interactive_menu(
+    p: &Palette,
+    thread_tiers: &mut Vec<usize>,
+    random_movement: &mut bool,
+    steps_per_run: &mut usize,
+    passes: &mut usize,
+) -> bool {
+    let w = 64usize;
+    loop {
+        let tiers_str = thread_tiers
+            .iter()
+            .map(|t| t.to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        let mode_str = if *random_movement {
+            "Random 1-24t hold"
+        } else {
+            "Steady deterministic"
+        };
+        println!();
+        println!("{}╭{}╮{}", p.cyan, line("─", w), p.reset);
+        println!(
+            "{}│{}  {}{}{}{}│{}",
+            p.cyan,
+            p.reset,
+            p.bold,
+            pad_box("BONK-CORE BENCHMARK SETUP", w - 2),
+            p.reset,
+            p.cyan,
+            p.reset
+        );
+        println!("{}├{}┤{}", p.cyan, line("─", w), p.reset);
+        for row in [
+            format!("1. Thread tiers      [{tiers_str}]"),
+            format!("2. Movement mode     [{mode_str}]"),
+            format!("3. Steps per pass    [{}]", fmt_num(*steps_per_run as u64)),
+            format!("4. Passes (median)   [{passes}]"),
+            "5. Run benchmark now".to_string(),
+        ] {
+            println!("{}│{}  {}{}│{}", p.cyan, p.reset, pad_box(&row, w - 2), p.cyan, p.reset);
+        }
+        println!("{}╰{}╯{}", p.cyan, line("─", w), p.reset);
+        print!("  Select 1-5 (Enter to run, q to quit): ");
+        let _ = io::stdout().flush();
+
+        let Some(choice) = read_line_trimmed() else {
+            return true;
+        };
+        match choice.as_str() {
+            "" | "5" | "r" | "R" => return true,
+            "q" | "Q" => return false,
+            "1" => {
+                print!("  Enter thread tiers (e.g. 1,4,8 or 1,4,8,16): ");
+                let _ = io::stdout().flush();
+                if let Some(raw) = read_line_trimmed() {
+                    if let Some(parsed) = parse_threads_csv(&raw) {
+                        *thread_tiers = parsed;
+                    }
+                }
+            }
+            "2" => *random_movement = !*random_movement,
+            "3" => {
+                print!("  Enter steps per pass (e.g. 60000, 120000): ");
+                let _ = io::stdout().flush();
+                if let Some(raw) = read_line_trimmed() {
+                    if let Ok(n) = raw.replace(',', "").parse::<usize>() {
+                        if n >= 1 {
+                            *steps_per_run = n;
+                        }
+                    }
+                }
+            }
+            "4" => {
+                print!("  Enter number of passes (e.g. 1, 3, 5): ");
+                let _ = io::stdout().flush();
+                if let Some(raw) = read_line_trimmed() {
+                    if let Ok(n) = raw.parse::<usize>() {
+                        if n >= 1 {
+                            *passes = n;
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = env::args().collect();
     let is_tty = io::stdout().is_terminal();
+    let has_flags = args.len() > 1;
     let mut steps_per_run = DEFAULT_STEPS;
     let mut passes = DEFAULT_PASSES;
     let mut thread_tiers: Vec<usize> = vec![1, 4, 8];
@@ -421,57 +536,77 @@ fn main() {
     }
 
     let p = Palette::new(use_color);
+    if is_tty && !has_flags && io::stdin().is_terminal() {
+        if !run_interactive_menu(
+            &p,
+            &mut thread_tiers,
+            &mut random_movement,
+            &mut steps_per_run,
+            &mut passes,
+        ) {
+            return;
+        }
+    }
     let logical = thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
     let commit = git_short_commit();
     let max_tier = *thread_tiers.last().unwrap();
 
     // Dynamic inner width so every thread tier fits with crisp right borders.
-    let inner_width = (1 + 13 + 1 + 4 + 1 + 9 + thread_tiers.len() * 19 + 1).max(94);
+    let inner_width = (1 + 13 + 1 + 4 + 1 + 16 + 1 + 9 + thread_tiers.len() * 19 + 1).max(108);
 
     let scenarios = [
         Scenario {
             name: "simple_b",
             mode_tag: "b",
+            map_desc: "simple (1fx)",
             kind: BenchKind::Classic { arena_json: ARENA_SIMPLE, mode: ClassicMode::Classic, teams: false },
         },
         Scenario {
             name: "simple_bs",
             mode_tag: "bs",
+            map_desc: "simple (1fx)",
             kind: BenchKind::Classic { arena_json: ARENA_SIMPLE, mode: ClassicMode::Simple, teams: false },
         },
         Scenario {
             name: "grapple_sp",
             mode_tag: "sp",
+            map_desc: "grapple (1fx)",
             kind: BenchKind::Classic { arena_json: ARENA_GRAPPLE, mode: ClassicMode::Grapple, teams: false },
         },
         Scenario {
             name: "simple_ar",
             mode_tag: "ar",
+            map_desc: "simple (1fx)",
             kind: BenchKind::Classic { arena_json: ARENA_SIMPLE, mode: ClassicMode::Arrow, teams: false },
         },
         Scenario {
             name: "simple_ard",
             mode_tag: "ard",
+            map_desc: "simple (1fx)",
             kind: BenchKind::Classic { arena_json: ARENA_SIMPLE, mode: ClassicMode::ArrowDeath, teams: false },
         },
         Scenario {
             name: "simple_v",
             mode_tag: "v",
+            map_desc: "simple (1fx)",
             kind: BenchKind::Classic { arena_json: ARENA_SIMPLE, mode: ClassicMode::Vtol, teams: false },
         },
         Scenario {
             name: "wdb_sp_teams",
             mode_tag: "sp",
+            map_desc: "wdb (18fx,9b)",
             kind: BenchKind::Classic { arena_json: ARENA_WDB, mode: ClassicMode::Grapple, teams: true },
         },
         Scenario {
             name: "heavy_97fx",
             mode_tag: "b",
+            map_desc: "map_58 (97fx)",
             kind: BenchKind::Classic { arena_json: ARENA_HEAVY, mode: ClassicMode::Classic, teams: false },
         },
         Scenario {
             name: "football_f",
             mode_tag: "f",
+            map_desc: "pitch (built-in)",
             kind: BenchKind::Football,
         },
     ];
@@ -557,6 +692,7 @@ fn main() {
         results.push(BenchResult {
             name: sc.name,
             mode_tag: sc.mode_tag,
+            map_desc: sc.map_desc,
             stats,
         });
     }
@@ -566,7 +702,7 @@ fn main() {
     }
 
     // Build header row dynamically
-    let mut header = format!(" {:<13} {:<4} {:>9}", "SCENARIO", "MODE", "us/step");
+    let mut header = format!(" {:<13} {:<4} {:<16} {:>9}", "SCENARIO", "MODE", "MAP", "us/step");
     for &t in &thread_tiers {
         let lbl = format!("{t}T SPS (±%)");
         header.push_str(&format!(" {:>18}", lbl));
@@ -600,7 +736,10 @@ fn main() {
         max_top_sps = max_top_sps.max(last_sps);
 
         let us_per_step = if first_sps > 0.0 { 1_000_000.0 / first_sps } else { 0.0 };
-        let mut plain_row = format!(" {:<13} {:<4} {:>9.2}", r.name, r.mode_tag, us_per_step);
+        let mut plain_row = format!(
+            " {:<13} {:<4} {:<16} {:>9.2}",
+            r.name, r.mode_tag, r.map_desc, us_per_step
+        );
         for st in &r.stats {
             let cell = format!("{} ±{:>2.0}%", fmt_num(st.median_sps as u64), st.spread_pct.min(99.0));
             plain_row.push_str(&format!(" {:>18}", cell));
@@ -608,8 +747,21 @@ fn main() {
 
         if use_color {
             print!(
-                "{}│{} {}{:<13}{} {}{:<4}{} {}{:>9.2}{}",
-                p.gray, p.reset, p.bold, r.name, p.reset, p.magenta, r.mode_tag, p.reset, p.blue, us_per_step, p.reset
+                "{}│{} {}{:<13}{} {}{:<4}{} {}{:<16}{} {}{:>9.2}{}",
+                p.gray,
+                p.reset,
+                p.bold,
+                r.name,
+                p.reset,
+                p.magenta,
+                r.mode_tag,
+                p.reset,
+                p.dim,
+                r.map_desc,
+                p.reset,
+                p.blue,
+                us_per_step,
+                p.reset
             );
             for (ti, st) in r.stats.iter().enumerate() {
                 let col = if ti + 1 == r.stats.len() { p.green } else { p.cyan };
