@@ -95,13 +95,13 @@ Every game mode is verified end-to-end across **10,000,000 steps per scenario** 
 
 ## Performance
 
-Four bit-perfect architectural passes cut single-thread `parity_100k` runtime by **3.00×** (`1.56s → 0.52s`, `64.1k → 192.3k SPS`) without altering a single IEEE-754 output bit:
+Six bit-perfect architectural passes cut single-thread `parity_100k` runtime by **3.71×** (`1.56s → 0.42s`, `64.1k → 238.1k SPS`) without altering a single IEEE-754 output bit — and boosted the heaviest pure-Rust benchmark scenarios up to **~2×** (`heavy_97fx` `+46%`, `wdb_sp_teams` `1.96×`, `simple_v` `1.94×` at 8T):
 
 <p align="center">
   <img src="docs/assets/perf-single-thread.svg" alt="Single-Thread Optimization Progression" width="820" />
 </p>
 
-Across **8 Rayon threads** (`bonk_py` zero-copy `step_into` on Intel Core i9-13900HX), throughput reaches **`1.49M SPS`** on `simple_static` (512 envs) and **`1.20M SPS`** on `mixed_dynamic` (256–512 envs), saturating at **32–64 environments per thread**:
+Across **8 Rayon threads** (`bonk_py` zero-copy `step_into` on Intel Core i9-13900HX), throughput reaches **`1.49M SPS`** on `simple_static` (512 envs) and **`1.20M SPS`** on `mixed_dynamic` (256–512 envs), saturating at **32–64 environments per thread**. The zero-setup pure-Rust TUI benchmark (`cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example bench --release`) hits **`5.9M–7.6M SPS`** on lightweight 1-shape arenas at `8T` and includes an interactive setup menu and per-row `MAP` column.
 
 <p align="center">
   <img src="docs/assets/perf-multithread-scaling.svg" alt="Multi-Thread Rayon Scaling" width="820" />

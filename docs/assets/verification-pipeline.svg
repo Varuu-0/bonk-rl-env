@@ -34,7 +34,7 @@
   <rect x="420" y="76" width="174" height="122" rx="9" fill="#141c2b" stroke="#2dd4bf" stroke-opacity="0.6"/>
   <text x="507" y="99" text-anchor="middle" fill="#2dd4bf" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700">TIER 3 · CHECKPOINTS</text>
   <text x="507" y="121" text-anchor="middle" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="700">parity_100k</text>
-  <text x="507" y="143" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">100,000 steps · 0.52s</text>
+  <text x="507" y="143" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">100,000 steps · 0.42s</text>
   <text x="507" y="162" text-anchor="middle" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5">8 FNV-1a hash chains</text>
   <text x="507" y="182" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600">0-bit diff</text>
 

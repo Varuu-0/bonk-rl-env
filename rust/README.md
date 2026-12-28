@@ -23,11 +23,11 @@
       <sub>multi-seed stress steps</sub>
     </td>
     <td align="center" width="155">
-      <h3><code>0.52s</code></h3>
+      <h3><code>0.42s</code></h3>
       <sub>100k steps on 1 thread</sub>
     </td>
     <td align="center" width="155">
-      <h3><code>3.00×</code></h3>
+      <h3><code>3.71×</code></h3>
       <sub>single-thread speedup</sub>
     </td>
     <td align="center" width="155">
@@ -97,7 +97,9 @@ Measured live in Node.js with identical seeded `1..24` tick random press+hold in
 | **Baseline** | `1.56s` | `64.1k SPS` | `1.00×` | Initial arena-indexed `f64` Rust port | `0-bit` |
 | **#1 Shape Index Table** | `0.99s` | `101.0k SPS` | `1.58×` | Replaced owned `Fixture.shape` with `shape_id: u32` into `World.shapes` (eliminates ~192–616 polygon `Vec` alloc/free calls per tick on `top100` maps) | `0-bit` |
 | **#2 + #3 Map Cache** | `0.55s` | `181.8k SPS` | `2.84×` | Precomputed `body_type`, `fixed_rotation` (removes `O(bodies × joints)` scan), filter masks, exact LIFO mass sums, and static `AABB`s once per map | `0-bit` |
-| **#4 Static BP Skip** | **`0.52s`** | **`192.3k SPS`** | **`3.00×`** | Skipped `move_buffer` broad-phase queries for trailing static map fixtures (when no projectiles are in flight) and reused `World.toi_queue` | `0-bit` |
+| **#4 Static BP Skip** | `0.52s` | `192.3k SPS` | `3.00×` | Skipped `move_buffer` broad-phase queries for trailing static map fixtures (when no projectiles are in flight) and reused `World.toi_queue` | `0-bit` |
+| **#5 Tree Pruning** | `0.49s` | `204.1k SPS` | `3.18×` | Tracked `body_id` & `all_static` on `DynamicTree` nodes to prune same-body and static-vs-static subtrees in `update_pairs` (`wdb` `2×`, `simple_v` `1.9×`, `heavy_97fx` `+44%`) | `0-bit` |
+| **#6 Zero-Copy TOI** | **`0.42s`** | **`238.1k SPS`** | **`3.71×`** | Added borrowed `ShapeProxy<'a>` in `distance` & `toi` so `solve_toi` reads `&Shape` directly with zero vertex copies; removed unused `World::toi_proxy_{a,b}` buffers | `0-bit` |
 
 ### 3. Multi-Thread Rayon Scaling (`bonk_py`, Zero-Copy `step_into`)
 
@@ -114,6 +116,23 @@ Measured live in Node.js with identical seeded `1..24` tick random press+hold in
 
 > [!TIP]
 > **Thread saturation rule:** on 4–8 threads, **32–64 environments per thread** (`256–512` envs at `8T`) amortizes Rayon barrier wakeup and reaches full throughput. On `1T` (no thread sync), throughput saturates at **8–16 envs**.
+
+### 4. Pure-Rust Console TUI Benchmark (`bench.rs`, Random 1–24t Hold)
+
+Run with **zero setup and no flags** (`cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example bench --release`). It opens an interactive setup menu (`Thread tiers`, `Movement mode`, `Steps`, `Passes`) and prints a `MAP` column showing each embedded arena and shape count.
+
+Measured after passes **#5 + #6** (`--steps=120000 --passes=3 --random-movement`, median of 3 passes on Intel Core i9-13900HX):
+
+| Scenario | Mode | Map | Before (`#5`/`#6`) 8T | After (`#5`+`#6`) 1T | After (`#5`+`#6`) 8T | Gain (8T) |
+| :--- | :---: | :--- | ---: | ---: | ---: | :---: |
+| **`heavy_97fx`** | `b` | `map_58 (97fx)` | `258k SPS` | `65k–76k SPS` | **`376k SPS`** | **`+46%`** |
+| **`wdb_sp_teams`** | `sp` | `wdb (18fx,9b)` | `636k SPS` | `216k–231k SPS` | **`913k–1.26M SPS`** | **`1.4–1.98×`** |
+| **`simple_v`** | `v` | `simple (1fx)` | `834k SPS` | `327k–347k SPS` | **`1.62M SPS`** | **`1.94×`** |
+| `simple_ard` | `ard` | `simple (1fx)` | `1.42M SPS` | `252k–277k SPS` | **`1.49M SPS`** | **`+5%`** |
+| `football_f` | `f` | `pitch (built-in)` | `1.73M SPS` | `340k–383k SPS` | **`1.75M SPS`** | **`+1%`** |
+| `simple_b` / `bs` / `grapple_sp` | `b`/`bs`/`sp` | `1fx` arenas | `6.6M–7.6M SPS` | `1.18M–1.49M SPS` | `5.3M–7.6M SPS` | — |
+
+<sub>On hybrid CPUs (P-cores + E-cores), Windows thread scheduling can shift `8T` medians across runs (`wdb_sp_teams` hit `1.25M–1.26M` in two clean runs and `913k` in one noisy run; `1T` consistently doubled from `102k → 216k–231k SPS`).</sub>
 
 ## 80-Million-Step Verification
 

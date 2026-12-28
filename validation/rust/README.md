@@ -41,7 +41,7 @@ Beyond committed JSON fixtures (which would take tens of gigabytes at tens of mi
 
 | Runner | Total Steps | Parallelism | What It Proves |
 | :--- | ---: | :---: | :--- |
-| [`examples/parity_100k.rs`](../../rust/crates/bonk-core/examples/parity_100k.rs) | `100,000` | `1` thread (`0.52s`) | Exact FNV-1a bit-hash match at checkpoints across all 8 scenarios |
+| [`examples/parity_100k.rs`](../../rust/crates/bonk-core/examples/parity_100k.rs) | `100,000` | `1` thread (`0.42s`) | Exact FNV-1a bit-hash match at checkpoints across all 8 scenarios |
 | [`scripts/rust/verify-parity-massive.ts`](../../scripts/rust/verify-parity-massive.ts) | `8,000,000` | `32` workers (`4 × 250k` / test) | Live tick-by-tick `0-bit` match between TypeScript and `bonk_napi` (`RustSession` & `RustFootballSession`) |
 | [`examples/stress_72m.rs`](../../rust/crates/bonk-core/examples/stress_72m.rs) | `72,000,000` | `8` threads (`569.7k SPS`) | `0` panics, `0` `NaN`/`Inf` values, and bit-identical deterministic replay across multi-round rollovers |
 
