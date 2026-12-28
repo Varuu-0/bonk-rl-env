@@ -9,6 +9,13 @@ import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as path from 'node:path';
 import {
+  createRustSession,
+  NAPI_BODY_STRIDE,
+  NAPI_DISC_STRIDE,
+  NAPI_PROJECTILE_STRIDE,
+  type RustSession,
+} from '../core/bonk-napi';
+import {
   createNativeClassicWorld,
   type NativeClassicAuthoredCapZone,
   type NativeClassicCapZone,
@@ -482,6 +489,9 @@ export interface CanvasSnapshot {
 
 export class CanvasSimulation {
   private world: NativeClassicWorld;
+  private readonly useRust: boolean;
+  private rustSession: RustSession | null = null;
+  private readonly rustActionBuf = new Uint8Array(1);
   private converted: RunnerConvertedMap;
   private initialPhysics: NativeMapPhysics;
   private physics: NativeMapPhysics;
@@ -502,8 +512,9 @@ export class CanvasSimulation {
   public inputBits = 0;
   public mode: RunnerMode = 'b';
 
-  constructor(mapPath: string, converted: RunnerConvertedMap, modeOverride?: RunnerMode) {
+  constructor(mapPath: string, converted: RunnerConvertedMap, modeOverride?: RunnerMode, useRust = false) {
     this.world = createNativeClassicWorld();
+    this.useRust = useRust;
     this.mapPath = mapPath;
     this.converted = converted;
     this.mode = modeOverride ?? converted.mode;
@@ -602,9 +613,140 @@ export class CanvasSimulation {
         syv,
       },
     ];
+
+    if (this.useRust) {
+      this.initRustSession();
+    } else {
+      this.rustSession = null;
+    }
+  }
+
+  private initRustSession(): void {
+    const physics = normalizeNativeMap(this.converted.source);
+    const arena = {
+      ppm: physics.ppm,
+      settings: {
+        respawn: this.converted.respawn,
+        noCollision: this.converted.noCollision,
+        fly: this.converted.fly,
+        quality: this.converted.quality,
+      },
+      spawns: this.converted.spawns.map((s) => ({
+        x: (s.x + 365) / physics.ppm,
+        y: (s.y + 250) / physics.ppm,
+        xv: s.xv,
+        yv: s.yv,
+        priority: s.priority,
+        ffa: s.ffa,
+        red: s.red,
+        blue: s.blue,
+        green: s.green,
+        yellow: s.yellow,
+      })),
+      physics,
+      capZones: this.converted.authoredCapZones.map((cz) => ({
+        ty: cz.ty,
+        l: cz.l,
+        i: cz.i,
+        ...(cz.n !== undefined ? { n: cz.n } : {}),
+      })),
+    };
+    const teamsEnabled = this.team >= 2;
+    this.rustSession = createRustSession({
+      arena,
+      players: [{ id: 0, team: this.team, spectator: false, balance: 0 }],
+      seed: this.seed >>> 0,
+      mode: this.mode,
+      teamsEnabled,
+      roundsToWin: 999,
+      countdownTicks: 5,
+    });
   }
 
   step(): CanvasSnapshot {
+    if (this.rustSession) {
+      this.rustActionBuf[0] = this.inputBits & 0x3f;
+      const rs = this.rustSession.stepCompact(this.rustActionBuf);
+      this.tickCount = rs.tick;
+      this.fte = rs.fte;
+      this.roundCount = rs.rc + 1;
+
+      const discCount = rs.discs.length / NAPI_DISC_STRIDE;
+      const nextDiscs: Array<PhysicsDisc | undefined> = [];
+      for (let i = 0; i < discCount; i++) {
+        const b = i * NAPI_DISC_STRIDE;
+        const id = rs.discs[b]!;
+        const prev = this.discs[id];
+        const alive = rs.discs[b + 10] === 1;
+        if (prev?.alive && !alive) this.deathCount++;
+        nextDiscs[id] = {
+          id,
+          x: rs.discs[b + 1]!,
+          y: rs.discs[b + 2]!,
+          xv: rs.discs[b + 3]!,
+          yv: rs.discs[b + 4]!,
+          angle: rs.discs[b + 5]!,
+          angularVelocity: rs.discs[b + 6]!,
+          radius: rs.discs[b + 7]!,
+          energy: rs.discs[b + 8]!,
+          heavy: rs.discs[b + 9] === 1,
+          alive,
+          ds: rs.discs[b + 11]!,
+          da: rs.discs[b + 12]!,
+          vt: rs.discs[b + 13]!,
+          lhid: prev?.lhid ?? -1,
+          lht: prev?.lht ?? 0,
+          sx: prev?.sx ?? rs.discs[b + 1]!,
+          sy: prev?.sy ?? rs.discs[b + 2]!,
+          sxv: prev?.sxv ?? 0,
+          syv: prev?.syv ?? 0,
+        };
+      }
+      this.discs = nextDiscs;
+
+      const bodyCount = rs.bodies.length / NAPI_BODY_STRIDE;
+      for (let i = 0; i < bodyCount; i++) {
+        const b = i * NAPI_BODY_STRIDE;
+        const bid = rs.bodies[b]!;
+        const target = this.physics.bodies[bid];
+        if (target) {
+          this.physics.bodies[bid] = {
+            ...target,
+            p: [rs.bodies[b + 1]!, rs.bodies[b + 2]!],
+            a: rs.bodies[b + 3]!,
+            lv: [rs.bodies[b + 4]!, rs.bodies[b + 5]!],
+            av: rs.bodies[b + 6]!,
+          };
+        }
+      }
+
+      const projCount = rs.projectiles.length / NAPI_PROJECTILE_STRIDE;
+      const nextProj: Array<PhysicsProjectile | undefined> = [];
+      for (let i = 0; i < projCount; i++) {
+        const b = i * NAPI_PROJECTILE_STRIDE;
+        const pid = rs.projectiles[b]!;
+        nextProj[pid] = {
+          type: 'arrow',
+          x: rs.projectiles[b + 1]!,
+          y: rs.projectiles[b + 2]!,
+          xv: rs.projectiles[b + 3]!,
+          yv: rs.projectiles[b + 4]!,
+          a: rs.projectiles[b + 5]!,
+          av: rs.projectiles[b + 6]!,
+          did: rs.projectiles[b + 7]!,
+          fte: rs.projectiles[b + 8]!,
+          team: rs.projectiles[b + 9]! as NativeTeam,
+        };
+      }
+      this.projectiles = nextProj;
+
+      if (rs.matchComplete) {
+        this.seed = (this.seed + 1) >>> 0;
+        this.reset(true);
+      }
+      return this.snapshot();
+    }
+
     const inputs: Record<number, number> = this.discs[0]?.alive ? { 0: this.inputBits } : {};
     const res = this.world.step(
       this.physics,
@@ -1756,7 +1898,9 @@ function loadMapFile(mapPath: string): RunnerConvertedMap {
 }
 
 async function main(): Promise<void> {
-  const args = parseArgs(process.argv.slice(2));
+  const rawArgv = process.argv.slice(2);
+  const useRust = rawArgv.includes('--rust');
+  const args = parseArgs(rawArgv.filter((a) => a !== '--rust'));
   const port = parsePositiveIntArg(args.port, 4174, 'port');
   const tps = parsePositiveIntArg(args.fps, 30, 'fps');
   const allMaps = listAvailableMaps();
@@ -1768,7 +1912,7 @@ async function main(): Promise<void> {
 
   const modeArg = args.mode ? asMode(args.mode) : undefined;
   let currentMapPath = initialMap.replace(/\\/g, '/');
-  const sim = new CanvasSimulation(currentMapPath, loadMapFile(currentMapPath), modeArg);
+  const sim = new CanvasSimulation(currentMapPath, loadMapFile(currentMapPath), modeArg, useRust);
 
   const clients = new Set<http.ServerResponse>();
   let serverTps = tps;
@@ -1960,7 +2104,8 @@ async function main(): Promise<void> {
   });
 
   server.listen(port, '127.0.0.1', () => {
-    console.log(`Bonk Canvas 2D Physics Runner: http://127.0.0.1:${port} (map: ${currentMapPath}, mode: ${sim.mode})`);
+    const engine = useRust ? 'Rust (bonk_napi)' : 'TypeScript';
+    console.log(`Bonk Canvas 2D Physics Runner [${engine}]: http://127.0.0.1:${port} (map: ${currentMapPath}, mode: ${sim.mode})`);
   });
 }
 
