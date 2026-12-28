@@ -3,11 +3,15 @@
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use bonk_core::arena_json;
 
 use bonk_core::classic_world::{ClassicMode, PhysicsDisc};
+use bonk_core::football::{
+    create_football_state, FootballInput, FootballPhysics, FootballPlayer, FootballState,
+};
 use bonk_core::session::{NativeSession, SessionArena, SessionOptions, SessionPlayer};
 use bonk_core::spawns::NativeTeam;
 use numpy::{
@@ -566,9 +570,351 @@ impl BonkVecEnv {
     }
 }
 
+/// Per-player Football observation layout (`f32`): `[x, y, xv, yv, team, kick_ready]`
+pub const FOOTBALL_OBS_DIM: usize = 6;
+
+/// Ball state layout (`f32`): `[x, y, xv, yv]`
+pub const FOOTBALL_BALL_DIM: usize = 4;
+
+struct FootballEnvSlot {
+    physics: FootballPhysics,
+    state: FootballState,
+    players: Vec<Option<FootballPlayer>>,
+    inputs_buf: HashMap<usize, FootballInput>,
+    seed: u32,
+    ticks: u64,
+}
+
+fn make_football_players(max_players: usize) -> Vec<Option<FootballPlayer>> {
+    (0..max_players)
+        .map(|i| {
+            let team = if i % 2 == 0 { 2 } else { 3 };
+            Some(FootballPlayer {
+                id: i as u32,
+                team,
+            })
+        })
+        .collect()
+}
+
+fn write_football_obs(
+    state: &FootballState,
+    max_players: usize,
+    obs_row: &mut [f32],
+    ball_row: &mut [f32],
+) {
+    obs_row.fill(0.0);
+    ball_row[0] = state.ball.x as f32;
+    ball_row[1] = state.ball.y as f32;
+    ball_row[2] = state.ball.xv as f32;
+    ball_row[3] = state.ball.yv as f32;
+    for (idx, md) in state.discs.iter().enumerate() {
+        if let (Some(d), Some(Some(p))) = (md, state.players.get(idx)) {
+            let pid = p.id as usize;
+            if pid < max_players {
+                let base = pid * FOOTBALL_OBS_DIM;
+                obs_row[base] = d.x as f32;
+                obs_row[base + 1] = d.y as f32;
+                obs_row[base + 2] = d.xv as f32;
+                obs_row[base + 3] = d.yv as f32;
+                obs_row[base + 4] = d.team as f32;
+                obs_row[base + 5] = if d.kick_ready { 1.0 } else { 0.0 };
+            }
+        }
+    }
+}
+
+/// Vectorized, GIL-free Bonk Football (`f`) environment backed by Rayon.
+#[pyclass]
+pub struct FootballVecEnv {
+    num_envs: usize,
+    max_players: usize,
+    auto_reset: bool,
+    envs: Vec<FootballEnvSlot>,
+    pool: Option<rayon::ThreadPool>,
+}
+
+#[pymethods]
+impl FootballVecEnv {
+    #[new]
+    #[pyo3(signature = (num_envs, max_players=2, base_seed=0, auto_reset=true, num_threads=None))]
+    fn new(
+        num_envs: usize,
+        max_players: usize,
+        base_seed: u64,
+        auto_reset: bool,
+        num_threads: Option<usize>,
+    ) -> PyResult<Self> {
+        if num_envs == 0 {
+            return Err(PyValueError::new_err("num_envs must be >= 1"));
+        }
+        if max_players < 2 {
+            return Err(PyValueError::new_err(
+                "Football requires max_players >= 2 (at least one player per team)",
+            ));
+        }
+        let pool = match num_threads {
+            Some(n) if n > 0 => Some(
+                rayon::ThreadPoolBuilder::new()
+                    .num_threads(n)
+                    .build()
+                    .map_err(|e| PyValueError::new_err(format!("thread pool error: {e}")))?,
+            ),
+            _ => None,
+        };
+        let mut envs = Vec::with_capacity(num_envs);
+        for i in 0..num_envs {
+            let seed = ((base_seed.wrapping_add(i as u64)) & (u32::MAX as u64)) as u32;
+            let players = make_football_players(max_players);
+            let state = create_football_state(&players, seed)
+                .map_err(|e| PyValueError::new_err(e.to_string()))?;
+            envs.push(FootballEnvSlot {
+                physics: FootballPhysics::new(),
+                state,
+                players,
+                inputs_buf: HashMap::with_capacity(max_players),
+                seed,
+                ticks: 0,
+            });
+        }
+        Ok(Self {
+            num_envs,
+            max_players,
+            auto_reset,
+            envs,
+            pool,
+        })
+    }
+
+    #[getter]
+    fn num_envs(&self) -> usize {
+        self.num_envs
+    }
+
+    #[getter]
+    fn max_players(&self) -> usize {
+        self.max_players
+    }
+
+    #[getter]
+    fn obs_dim(&self) -> usize {
+        FOOTBALL_OBS_DIM
+    }
+
+    #[getter]
+    fn ball_dim(&self) -> usize {
+        FOOTBALL_BALL_DIM
+    }
+
+    #[pyo3(signature = (env_ids=None, seeds=None))]
+    fn reset<'py>(
+        &mut self,
+        py: Python<'py>,
+        env_ids: Option<Vec<usize>>,
+        seeds: Option<Vec<u64>>,
+    ) -> PyResult<(Bound<'py, PyArray3<f32>>, Bound<'py, PyArray2<f32>>)> {
+        let ids: Vec<usize> = match env_ids {
+            Some(v) => v,
+            None => (0..self.num_envs).collect(),
+        };
+        if let Some(ref s) = seeds {
+            if s.len() != ids.len() {
+                return Err(PyValueError::new_err(
+                    "seeds length must match env_ids length",
+                ));
+            }
+        }
+        for (k, &eid) in ids.iter().enumerate() {
+            if eid >= self.num_envs {
+                return Err(PyValueError::new_err(format!("env_id {eid} out of bounds")));
+            }
+            let slot = &mut self.envs[eid];
+            if let Some(ref s) = seeds {
+                slot.seed = (s[k] & (u32::MAX as u64)) as u32;
+            }
+            slot.state = create_football_state(&slot.players, slot.seed)
+                .map_err(|e| PyValueError::new_err(e.to_string()))?;
+            slot.ticks = 0;
+        }
+        let mut obs = vec![0.0f32; self.num_envs * self.max_players * FOOTBALL_OBS_DIM];
+        let mut ball = vec![0.0f32; self.num_envs * FOOTBALL_BALL_DIM];
+        for (i, slot) in self.envs.iter().enumerate() {
+            let os = &mut obs[i * self.max_players * FOOTBALL_OBS_DIM..(i + 1) * self.max_players * FOOTBALL_OBS_DIM];
+            let bs = &mut ball[i * FOOTBALL_BALL_DIM..(i + 1) * FOOTBALL_BALL_DIM];
+            write_football_obs(&slot.state, self.max_players, os, bs);
+        }
+        let obs_arr = PyArray1::from_vec(py, obs)
+            .reshape([self.num_envs, self.max_players, FOOTBALL_OBS_DIM])?;
+        let ball_arr = PyArray1::from_vec(py, ball).reshape([self.num_envs, FOOTBALL_BALL_DIM])?;
+        Ok((obs_arr, ball_arr))
+    }
+
+    fn step<'py>(
+        &mut self,
+        py: Python<'py>,
+        actions: PyReadonlyArray2<'py, u8>,
+    ) -> PyResult<(
+        Bound<'py, PyArray3<f32>>,
+        Bound<'py, PyArray2<f32>>,
+        Bound<'py, PyArray2<f32>>,
+        Bound<'py, PyArray1<bool>>,
+    )> {
+        if actions.shape() != [self.num_envs, self.max_players] {
+            return Err(PyValueError::new_err(format!(
+                "actions shape must be [{}, {}], got {:?}",
+                self.num_envs,
+                self.max_players,
+                actions.shape()
+            )));
+        }
+        let actions_slice = actions
+            .as_slice()
+            .map_err(|_| PyValueError::new_err("actions must be contiguous C-order uint8"))?;
+        let mut obs = vec![0.0f32; self.num_envs * self.max_players * FOOTBALL_OBS_DIM];
+        let mut ball = vec![0.0f32; self.num_envs * FOOTBALL_BALL_DIM];
+        let mut rew = vec![0.0f32; self.num_envs * self.max_players];
+        let mut done = vec![false; self.num_envs];
+        self.step_slices_gil_free(py, actions_slice, &mut obs, &mut ball, &mut rew, &mut done)?;
+        Ok((
+            PyArray1::from_vec(py, obs)
+                .reshape([self.num_envs, self.max_players, FOOTBALL_OBS_DIM])?,
+            PyArray1::from_vec(py, ball).reshape([self.num_envs, FOOTBALL_BALL_DIM])?,
+            PyArray1::from_vec(py, rew).reshape([self.num_envs, self.max_players])?,
+            PyArray1::from_vec(py, done),
+        ))
+    }
+
+    fn step_into<'py>(
+        &mut self,
+        py: Python<'py>,
+        actions: PyReadonlyArray2<'py, u8>,
+        mut obs_out: PyReadwriteArray3<'py, f32>,
+        mut ball_out: PyReadwriteArray2<'py, f32>,
+        mut rewards_out: PyReadwriteArray2<'py, f32>,
+        mut dones_out: PyReadwriteArray1<'py, bool>,
+    ) -> PyResult<()> {
+        if actions.shape() != [self.num_envs, self.max_players] {
+            return Err(PyValueError::new_err("invalid actions shape"));
+        }
+        if obs_out.shape() != [self.num_envs, self.max_players, FOOTBALL_OBS_DIM] {
+            return Err(PyValueError::new_err("invalid obs_out shape"));
+        }
+        if ball_out.shape() != [self.num_envs, FOOTBALL_BALL_DIM] {
+            return Err(PyValueError::new_err("invalid ball_out shape"));
+        }
+        if rewards_out.shape() != [self.num_envs, self.max_players] {
+            return Err(PyValueError::new_err("invalid rewards_out shape"));
+        }
+        if dones_out.shape() != [self.num_envs] {
+            return Err(PyValueError::new_err("invalid dones_out shape"));
+        }
+        let actions_slice = actions
+            .as_slice()
+            .map_err(|_| PyValueError::new_err("actions must be contiguous C-order uint8"))?;
+        let obs_slice = obs_out
+            .as_slice_mut()
+            .map_err(|_| PyValueError::new_err("obs_out must be contiguous C-order float32"))?;
+        let ball_slice = ball_out
+            .as_slice_mut()
+            .map_err(|_| PyValueError::new_err("ball_out must be contiguous C-order float32"))?;
+        let rew_slice = rewards_out
+            .as_slice_mut()
+            .map_err(|_| PyValueError::new_err("rewards_out must be contiguous C-order float32"))?;
+        let done_slice = dones_out
+            .as_slice_mut()
+            .map_err(|_| PyValueError::new_err("dones_out must be contiguous C-order bool"))?;
+        self.step_slices_gil_free(
+            py,
+            actions_slice,
+            obs_slice,
+            ball_slice,
+            rew_slice,
+            done_slice,
+        )
+    }
+}
+
+impl FootballVecEnv {
+    fn step_slices_gil_free(
+        &mut self,
+        py: Python<'_>,
+        actions: &[u8],
+        obs: &mut [f32],
+        ball: &mut [f32],
+        rew: &mut [f32],
+        done: &mut [bool],
+    ) -> PyResult<()> {
+        let max_p = self.max_players;
+        let obs_stride = max_p * FOOTBALL_OBS_DIM;
+        let auto_reset = self.auto_reset;
+        let envs = &mut self.envs;
+        let pool = self.pool.as_ref();
+
+        let err: Option<String> = py.detach(|| {
+            let mut run = || {
+                envs.par_iter_mut()
+                    .zip(actions.par_chunks_exact(max_p))
+                    .zip(obs.par_chunks_exact_mut(obs_stride))
+                    .zip(ball.par_chunks_exact_mut(FOOTBALL_BALL_DIM))
+                    .zip(rew.par_chunks_exact_mut(max_p))
+                    .zip(done.par_iter_mut())
+                    .try_for_each(|(((((slot, act_row), obs_row), ball_row), rew_row), done_out)| {
+                        slot.inputs_buf.clear();
+                        for (i, &bits) in act_row.iter().enumerate() {
+                            slot.inputs_buf.insert(i, FootballInput::from_bits(bits));
+                        }
+                        let prev_red = slot.state.scores[2];
+                        let prev_blue = slot.state.scores[3];
+                        let next = slot
+                            .physics
+                            .step(&slot.state, &slot.inputs_buf)
+                            .map_err(|e| e.to_string())?;
+                        let red_scored = next.scores[2] > prev_red;
+                        let blue_scored = next.scores[3] > prev_blue;
+                        let goal = red_scored || blue_scored;
+                        rew_row.fill(0.0);
+                        if goal {
+                            let scorer_team = if red_scored { 2 } else { 3 };
+                            for i in 0..max_p {
+                                let team = if i % 2 == 0 { 2 } else { 3 };
+                                rew_row[i] = if team == scorer_team { 1.0 } else { -1.0 };
+                            }
+                        }
+                        *done_out = goal;
+                        slot.state = next;
+                        slot.ticks += 1;
+                        write_football_obs(&slot.state, max_p, obs_row, ball_row);
+                        if goal && auto_reset {
+                            let next_scores = slot.state.scores;
+                            slot.seed = slot.seed.wrapping_add(1);
+                            let mut reset = create_football_state(&slot.players, slot.seed)
+                                .map_err(|e| e.to_string())?;
+                            reset.scores = next_scores;
+                            slot.state = reset;
+                        }
+                        Ok::<(), String>(())
+                    })
+            };
+            let result = match pool {
+                Some(p) => p.install(run),
+                None => run(),
+            };
+            result.err()
+        });
+
+        match err {
+            Some(msg) => Err(PyValueError::new_err(msg)),
+            None => Ok(()),
+        }
+    }
+}
+
 #[pymodule]
 fn bonk_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("OBS_DIM", OBS_DIM)?;
+    m.add("FOOTBALL_OBS_DIM", FOOTBALL_OBS_DIM)?;
+    m.add("FOOTBALL_BALL_DIM", FOOTBALL_BALL_DIM)?;
     m.add_class::<BonkVecEnv>()?;
+    m.add_class::<FootballVecEnv>()?;
     Ok(())
 }

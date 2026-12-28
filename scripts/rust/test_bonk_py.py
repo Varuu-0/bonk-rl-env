@@ -163,6 +163,65 @@ def benchmark() -> None:
             print(f"[BENCH] {label:<14} envs={n_envs:<3} threads={n_threads} steps={n_steps:<3} elapsed={elapsed:.3f}s SPS={sps:,.0f}")
 
 
+def test_football_vec_env() -> None:
+    assert bonk_py.FOOTBALL_OBS_DIM == 6
+    assert bonk_py.FOOTBALL_BALL_DIM == 4
+
+    n_envs = 8
+    env_a = bonk_py.FootballVecEnv(num_envs=n_envs, max_players=2, base_seed=7, auto_reset=True, num_threads=1)
+    env_b = bonk_py.FootballVecEnv(num_envs=n_envs, max_players=2, base_seed=7, auto_reset=True, num_threads=4)
+    obs_a0, ball_a0 = env_a.reset()
+    obs_b0, ball_b0 = env_b.reset()
+    assert obs_a0.shape == (n_envs, 2, 6) and ball_a0.shape == (n_envs, 4)
+    assert np.array_equal(obs_a0, obs_b0)
+    assert np.array_equal(ball_a0, ball_b0)
+
+    obs_buf = np.empty((n_envs, 2, 6), dtype=np.float32)
+    ball_buf = np.empty((n_envs, 4), dtype=np.float32)
+    rew_buf = np.empty((n_envs, 2), dtype=np.float32)
+    done_buf = np.empty((n_envs,), dtype=np.bool_)
+
+    rng = np.random.default_rng(123)
+    for _ in range(200):
+        acts = rng.integers(0, 64, size=(n_envs, 2), dtype=np.uint8)
+        oa, ba, ra, da = env_a.step(acts)
+        env_b.step_into(acts, obs_buf, ball_buf, rew_buf, done_buf)
+        assert np.array_equal(oa, obs_buf)
+        assert np.array_equal(ba, ball_buf)
+        assert np.array_equal(ra, rew_buf)
+        assert np.array_equal(da, done_buf)
+
+    # Validation check
+    try:
+        bonk_py.FootballVecEnv(num_envs=4, max_players=1)
+        raise AssertionError("expected ValueError for max_players < 2")
+    except ValueError:
+        pass
+
+    print("[PASS] FootballVecEnv step() vs step_into() (1T vs 4T Rayon): 200 steps bit-identical")
+
+    # Quick Football SPS benchmark
+    for n_envs, n_threads, n_steps in [(64, 1, 500), (256, 8, 250)]:
+        env = bonk_py.FootballVecEnv(num_envs=n_envs, max_players=2, base_seed=1, num_threads=n_threads)
+        env.reset()
+        obs_b = np.empty((n_envs, 2, 6), dtype=np.float32)
+        ball_b = np.empty((n_envs, 4), dtype=np.float32)
+        rew_b = np.empty((n_envs, 2), dtype=np.float32)
+        done_b = np.empty((n_envs,), dtype=np.bool_)
+        acts = np.zeros((n_envs, 2), dtype=np.uint8)
+        acts[:, 0] = 2 | 16
+        acts[:, 1] = 1 | 16
+        for _ in range(10):
+            env.step_into(acts, obs_b, ball_b, rew_b, done_b)
+        t0 = time.perf_counter()
+        for _ in range(n_steps):
+            env.step_into(acts, obs_b, ball_b, rew_b, done_b)
+        elapsed = time.perf_counter() - t0
+        sps = (n_envs * n_steps) / elapsed
+        print(f"[BENCH] {'football_f':<14} envs={n_envs:<3} threads={n_threads} steps={n_steps:<3} elapsed={elapsed:.3f}s SPS={sps:,.0f}")
+
+
 if __name__ == "__main__":
     test_parity_and_api()
+    test_football_vec_env()
     benchmark()
