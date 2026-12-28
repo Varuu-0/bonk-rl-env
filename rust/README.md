@@ -203,8 +203,9 @@ const batch = vec.step(new Uint8Array(256 * 2));
 ## Commands
 
 ```powershell
-# 1. Zero-setup console TUI benchmark (1T / 4T / 8T, embedded arenas)
+# 1. Zero-setup console TUI benchmark (median of 3 passes, embedded arenas incl. heavy_97fx)
 cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example bench --release
+# Flags: -- --steps=N --passes=N --threads=1,4,8,16 --random-movement --no-color
 
 # 2. Type-check and run unit + pinned fixture parity suites (16/16)
 cargo check --manifest-path rust/Cargo.toml --workspace --all-targets --release

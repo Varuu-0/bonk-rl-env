@@ -1,4 +1,4 @@
-//! Zero-setup pure-Rust console TUI benchmark for 1T / 4T / 8T throughput.
+//! Zero-setup pure-Rust console TUI benchmark for configurable thread tiers (default: 1T / 4T / 8T).
 //!
 //! All arenas are embedded directly via `include_str!` — no Python, Node.js, or external
 //! files required. Clone the repo and run:
@@ -6,12 +6,16 @@
 //!   cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example bench --release
 //!
 //! Optional flags:
-//!   --steps=<N>    total steps per (scenario, thread_count) run (default: 120000)
-//!   --no-color     disable ANSI colors
+//!   --steps=<N>         total steps per pass (default: 120000)
+//!   --passes=<N>        passes per (scenario, thread) to compute median ±% (default: 3)
+//!   --threads=1,4,8     comma-separated thread tiers (default: 1,4,8)
+//!   --random-movement   use realistic 1–24 tick random press+hold chords
+//!   --no-color          disable ANSI colors (also respects NO_COLOR and non-TTY stdout)
 
 use std::collections::HashMap;
 use std::env;
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
+use std::process::Command;
 use std::thread;
 use std::time::Instant;
 
@@ -24,10 +28,10 @@ use bonk_core::spawns::NativeTeam;
 const ARENA_SIMPLE: &str = include_str!("bench_arenas/simple.json");
 const ARENA_GRAPPLE: &str = include_str!("bench_arenas/grapple.json");
 const ARENA_WDB: &str = include_str!("bench_arenas/wdb.json");
+const ARENA_HEAVY: &str = include_str!("bench_arenas/heavy.json");
 
-const THREAD_TIERS: [usize; 3] = [1, 4, 8];
 const DEFAULT_STEPS: usize = 120_000;
-const INNER_WIDTH: usize = 92;
+const DEFAULT_PASSES: usize = 3;
 
 struct Palette {
     reset: &'static str,
@@ -107,10 +111,25 @@ struct Scenario {
     kind: BenchKind,
 }
 
+struct TierStat {
+    median_sps: f64,
+    spread_pct: f64,
+}
+
 struct BenchResult {
     name: &'static str,
     mode_tag: &'static str,
-    sps: [f64; 3], // 1T, 4T, 8T
+    stats: Vec<TierStat>,
+}
+
+fn git_short_commit() -> String {
+    let out = Command::new("git")
+        .args(["rev-parse", "--short", "HEAD"])
+        .output();
+    match out {
+        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).trim().to_string(),
+        _ => "unknown".to_string(),
+    }
 }
 
 fn fmt_num(n: u64) -> String {
@@ -125,12 +144,49 @@ fn fmt_num(n: u64) -> String {
     out
 }
 
+#[inline]
+fn next_actions(
+    random_movement: bool,
+    rng: &mut Rng,
+    acts: &mut [u8; 2],
+    hold: &mut [i32; 2],
+    max_mask: u8,
+    tick: usize,
+) {
+    if random_movement {
+        for i in 0..2 {
+            if hold[i] <= 0 {
+                let r = rng.next_u32();
+                acts[i] = (r as u8) & max_mask;
+                hold[i] = 1 + ((r >> 12) % 24) as i32;
+            }
+            hold[i] -= 1;
+        }
+    } else {
+        // Deterministic alternating movement chord for repeatable baseline checks.
+        let phase = (tick / 30) % 4;
+        acts[0] = match phase {
+            0 => 2,
+            1 => 2 | 4,
+            2 => 1,
+            _ => 1 | (max_mask & 32),
+        };
+        acts[1] = match phase {
+            0 => 1,
+            1 => 1 | (max_mask & 32),
+            2 => 2,
+            _ => 2 | 4,
+        };
+    }
+}
+
 fn run_classic_worker(
     arena: SessionArena,
     mode: ClassicMode,
     teams: bool,
     steps: usize,
     base_seed: u64,
+    random_movement: bool,
 ) -> f64 {
     let players = if teams {
         vec![
@@ -164,16 +220,8 @@ fn run_classic_worker(
     let mut acts = [0u8; 2];
     let mut hold = [0i32; 2];
 
-    // Warmup
-    for _ in 0..200 {
-        for i in 0..2 {
-            if hold[i] <= 0 {
-                let r = rng.next_u32();
-                acts[i] = (r as u8) & max_mask;
-                hold[i] = 1 + ((r >> 12) % 24) as i32;
-            }
-            hold[i] -= 1;
-        }
+    for t in 0..200 {
+        next_actions(random_movement, &mut rng, &mut acts, &mut hold, max_mask, t);
         session.step_compact(&acts, &mut deaths).expect("warmup step");
         if session.match_complete() {
             seed = seed.wrapping_add(1);
@@ -182,15 +230,8 @@ fn run_classic_worker(
     }
 
     let t0 = Instant::now();
-    for _ in 0..steps {
-        for i in 0..2 {
-            if hold[i] <= 0 {
-                let r = rng.next_u32();
-                acts[i] = (r as u8) & max_mask;
-                hold[i] = 1 + ((r >> 12) % 24) as i32;
-            }
-            hold[i] -= 1;
-        }
+    for t in 0..steps {
+        next_actions(random_movement, &mut rng, &mut acts, &mut hold, max_mask, t);
         session.step_compact(&acts, &mut deaths).expect("step");
         if session.match_complete() {
             seed = seed.wrapping_add(1);
@@ -201,7 +242,7 @@ fn run_classic_worker(
     steps as f64 / dt
 }
 
-fn run_football_worker(steps: usize, seed: u32) -> f64 {
+fn run_football_worker(steps: usize, seed: u32, random_movement: bool) -> f64 {
     let players = vec![
         Some(FootballPlayer { id: 0, team: 2 }),
         Some(FootballPlayer { id: 1, team: 3 }),
@@ -213,16 +254,8 @@ fn run_football_worker(steps: usize, seed: u32) -> f64 {
     let mut hold = [0i32; 2];
     let mut inputs = HashMap::with_capacity(2);
 
-    // Warmup
-    for _ in 0..200 {
-        for i in 0..2 {
-            if hold[i] <= 0 {
-                let r = rng.next_u32();
-                acts[i] = (r as u8) & 63;
-                hold[i] = 1 + ((r >> 12) % 24) as i32;
-            }
-            hold[i] -= 1;
-        }
+    for t in 0..200 {
+        next_actions(random_movement, &mut rng, &mut acts, &mut hold, 63, t);
         inputs.clear();
         inputs.insert(0usize, FootballInput::from_bits(acts[0]));
         inputs.insert(1usize, FootballInput::from_bits(acts[1]));
@@ -230,15 +263,8 @@ fn run_football_worker(steps: usize, seed: u32) -> f64 {
     }
 
     let t0 = Instant::now();
-    for _ in 0..steps {
-        for i in 0..2 {
-            if hold[i] <= 0 {
-                let r = rng.next_u32();
-                acts[i] = (r as u8) & 63;
-                hold[i] = 1 + ((r >> 12) % 24) as i32;
-            }
-            hold[i] -= 1;
-        }
+    for t in 0..steps {
+        next_actions(random_movement, &mut rng, &mut acts, &mut hold, 63, t);
         inputs.clear();
         inputs.insert(0usize, FootballInput::from_bits(acts[0]));
         inputs.insert(1usize, FootballInput::from_bits(acts[1]));
@@ -248,9 +274,16 @@ fn run_football_worker(steps: usize, seed: u32) -> f64 {
     steps as f64 / dt
 }
 
-fn bench_scenario_threads(scenario: &Scenario, threads: usize, total_steps: usize) -> f64 {
+fn bench_once(
+    scenario: &Scenario,
+    threads: usize,
+    total_steps: usize,
+    pass_idx: usize,
+    random_movement: bool,
+) -> f64 {
     let base = total_steps / threads;
     let rem = total_steps - base * threads;
+    let pass_seed = 4242 + pass_idx as u64 * 7919;
 
     let t0 = Instant::now();
     match scenario.kind {
@@ -261,14 +294,14 @@ fn bench_scenario_threads(scenario: &Scenario, threads: usize, total_steps: usiz
         } => {
             let parsed = arena_json::parse_session_arena_json(arena_json).expect("parse embedded arena");
             if threads == 1 {
-                return run_classic_worker(parsed, mode, teams, total_steps, 4242);
+                return run_classic_worker(parsed, mode, teams, total_steps, pass_seed, random_movement);
             }
             let handles: Vec<_> = (0..threads)
                 .map(|i| {
                     let a = parsed.clone();
                     let s = base + usize::from(i == threads - 1) * rem;
                     thread::spawn(move || {
-                        run_classic_worker(a, mode, teams, s, 4242 + i as u64 * 997)
+                        run_classic_worker(a, mode, teams, s, pass_seed + i as u64 * 997, random_movement)
                     })
                 })
                 .collect();
@@ -278,12 +311,14 @@ fn bench_scenario_threads(scenario: &Scenario, threads: usize, total_steps: usiz
         }
         BenchKind::Football => {
             if threads == 1 {
-                return run_football_worker(total_steps, 4242);
+                return run_football_worker(total_steps, pass_seed as u32, random_movement);
             }
             let handles: Vec<_> = (0..threads)
                 .map(|i| {
                     let s = base + usize::from(i == threads - 1) * rem;
-                    thread::spawn(move || run_football_worker(s, 4242 + i as u32 * 997))
+                    thread::spawn(move || {
+                        run_football_worker(s, (pass_seed as u32) + i as u32 * 997, random_movement)
+                    })
                 })
                 .collect();
             for h in handles {
@@ -295,6 +330,32 @@ fn bench_scenario_threads(scenario: &Scenario, threads: usize, total_steps: usiz
     total_steps as f64 / elapsed
 }
 
+fn bench_median(
+    scenario: &Scenario,
+    threads: usize,
+    total_steps: usize,
+    passes: usize,
+    random_movement: bool,
+) -> TierStat {
+    let mut samples = Vec::with_capacity(passes);
+    for p_idx in 0..passes {
+        samples.push(bench_once(scenario, threads, total_steps, p_idx, random_movement));
+    }
+    samples.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let median_sps = samples[samples.len() / 2];
+    let min_v = samples[0];
+    let max_v = samples[samples.len() - 1];
+    let spread_pct = if median_sps > 0.0 {
+        50.0 * (max_v - min_v) / median_sps
+    } else {
+        0.0
+    };
+    TierStat {
+        median_sps,
+        spread_pct,
+    }
+}
+
 fn draw_bar(value: f64, max_val: f64, width: usize) -> String {
     if max_val <= 0.0 || width == 0 {
         return String::new();
@@ -303,11 +364,7 @@ fn draw_bar(value: f64, max_val: f64, width: usize) -> String {
     let filled = (frac * width as f64).round() as usize;
     let mut s = String::with_capacity(width * 3);
     for i in 0..width {
-        if i < filled {
-            s.push('█');
-        } else {
-            s.push('░');
-        }
+        s.push(if i < filled { '█' } else { '░' });
     }
     s
 }
@@ -316,24 +373,60 @@ fn line(ch: &str, n: usize) -> String {
     ch.repeat(n)
 }
 
+fn pad_box(content: &str, width: usize) -> String {
+    let len = content.chars().count();
+    if len >= width {
+        content.chars().take(width).collect()
+    } else {
+        format!("{content}{}", " ".repeat(width - len))
+    }
+}
+
 fn main() {
     let args: Vec<String> = env::args().collect();
+    let is_tty = io::stdout().is_terminal();
     let mut steps_per_run = DEFAULT_STEPS;
-    let mut use_color = env::var_os("NO_COLOR").is_none();
+    let mut passes = DEFAULT_PASSES;
+    let mut thread_tiers: Vec<usize> = vec![1, 4, 8];
+    let mut random_movement = false;
+    let mut use_color = is_tty && env::var_os("NO_COLOR").is_none();
 
     for arg in &args[1..] {
         if let Some(v) = arg.strip_prefix("--steps=") {
-            steps_per_run = v.parse().expect("invalid --steps value");
+            steps_per_run = v.parse::<usize>().expect("invalid --steps value").max(1);
+        } else if let Some(v) = arg.strip_prefix("--passes=") {
+            passes = v.parse::<usize>().expect("invalid --passes value").max(1);
+        } else if let Some(v) = arg.strip_prefix("--threads=") {
+            let parsed: Vec<usize> = v
+                .split(',')
+                .filter(|s| !s.trim().is_empty())
+                .map(|s| s.trim().parse::<usize>().expect("invalid --threads value").max(1))
+                .collect();
+            assert!(!parsed.is_empty(), "--threads must list at least one thread count");
+            thread_tiers = parsed;
+        } else if arg == "--random-movement" {
+            random_movement = true;
         } else if arg == "--no-color" {
             use_color = false;
         } else if arg == "--help" || arg == "-h" {
-            println!("Usage: cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example bench --release [-- --steps=N --no-color]");
+            println!("Usage: cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example bench --release [-- OPTIONS]");
+            println!("Options:");
+            println!("  --steps=<N>         steps per pass (default: {DEFAULT_STEPS})");
+            println!("  --passes=<N>        median passes per tier (default: {DEFAULT_PASSES})");
+            println!("  --threads=1,4,8     comma-separated thread counts (default: 1,4,8)");
+            println!("  --random-movement   use 1-24 tick random press+hold chords");
+            println!("  --no-color          disable ANSI colors");
             return;
         }
     }
 
     let p = Palette::new(use_color);
     let logical = thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+    let commit = git_short_commit();
+    let max_tier = *thread_tiers.last().unwrap();
+
+    // Dynamic inner width so every thread tier fits with crisp right borders.
+    let inner_width = (1 + 13 + 1 + 4 + 1 + 9 + thread_tiers.len() * 19 + 1).max(94);
 
     let scenarios = [
         Scenario {
@@ -372,179 +465,189 @@ fn main() {
             kind: BenchKind::Classic { arena_json: ARENA_WDB, mode: ClassicMode::Grapple, teams: true },
         },
         Scenario {
+            name: "heavy_97fx",
+            mode_tag: "b",
+            kind: BenchKind::Classic { arena_json: ARENA_HEAVY, mode: ClassicMode::Classic, teams: false },
+        },
+        Scenario {
             name: "football_f",
             mode_tag: "f",
             kind: BenchKind::Football,
         },
     ];
 
-    let total_jobs = scenarios.len() * THREAD_TIERS.len();
+    let total_jobs = scenarios.len() * thread_tiers.len();
     let wall_t0 = Instant::now();
+    let tiers_label = thread_tiers
+        .iter()
+        .map(|t| format!("{t}T"))
+        .collect::<Vec<_>>()
+        .join(" / ");
+    let input_mode = if random_movement {
+        "random 1-24t hold"
+    } else {
+        "steady deterministic"
+    };
 
     println!();
-    println!("{}╭{}╮{}", p.cyan, line("─", INNER_WIDTH), p.reset);
-    let title = "BONK-CORE  ·  RUST PHYSICS BENCHMARK  (1T / 4T / 8T)";
+    println!("{}╭{}╮{}", p.cyan, line("─", inner_width), p.reset);
+    let title = format!("BONK-CORE · RUST PHYSICS BENCHMARK ({tiers_label}) · commit {commit}");
     println!(
         "{}│{}  {}{}{}{}│{}",
         p.cyan,
         p.reset,
         p.bold,
-        format!("{title:<w$}", w = INNER_WIDTH - 2),
+        pad_box(&title, inner_width - 2),
         p.reset,
         p.cyan,
         p.reset
     );
     let sub = format!(
-        "Zero-setup Rust · {} threads ({}-{}) · {} steps/run · 1-24t random hold",
+        "{}-thread host ({}-{}) · {} steps × {} passes (median) · {}",
         logical,
         env::consts::OS,
         env::consts::ARCH,
-        fmt_num(steps_per_run as u64)
+        fmt_num(steps_per_run as u64),
+        passes,
+        input_mode
     );
     println!(
         "{}│{}  {}{}{}{}│{}",
         p.cyan,
         p.reset,
         p.dim,
-        format!("{sub:<w$}", w = INNER_WIDTH - 2),
+        pad_box(&sub, inner_width - 2),
         p.reset,
         p.cyan,
         p.reset
     );
-    println!("{}╰{}╯{}", p.cyan, line("─", INNER_WIDTH), p.reset);
+    println!("{}╰{}╯{}", p.cyan, line("─", inner_width), p.reset);
     println!();
 
     let mut results = Vec::with_capacity(scenarios.len());
     let mut done_jobs = 0usize;
 
     for sc in &scenarios {
-        let mut sps = [0.0f64; 3];
-        for (ti, &threads) in THREAD_TIERS.iter().enumerate() {
-            let bar = draw_bar(done_jobs as f64, total_jobs as f64, 24);
-            print!(
-                "\r  {}[{}]{}  {}{:>2}/{:<2}{}  Running {}{:<13}{} @ {}{}T{} ...   ",
-                p.green,
-                bar,
-                p.reset,
-                p.dim,
-                done_jobs + 1,
-                total_jobs,
-                p.reset,
-                p.bold,
-                sc.name,
-                p.reset,
-                p.amber,
-                threads,
-                p.reset
-            );
-            let _ = io::stdout().flush();
-            sps[ti] = bench_scenario_threads(sc, threads, steps_per_run);
+        let mut stats = Vec::with_capacity(thread_tiers.len());
+        for &threads in &thread_tiers {
+            if is_tty {
+                let bar = draw_bar(done_jobs as f64, total_jobs as f64, 24);
+                print!(
+                    "\r  {}[{}]{}  {}{:>2}/{:<2}{}  Running {}{:<13}{} @ {}{}T{} ({} passes) ...   ",
+                    p.green,
+                    bar,
+                    p.reset,
+                    p.dim,
+                    done_jobs + 1,
+                    total_jobs,
+                    p.reset,
+                    p.bold,
+                    sc.name,
+                    p.reset,
+                    p.amber,
+                    threads,
+                    p.reset,
+                    passes
+                );
+                let _ = io::stdout().flush();
+            }
+            stats.push(bench_median(sc, threads, steps_per_run, passes, random_movement));
             done_jobs += 1;
         }
         results.push(BenchResult {
             name: sc.name,
             mode_tag: sc.mode_tag,
-            sps,
+            stats,
         });
     }
-    print!("\r{}\r", line(" ", 86));
-    let _ = io::stdout().flush();
+    if is_tty {
+        print!("\r{}\r", line(" ", inner_width));
+        let _ = io::stdout().flush();
+    }
 
-    // Results table
-    println!("{}╭{}╮{}", p.gray, line("─", INNER_WIDTH), p.reset);
+    // Build header row dynamically
+    let mut header = format!(" {:<13} {:<4} {:>9}", "SCENARIO", "MODE", "us/step");
+    for &t in &thread_tiers {
+        let lbl = format!("{t}T SPS (±%)");
+        header.push_str(&format!(" {:>18}", lbl));
+    }
+    println!("{}╭{}╮{}", p.gray, line("─", inner_width), p.reset);
     println!(
-        "{}│{} {}{:<13} {:<5} {:>12} {:>12} {:>7} {:>12} {:>7} {:>13}{} {}│{}",
+        "{}│{}{}{}{}{}│{}",
         p.gray,
         p.reset,
         p.bold,
-        "SCENARIO",
-        "MODE",
-        "1T SPS",
-        "4T SPS",
-        "SCALE",
-        "8T SPS",
-        "SCALE",
-        "30Hz GAMES",
+        pad_box(&header, inner_width),
         p.reset,
         p.gray,
         p.reset
     );
-    println!("{}├{}┤{}", p.gray, line("─", INNER_WIDTH), p.reset);
+    println!("{}├{}┤{}", p.gray, line("─", inner_width), p.reset);
 
-    let mut max_8t = 0.0f64;
-    let mut peak_1t = (0.0f64, "");
-    let mut peak_4t = (0.0f64, "");
-    let mut peak_8t = (0.0f64, "");
+    let mut max_top_sps = 0.0f64;
+    let mut peak_first = (0.0f64, "");
+    let mut peak_last = (0.0f64, "");
 
     for r in &results {
-        if r.sps[0] > peak_1t.0 {
-            peak_1t = (r.sps[0], r.name);
+        let first_sps = r.stats[0].median_sps;
+        let last_sps = r.stats.last().unwrap().median_sps;
+        if first_sps > peak_first.0 {
+            peak_first = (first_sps, r.name);
         }
-        if r.sps[1] > peak_4t.0 {
-            peak_4t = (r.sps[1], r.name);
+        if last_sps > peak_last.0 {
+            peak_last = (last_sps, r.name);
         }
-        if r.sps[2] > peak_8t.0 {
-            peak_8t = (r.sps[2], r.name);
-        }
-        max_8t = max_8t.max(r.sps[2]);
+        max_top_sps = max_top_sps.max(last_sps);
 
-        let s4 = if r.sps[0] > 0.0 { r.sps[1] / r.sps[0] } else { 0.0 };
-        let s8 = if r.sps[0] > 0.0 { r.sps[2] / r.sps[0] } else { 0.0 };
-        let games_30hz = (r.sps[2] / 30.0) as u64;
+        let us_per_step = if first_sps > 0.0 { 1_000_000.0 / first_sps } else { 0.0 };
+        let mut plain_row = format!(" {:<13} {:<4} {:>9.2}", r.name, r.mode_tag, us_per_step);
+        for st in &r.stats {
+            let cell = format!("{} ±{:>2.0}%", fmt_num(st.median_sps as u64), st.spread_pct.min(99.0));
+            plain_row.push_str(&format!(" {:>18}", cell));
+        }
 
-        println!(
-            "{}│{} {}{:<13}{} {}{:<5}{} {}{:>12}{} {}{:>12}{} {}{:>6.1}×{} {}{:>12}{} {}{:>6.1}×{} {}{:>13}{} {}│{}",
-            p.gray,
-            p.reset,
-            p.bold,
-            r.name,
-            p.reset,
-            p.magenta,
-            r.mode_tag,
-            p.reset,
-            p.blue,
-            fmt_num(r.sps[0] as u64),
-            p.reset,
-            p.cyan,
-            fmt_num(r.sps[1] as u64),
-            p.reset,
-            p.dim,
-            s4,
-            p.reset,
-            p.green,
-            fmt_num(r.sps[2] as u64),
-            p.reset,
-            p.amber,
-            s8,
-            p.reset,
-            p.orange,
-            fmt_num(games_30hz),
-            p.reset,
-            p.gray,
-            p.reset
-        );
+        if use_color {
+            print!(
+                "{}│{} {}{:<13}{} {}{:<4}{} {}{:>9.2}{}",
+                p.gray, p.reset, p.bold, r.name, p.reset, p.magenta, r.mode_tag, p.reset, p.blue, us_per_step, p.reset
+            );
+            for (ti, st) in r.stats.iter().enumerate() {
+                let col = if ti + 1 == r.stats.len() { p.green } else { p.cyan };
+                let cell = format!("{} ±{:>2.0}%", fmt_num(st.median_sps as u64), st.spread_pct.min(99.0));
+                print!(" {}{:>18}{}", col, cell, p.reset);
+            }
+            let used = plain_row.chars().count();
+            if used < inner_width {
+                print!("{}", " ".repeat(inner_width - used));
+            }
+            println!("{}│{}", p.gray, p.reset);
+        } else {
+            println!("{}│{}{}│{}", p.gray, pad_box(&plain_row, inner_width), p.gray, p.reset);
+        }
     }
-    println!("{}╰{}╯{}", p.gray, line("─", INNER_WIDTH), p.reset);
+    println!("{}╰{}╯{}", p.gray, line("─", inner_width), p.reset);
     println!();
 
-    // Horizontal 8T bar chart
+    // Horizontal bar chart for the highest thread tier
     println!(
-        "  {}{}8-Thread Throughput Comparison (steps / sec){}",
-        p.bold, p.cyan, p.reset
+        "  {}{}{}-Thread Median Throughput (steps / sec & 30Hz games){}",
+        p.bold, p.cyan, max_tier, p.reset
     );
     println!();
-    let bar_w = 46usize;
+    let bar_w = 42usize;
     for r in &results {
-        let bar = draw_bar(r.sps[2], max_8t, bar_w);
-        let col = if r.sps[2] >= max_8t * 0.8 {
+        let top = r.stats.last().unwrap().median_sps;
+        let games = (top / 30.0) as u64;
+        let bar = draw_bar(top, max_top_sps, bar_w);
+        let col = if top >= max_top_sps * 0.8 {
             p.green
-        } else if r.sps[2] >= max_8t * 0.55 {
+        } else if top >= max_top_sps * 0.45 {
             p.cyan
         } else {
             p.amber
         };
         println!(
-            "  {}{:<13}{} {}{}{}  {}{:>10}{} SPS",
+            "  {}{:<13}{} {}{}{}  {}{:>10}{} SPS  {}({:>7} games){}",
             p.bold,
             r.name,
             p.reset,
@@ -552,52 +655,53 @@ fn main() {
             bar,
             p.reset,
             col,
-            fmt_num(r.sps[2] as u64),
+            fmt_num(top as u64),
+            p.reset,
+            p.orange,
+            fmt_num(games),
             p.reset
         );
     }
 
-    let total_steps = (total_jobs * steps_per_run) as u64;
+    let total_steps = (total_jobs * passes * steps_per_run) as u64;
     let wall = wall_t0.elapsed().as_secs_f64();
     println!();
-    println!("{}╭{}╮{}", p.green, line("─", INNER_WIDTH), p.reset);
-    let mut summary = format!(
-        "Peak 1T: {} ({}) · 4T: {} ({}) · 8T: {} ({})",
-        fmt_num(peak_1t.0 as u64),
-        peak_1t.1,
-        fmt_num(peak_4t.0 as u64),
-        peak_4t.1,
-        fmt_num(peak_8t.0 as u64),
-        peak_8t.1
-    );
-    if summary.chars().count() > INNER_WIDTH - 2 {
-        summary = summary.chars().take(INNER_WIDTH - 2).collect();
-    }
-    println!(
-        "{}│{}  {}{}{}{}│{}",
-        p.green,
-        p.reset,
-        p.bold,
-        format!("{summary:<w$}", w = INNER_WIDTH - 2),
-        p.reset,
-        p.green,
-        p.reset
-    );
-    let meta = format!(
-        "Total: {} steps benchmarked in {:.2}s  ·  Pure f64, 0 unsafe, 0-bit parity",
-        fmt_num(total_steps),
+    println!("{}╭{}╮{}", p.green, line("─", inner_width), p.reset);
+    let total_m = total_steps as f64 / 1_000_000.0;
+    let summary = format!(
+        "{}T peak: {} ({}) · {}T peak: {} ({}) · {:.2}M steps / {:.2}s",
+        thread_tiers[0],
+        fmt_num(peak_first.0 as u64),
+        peak_first.1,
+        max_tier,
+        fmt_num(peak_last.0 as u64),
+        peak_last.1,
+        total_m,
         wall
     );
     println!(
         "{}│{}  {}{}{}{}│{}",
         p.green,
         p.reset,
-        p.dim,
-        format!("{meta:<w$}", w = INNER_WIDTH - 2),
+        p.bold,
+        pad_box(&summary, inner_width - 2),
         p.reset,
         p.green,
         p.reset
     );
-    println!("{}╰{}╯{}", p.green, line("─", INNER_WIDTH), p.reset);
+    let meta = format!(
+        "Pure IEEE-754 f64 · 0 unsafe · 0-bit parity · commit {commit} · {input_mode}"
+    );
+    println!(
+        "{}│{}  {}{}{}{}│{}",
+        p.green,
+        p.reset,
+        p.dim,
+        pad_box(&meta, inner_width - 2),
+        p.reset,
+        p.green,
+        p.reset
+    );
+    println!("{}╰{}╯{}", p.green, line("─", inner_width), p.reset);
     println!();
 }
