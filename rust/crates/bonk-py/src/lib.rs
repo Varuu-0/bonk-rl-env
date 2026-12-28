@@ -34,6 +34,35 @@ struct EnvSlot {
     seed: u64,
     ticks: u64,
     death_buf: Vec<usize>,
+    rng_state: u32,
+    cur_actions: Vec<u8>,
+    hold_rem: Vec<i32>,
+}
+
+#[inline]
+fn xorshift32(state: &mut u32) -> u32 {
+    let mut x = *state;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    *state = if x == 0 { 0x9e37_79b9 } else { x };
+    *state
+}
+
+fn sample_random_actions(slot: &mut EnvSlot, max_mask: u8, hold_max: u32) {
+    let hold_cap = hold_max.max(1);
+    for i in 0..slot.cur_actions.len() {
+        if slot.hold_rem[i] <= 0 {
+            let r = xorshift32(&mut slot.rng_state);
+            slot.cur_actions[i] = (r as u8) & max_mask;
+            slot.hold_rem[i] = if hold_max == 0 {
+                1
+            } else {
+                1 + ((r >> 12) % hold_cap) as i32
+            };
+        }
+        slot.hold_rem[i] -= 1;
+    }
 }
 
 fn write_discs_obs(
@@ -246,12 +275,19 @@ impl BonkVecEnv {
             _ => None,
         };
         let envs = (0..num_envs)
-            .map(|i| EnvSlot {
-                session: None,
-                map_index: 0,
-                seed: base_seed.wrapping_add(i as u64) & (u32::MAX as u64),
-                ticks: 0,
-                death_buf: Vec::with_capacity(max_players),
+            .map(|i| {
+                let seed = base_seed.wrapping_add(i as u64) & (u32::MAX as u64);
+                let rng_init = ((seed as u32) ^ 0x9e37_79b9).max(1);
+                EnvSlot {
+                    session: None,
+                    map_index: 0,
+                    seed,
+                    ticks: 0,
+                    death_buf: Vec::with_capacity(max_players),
+                    rng_state: rng_init,
+                    cur_actions: vec![0u8; max_players],
+                    hold_rem: vec![0i32; max_players],
+                }
             })
             .collect();
         Ok(Self {
@@ -369,12 +405,16 @@ impl BonkVecEnv {
                 seed,
             )
             .map_err(PyValueError::new_err)?;
+            let rng_init = ((seed as u32) ^ 0x9e37_79b9).max(1);
             self.envs[env_id] = EnvSlot {
                 session: Some(session),
                 map_index: map_idx,
                 seed,
                 ticks: 0,
                 death_buf: Vec::with_capacity(self.max_players),
+                rng_state: rng_init,
+                cur_actions: vec![0u8; self.max_players],
+                hold_rem: vec![0i32; self.max_players],
             };
         }
 
@@ -496,6 +536,171 @@ impl BonkVecEnv {
             done_slice,
             alive_slice,
         )
+    }
+
+    /// Step all environments in parallel using fast in-Rust xorshift32 press+hold actions
+    /// (zero per-tick Python RNG overhead). If `actions_out` is provided, writes the sampled
+    /// action bytes into it for logging or imitation recording.
+    #[pyo3(signature = (obs_out, rewards_out, dones_out, alive_out, hold_max=24, actions_out=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn step_random_into<'py>(
+        &mut self,
+        py: Python<'py>,
+        mut obs_out: PyReadwriteArray3<'py, f32>,
+        mut rewards_out: PyReadwriteArray2<'py, f32>,
+        mut dones_out: PyReadwriteArray1<'py, bool>,
+        mut alive_out: PyReadwriteArray2<'py, bool>,
+        hold_max: u32,
+        mut actions_out: Option<PyReadwriteArray2<'py, u8>>,
+    ) -> PyResult<()> {
+        if self.maps.is_empty() {
+            return Err(PyValueError::new_err(
+                "no maps loaded; call load_maps() first",
+            ));
+        }
+        if obs_out.shape() != [self.num_envs, self.max_players, OBS_DIM] {
+            return Err(PyValueError::new_err("invalid obs_out shape"));
+        }
+        if rewards_out.shape() != [self.num_envs, self.max_players] {
+            return Err(PyValueError::new_err("invalid rewards_out shape"));
+        }
+        if dones_out.shape() != [self.num_envs] {
+            return Err(PyValueError::new_err("invalid dones_out shape"));
+        }
+        if alive_out.shape() != [self.num_envs, self.max_players] {
+            return Err(PyValueError::new_err("invalid alive_out shape"));
+        }
+        if let Some(ref act_arr) = actions_out {
+            if act_arr.shape() != [self.num_envs, self.max_players] {
+                return Err(PyValueError::new_err("invalid actions_out shape"));
+            }
+        }
+
+        let obs = obs_out
+            .as_slice_mut()
+            .map_err(|_| PyValueError::new_err("obs_out must be contiguous C-order float32"))?;
+        let rew = rewards_out
+            .as_slice_mut()
+            .map_err(|_| PyValueError::new_err("rewards_out must be contiguous C-order float32"))?;
+        let done = dones_out
+            .as_slice_mut()
+            .map_err(|_| PyValueError::new_err("dones_out must be contiguous C-order bool"))?;
+        let alive = alive_out
+            .as_slice_mut()
+            .map_err(|_| PyValueError::new_err("alive_out must be contiguous C-order bool"))?;
+        let mut act_slice = match actions_out.as_mut() {
+            Some(a) => Some(
+                a.as_slice_mut()
+                    .map_err(|_| PyValueError::new_err("actions_out must be contiguous C-order uint8"))?,
+            ),
+            None => None,
+        };
+
+        let max_p = self.max_players;
+        let obs_stride = max_p * OBS_DIM;
+        let mode = self.mode;
+        let max_mask: u8 = if matches!(mode, ClassicMode::Grapple | ClassicMode::Arrow | ClassicMode::ArrowDeath) {
+            63
+        } else {
+            31
+        };
+        let teams_enabled = self.teams_enabled;
+        let rounds_to_win = self.rounds_to_win;
+        let countdown_ticks = self.countdown_ticks;
+        let auto_reset = self.auto_reset;
+        let maps = Arc::clone(&self.maps);
+        let envs = &mut self.envs;
+        let pool = self.pool.as_ref();
+
+        let err: Option<String> = py.detach(|| {
+            let mut run = || {
+                match act_slice.as_deref_mut() {
+                    Some(acts_buf) => envs
+                        .par_iter_mut()
+                        .zip(acts_buf.par_chunks_exact_mut(max_p))
+                        .zip(obs.par_chunks_exact_mut(obs_stride))
+                        .zip(rew.par_chunks_exact_mut(max_p))
+                        .zip(done.par_iter_mut())
+                        .zip(alive.par_chunks_exact_mut(max_p))
+                        .try_for_each(|(((((slot, act_row), obs_row), rew_row), done_out), alive_row)| {
+                            sample_random_actions(slot, max_mask, hold_max);
+                            act_row.copy_from_slice(&slot.cur_actions);
+                            step_one_env(
+                                slot,
+                                &maps,
+                                act_row,
+                                max_p,
+                                mode,
+                                teams_enabled,
+                                rounds_to_win,
+                                countdown_ticks,
+                                auto_reset,
+                                obs_row,
+                                rew_row,
+                                done_out,
+                                alive_row,
+                            )
+                        }),
+                    None => envs
+                        .par_iter_mut()
+                        .zip(obs.par_chunks_exact_mut(obs_stride))
+                        .zip(rew.par_chunks_exact_mut(max_p))
+                        .zip(done.par_iter_mut())
+                        .zip(alive.par_chunks_exact_mut(max_p))
+                        .try_for_each(|((((slot, obs_row), rew_row), done_out), alive_row)| {
+                            sample_random_actions(slot, max_mask, hold_max);
+                            let mut local_acts = [0u8; 16];
+                            let acts_slice = if max_p <= 16 {
+                                local_acts[..max_p].copy_from_slice(&slot.cur_actions);
+                                &local_acts[..max_p]
+                            } else {
+                                // Fallback for unusually large player counts.
+                                let v = slot.cur_actions.clone();
+                                return step_one_env(
+                                    slot,
+                                    &maps,
+                                    &v,
+                                    max_p,
+                                    mode,
+                                    teams_enabled,
+                                    rounds_to_win,
+                                    countdown_ticks,
+                                    auto_reset,
+                                    obs_row,
+                                    rew_row,
+                                    done_out,
+                                    alive_row,
+                                );
+                            };
+                            step_one_env(
+                                slot,
+                                &maps,
+                                acts_slice,
+                                max_p,
+                                mode,
+                                teams_enabled,
+                                rounds_to_win,
+                                countdown_ticks,
+                                auto_reset,
+                                obs_row,
+                                rew_row,
+                                done_out,
+                                alive_row,
+                            )
+                        }),
+                }
+            };
+            let result = match pool {
+                Some(p) => p.install(run),
+                None => run(),
+            };
+            result.err()
+        });
+
+        match err {
+            Some(msg) => Err(PyValueError::new_err(msg)),
+            None => Ok(()),
+        }
     }
 
     fn tick_counts<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<u64>> {
