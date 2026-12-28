@@ -1,0 +1,17 @@
+[package]
+name = "bonk-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = []
+json = ["dep:serde_json"]
+
+[dependencies]
+bonk-box2d = { path = "../bonk-box2d" }
+serde_json = { version = "1.0.157", optional = true }
+
+[[example]]
+name = "stress_72m"
+required-features = ["json"]
