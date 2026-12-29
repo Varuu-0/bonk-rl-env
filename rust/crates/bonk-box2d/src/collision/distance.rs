@@ -375,6 +375,40 @@ pub fn distance_ref(
     xf_b: &Transform,
     use_radii: bool,
 ) {
+    // Analytic bit-exact fast path for circle-vs-circle (1 vertex each).
+    if proxy_a.vertices.len() == 1 && proxy_b.vertices.len() == 1 {
+        let mut pa = mul_x(xf_a, proxy_a.vertices[0]);
+        let mut pb = mul_x(xf_b, proxy_b.vertices[0]);
+        let mut dist = distance_squared(pa, pb).sqrt();
+        cache.count = 1;
+        cache.index_a = [0; 3];
+        cache.index_b = [0; 3];
+        cache.metric = 0.0;
+        output.iterations = 0;
+        if use_radii {
+            let ra = proxy_a.m_radius;
+            let rb = proxy_b.m_radius;
+            if dist > ra + rb && dist > f64::MIN_POSITIVE {
+                dist -= ra + rb;
+                let mut normal = Vec2::new(pb.x - pa.x, pb.y - pa.y);
+                normal.normalize();
+                pa.x += ra * normal.x;
+                pa.y += ra * normal.y;
+                pb.x -= rb * normal.x;
+                pb.y -= rb * normal.y;
+            } else {
+                let mid = Vec2::new(0.5 * (pa.x + pb.x), 0.5 * (pa.y + pb.y));
+                pa = mid;
+                pb = mid;
+                dist = 0.0;
+            }
+        }
+        output.point_a = pa;
+        output.point_b = pb;
+        output.distance = dist;
+        return;
+    }
+
     let mut simplex = Simplex::default();
     simplex.read_cache(cache, proxy_a, xf_a, proxy_b, xf_b);
 

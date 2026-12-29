@@ -355,6 +355,13 @@ impl Mat22 {
     /// Matches `b2Mat22.prototype.Set` (`src/vendor/box2d.ts:3793-3801`), using SafeTrig.
     #[inline]
     pub fn set_angle(&mut self, angle: f64) {
+        if angle.to_bits() == 0 {
+            self.col1.x = 1.0;
+            self.col2.x = -0.0;
+            self.col1.y = 0.0;
+            self.col2.y = 1.0;
+            return;
+        }
         let c = safe_cos(angle);
         let s = safe_sin(angle);
         self.col1.x = c;
