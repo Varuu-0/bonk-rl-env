@@ -121,6 +121,14 @@ The Rust port runs **13×–34× faster** than TypeScript on a single thread. Th
 In a live multi-game 30 Hz stress test (pooled `Arc<CompiledMap>` + 1 reusable world per worker thread, 2 moving players + observations + auto-resets), **16 threads** hold **65,536+ live games** on `simple_b` (`10.3 ms/tick`, peak **`9.84M SPS`** at 8k games), **32,768 games** on `wdb_sp_teams` (`20.0 ms/tick`), **16,384 games** on `heavy_97fx` (0-bit exact, `22.2 ms/tick`), and **65,536 games** on `heavy_97fx` with opt-in `rl_fast_cull` (`28.1 ms/tick`).
 
 <p align="center">
+  <img src="docs/assets/perf-bench-tui.svg" alt="Pure-Rust Benchmark Median Throughput (8T)" width="820" />
+</p>
+
+<p align="center">
+  <img src="docs/assets/perf-live-30hz.svg" alt="Pooled VecEnv 4,096-Game Throughput and Live 30 Hz Capacity" width="820" />
+</p>
+
+<p align="center">
   <img src="docs/assets/perf-single-thread.svg" alt="Single-Thread Optimization Progression" width="820" />
 </p>
 

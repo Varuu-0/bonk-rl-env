@@ -113,7 +113,7 @@ Measured in Node.js with identical seeded inputs (`Rust` via `bonk_napi`, includ
   <img src="../docs/assets/perf-bench-tui.svg" alt="Pure-Rust Benchmark Median Throughput (8T)" width="820" />
 </p>
 
-<sub>Auto-generated from <code>docs/assets/bench-latest.json</code> · 120,000 steps × 5 passes (median) · random 1-24t hold · 32-thread windows-x86_64 · commit <code>unknown</code></sub>
+<sub>Auto-generated from <code>docs/assets/bench-latest.json</code> · 120,000 steps × 5 passes (median) · random 1-24t hold · 32-thread windows-x86_64 · commit <code>9ff133d</code></sub>
 
 | Scenario | Mode | Map | µs/step | 1T SPS (±%) | 4T SPS (±%) | 8T SPS (±%) |
 | :--- | :---: | :--- | ---: | ---: | ---: | ---: |
@@ -131,6 +131,10 @@ Measured in Node.js with identical seeded inputs (`Rust` via `bonk_napi`, includ
 <sub>Regenerate with `bench.rs --json=docs/assets/bench-latest.json` and `node scripts/rust/update-bench-docs.mjs docs/assets/bench-latest.json`. Pass `--rl-fast-cull` to benchmark the opt-in RL fast culling flag (`heavy_97fx`: **`247k` 1T / `2.88M` 8T**).</sub>
 
 ### Pooled Multi-Env `VecEnv` & Live 30 Hz Capacity
+
+<p align="center">
+  <img src="../docs/assets/perf-live-30hz.svg" alt="Pooled VecEnv 4,096-Game Throughput and Live 30 Hz Capacity" width="820" />
+</p>
 
 Measured with `NativeSession::new_pooled_arc` + `Arc<CompiledMap>` + 1 reusable `ClassicWorld` per worker thread (2 players with random 1–24t movement, `f32[14]` observation writes, `done`, and auto-reset; 30 Hz budget = **33.33 ms/tick**):
 

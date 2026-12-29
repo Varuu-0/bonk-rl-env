@@ -21,7 +21,7 @@
   <rect x="2" y="2" width="816" height="454" rx="14" fill="url(#btBg)" stroke="#263042" stroke-width="1.5"/>
 
   <text x="28" y="34" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="16" font-weight="700">Pure-Rust Benchmark — 8-Thread Median Throughput (bench.rs)</text>
-  <text x="28" y="54" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12">120,000 steps × 5 passes · random 1-24t hold · 32-thread windows-x86_64 · commit unknown</text>
+  <text x="28" y="54" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12">120,000 steps × 5 passes · random 1-24t hold · 32-thread windows-x86_64 · commit 9ff133d</text>
 
   <rect x="652" y="18" width="140" height="28" rx="14" fill="#062e22" stroke="#10b981" stroke-width="1"/>
   <text x="722" y="36.5" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700">PEAK 5.81M</text>

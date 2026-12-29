@@ -58,6 +58,7 @@
 | `perf-rust-vs-ts.svg` | [`rust/README.md`](../rust/README.md) |
 | `perf-multithread-scaling.svg` | [`README.md`](../README.md), [`rust/README.md`](../rust/README.md) |
 | `perf-80m-modes.svg` | [`rust/README.md`](../rust/README.md) |
-| `perf-bench-tui.svg` | [`rust/README.md`](../rust/README.md) |
+| `perf-bench-tui.svg` | [`README.md`](../README.md), [`rust/README.md`](../rust/README.md) |
+| `perf-live-30hz.svg` | [`README.md`](../README.md), [`rust/README.md`](../rust/README.md) |
 | `bench-latest.json` | Source data for `perf-bench-tui.svg` and the `rust/README.md` table |
 | `verification-pipeline.svg` | [`validation/rust/README.md`](../validation/rust/README.md), [`validation/native/README.md`](../validation/native/README.md) |
