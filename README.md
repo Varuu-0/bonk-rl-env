@@ -35,7 +35,7 @@
 
 <br />
 
-[**Quick Start**](#quick-start) · [**Modes & Verification**](#modes--verification) · [**Architecture**](#architecture) · [**Performance**](#performance) · [**Rust Port**](rust/README.md) · [**Layout**](#repository-layout) · [**Docs**](docs/README.md)
+[**Quick Start**](#quick-start) · [**Latest Changes**](#latest-changes) · [**Modes & Verification**](#modes--verification) · [**Performance**](#performance) · [**Rust Port**](rust/README.md) · [**Layout**](#repository-layout) · [**Docs**](docs/README.md)
 
 </div>
 
@@ -60,6 +60,30 @@ npm run preview -- --map maps/bonk_Simple_1v1_123.json --ticks 1
 cargo test --manifest-path rust/Cargo.toml -p bonk-box2d -p bonk-core --release
 npx tsx scripts/rust/verify-replays.ts --per-mode=50 --unique-maps --alpha2s --workers=8
 ```
+
+## Latest Changes
+
+### Dec 29, 2026 — Replay Parity & Culling Speedup
+| Area | Change | Commit |
+| :--- | :--- | :---: |
+| **Replay Parity** | Added 3-way `alpha2s` ↔ TypeScript ↔ Rust verifier (`305/305` unique-map replays exact across all 7 modes) | [`39375ff`](https://github.com/Varuu-0/bonk-rl-env/commit/39375ff) |
+| **Bug Fixes** | Fixed remaining real-replay drift (joints, shrink timing, ghost platforms, force zones, negative-area shapes, VTOL rounding) | [`a9db26e`](https://github.com/Varuu-0/bonk-rl-env/commit/a9db26e) |
+| **Performance** | Replaced non-exact persistent world reuse with velocity-aware fixture culling (**`2.74×`** on `heavy_97fx`) and faster broad-phase tree handling | [`a9db26e`](https://github.com/Varuu-0/bonk-rl-env/commit/a9db26e) [`dc40e44`](https://github.com/Varuu-0/bonk-rl-env/commit/dc40e44) |
+| **Sessions** | Added mid-round snapshot loading and lobby disconnect/reconnect support in Rust and Node.js bindings | [`68c4e03`](https://github.com/Varuu-0/bonk-rl-env/commit/68c4e03) |
+| **Benchmarks** | Added barrier-synced timing, JSON output, auto-updating charts, and Football caching (`2.0–3.5×` faster) | [`7743257`](https://github.com/Varuu-0/bonk-rl-env/commit/7743257) [`6dcc75b`](https://github.com/Varuu-0/bonk-rl-env/commit/6dcc75b) [`7eb0dee`](https://github.com/Varuu-0/bonk-rl-env/commit/7eb0dee) |
+| **Docs** | Updated benchmark charts/tables and simplified READMEs | [`8d58362`](https://github.com/Varuu-0/bonk-rl-env/commit/8d58362) [`b8868ca`](https://github.com/Varuu-0/bonk-rl-env/commit/b8868ca) |
+
+<details>
+<summary><b>Dec 28, 2026 — Python Bindings, TUI Benchmark & First Optimizations</b></summary>
+
+| Area | Change | Commit |
+| :--- | :--- | :---: |
+| **Optimizations** | Broad-phase subtree pruning and zero-copy TOI (`parity_100k` down to `0.42s` pre-replay baseline) | [`0bbc731`](https://github.com/Varuu-0/bonk-rl-env/commit/0bbc731) |
+| **Benchmark Tool** | Added zero-setup 1T/4T/8T console benchmark with interactive menu, `MAP` column, `heavy_97fx`, and random inputs | [`80befa3`](https://github.com/Varuu-0/bonk-rl-env/commit/80befa3) [`33591f8`](https://github.com/Varuu-0/bonk-rl-env/commit/33591f8) [`07044cf`](https://github.com/Varuu-0/bonk-rl-env/commit/07044cf) |
+| **Python / Viewer** | Added `FootballVecEnv`, `step_random_into`, and `npm run play:canvas -- --rust` | [`37f2a01`](https://github.com/Varuu-0/bonk-rl-env/commit/37f2a01) [`a8bccec`](https://github.com/Varuu-0/bonk-rl-env/commit/a8bccec) [`f3375e2`](https://github.com/Varuu-0/bonk-rl-env/commit/f3375e2) |
+| **Docs** | Added SVG charts and 80M-step verification breakdown | [`2eae699`](https://github.com/Varuu-0/bonk-rl-env/commit/2eae699) [`1a396fc`](https://github.com/Varuu-0/bonk-rl-env/commit/1a396fc) [`7dd3400`](https://github.com/Varuu-0/bonk-rl-env/commit/7dd3400) |
+
+</details>
 
 ## Modes & Verification
 
