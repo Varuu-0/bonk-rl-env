@@ -579,7 +579,7 @@ fn attach_cached_walls(world: &mut World, cache: &CachedPitch) -> u32 {
             wall_filter,
             0,
             cache.wall_aabbs[i],
-            true,
+            false,
         );
     }
     for i in 6..10 {
@@ -593,7 +593,7 @@ fn attach_cached_walls(world: &mut World, cache: &CachedPitch) -> u32 {
             post_filter,
             0,
             cache.wall_aabbs[i],
-            true,
+            false,
         );
     }
     wall_body

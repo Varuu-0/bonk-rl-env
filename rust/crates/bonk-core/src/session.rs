@@ -8,10 +8,11 @@
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::PI;
 use std::fmt;
+use std::sync::Arc;
 
 use crate::classic_world::{
     CapZoneContact, CapZoneTeamGoal, ClassicDeath, ClassicMode, ClassicWorld, ClassicWorldOptions,
-    DeathCause, PhysicsDisc, PhysicsProjectile,
+    CompiledMap, DeathCause, PhysicsDisc, PhysicsProjectile,
 };
 use crate::map_state::{
     create_cap_zones, AuthoredCapZone, CapZoneState, NativeBody, NativeBodyType,
@@ -137,6 +138,9 @@ pub struct SessionOptions {
     pub rounds_to_win: i32,
     pub countdown_ticks: i32,
     pub mode: ClassicMode,
+    /// Opt-in RL training fast path passed to `ClassicWorldOptions::rl_fast_cull`.
+    /// Defaults to `false` (100% 0-bit parity).
+    pub rl_fast_cull: bool,
 }
 
 impl SessionOptions {
@@ -149,6 +153,7 @@ impl SessionOptions {
             rounds_to_win: 3,
             countdown_ticks: DEFAULT_COUNTDOWN_TICKS,
             mode: ClassicMode::Classic,
+            rl_fast_cull: false,
         }
     }
 }
@@ -548,7 +553,7 @@ fn death_from_physics(death: &ClassicDeath, ppm: f64) -> DiscDeath {
 }
 
 pub struct NativeSession {
-    arena: DynamicArena,
+    arena: Arc<DynamicArena>,
     players: Vec<SessionPlayer>,
     spawn_players: Vec<NativeSpawnPlayer>,
     roster: Vec<Option<SessionPlayer>>,
@@ -585,21 +590,66 @@ pub struct NativeSession {
     disposed: bool,
     events: SessionEvents,
 
-    world: ClassicWorld,
+    world: Option<ClassicWorld>,
+    compiled_map: Option<Arc<CompiledMap>>,
+    joints_dirty: bool,
 }
 
 impl NativeSession {
     pub fn new(options: SessionOptions) -> Result<Self, SessionError> {
-        let arena = match options.arena {
+        Self::new_inner(options, Some(ClassicWorld::new()), None)
+    }
+
+    /// Creates a lightweight session without an embedded `ClassicWorld`, intended for
+    /// batched RL pools (`bonk-py`) that pass a per-worker `ClassicWorld` into
+    /// `step_compact_with_world` and share read-only `Arc<CompiledMap>` across envs.
+    pub fn new_pooled(
+        options: SessionOptions,
+        compiled_map: Option<Arc<CompiledMap>>,
+    ) -> Result<Self, SessionError> {
+        Self::new_inner(options, None, compiled_map)
+    }
+
+    /// Resolves and validates a `SessionArena` into an immutable `DynamicArena`
+    /// that can be shared across many pooled sessions via `Arc`.
+    pub fn resolve_arena(arena: &SessionArena) -> Result<DynamicArena, SessionError> {
+        match arena {
             SessionArena::Dynamic(d) => {
-                validate_dynamic_arena(&d)?;
-                d
+                validate_dynamic_arena(d)?;
+                Ok(d.clone())
             }
             SessionArena::Static(s) => {
                 validate_spawns(&s.spawns)?;
-                static_arena_to_dynamic_arena(&s)?
+                static_arena_to_dynamic_arena(s)
             }
-        };
+        }
+    }
+
+    /// Creates a lightweight pooled session sharing both `Arc<DynamicArena>` and
+    /// `Arc<CompiledMap>` across many concurrent envs on the same map.
+    pub fn new_pooled_arc(
+        options: SessionOptions,
+        arena: Arc<DynamicArena>,
+        compiled_map: Option<Arc<CompiledMap>>,
+    ) -> Result<Self, SessionError> {
+        Self::new_with_arena_arc(options, arena, None, compiled_map)
+    }
+
+    fn new_inner(
+        options: SessionOptions,
+        world: Option<ClassicWorld>,
+        compiled_map: Option<Arc<CompiledMap>>,
+    ) -> Result<Self, SessionError> {
+        let arena = Self::resolve_arena(&options.arena)?;
+        Self::new_with_arena_arc(options, Arc::new(arena), world, compiled_map)
+    }
+
+    fn new_with_arena_arc(
+        options: SessionOptions,
+        arena: Arc<DynamicArena>,
+        world: Option<ClassicWorld>,
+        compiled_map: Option<Arc<CompiledMap>>,
+    ) -> Result<Self, SessionError> {
 
         if options.players.is_empty() || options.players.len() > MAX_PLAYERS {
             return Err(SessionError::InvalidInput(format!(
@@ -707,6 +757,7 @@ impl NativeSession {
             team_collision: options.teams_enabled,
             respawn: arena.settings.respawn,
             radial_bounds: true,
+            rl_fast_cull: options.rl_fast_cull,
             quality: arena.settings.quality,
             delta_ms: 30.0,
             step_scale: 1,
@@ -751,7 +802,9 @@ impl NativeSession {
             match_complete: false,
             disposed: false,
             events: SessionEvents::default(),
-            world: ClassicWorld::new(),
+            world,
+            compiled_map,
+            joints_dirty: false,
         };
         session.plan_round(true)?;
         Ok(session)
@@ -811,7 +864,10 @@ impl NativeSession {
         };
         self.map_physics = self.arena.physics.clone();
         self.map_physics.ftu = Some(countdown);
-        self.world.invalidate_shape_cache();
+        if let Some(ref mut world) = self.world {
+            world.invalidate_shape_cache();
+        }
+        self.joints_dirty = false;
         self.cap_zones = create_cap_zones(&self.arena.cap_zones, &self.map_physics);
         self.projectiles.clear();
         self.deaths.clear();
@@ -1028,6 +1084,7 @@ impl NativeSession {
             team_collision: self.teams_enabled,
             respawn: self.arena.settings.respawn,
             radial_bounds: true,
+            rl_fast_cull: self.compact_options.rl_fast_cull,
             quality: self.arena.settings.quality,
             delta_ms: 30.0,
             step_scale: 1,
@@ -1040,8 +1097,16 @@ impl NativeSession {
             &[]
         };
 
-        let world_res = self.world.step(
-            &self.map_physics,
+        let world_res = self
+            .world
+            .as_mut()
+            .ok_or_else(|| {
+                SessionError::InvalidInput(
+                    "pooled NativeSession has no owned ClassicWorld; use step_compact_with_world".into(),
+                )
+            })?
+            .step(
+                &self.map_physics,
             &sparse_discs,
             &normalized,
             input_projectiles,
@@ -1216,6 +1281,25 @@ impl NativeSession {
         actions: &[u8],
         out_deaths: &mut Vec<usize>,
     ) -> Result<(bool, Option<i32>), SessionError> {
+        let mut owned = self.world.take().ok_or_else(|| {
+            SessionError::InvalidInput(
+                "pooled NativeSession has no owned ClassicWorld; use step_compact_with_world".into(),
+            )
+        })?;
+        let res = self.step_compact_with_world(actions, out_deaths, &mut owned);
+        self.world = Some(owned);
+        res
+    }
+
+    /// Steps this session using an external reusable per-worker `ClassicWorld` arena
+    /// and this session's shared read-only `Arc<CompiledMap>` (when available).
+    /// Keeps exact IEEE-754 bit parity with `step_compact` / `step_with_events`.
+    pub fn step_compact_with_world(
+        &mut self,
+        actions: &[u8],
+        out_deaths: &mut Vec<usize>,
+        world: &mut ClassicWorld,
+    ) -> Result<(bool, Option<i32>), SessionError> {
         if self.disposed {
             return Err(SessionError::Disposed);
         }
@@ -1256,7 +1340,7 @@ impl NativeSession {
         }
 
         self.map_physics.ftu = Some(entry_ftu);
-        self.world.step_in_place_raw(
+        world.step_in_place_raw_shared(
             &mut self.map_physics,
             &mut self.discs,
             actions,
@@ -1266,8 +1350,16 @@ impl NativeSession {
             &self.balances_vec,
             &self.compact_options,
             &mut self.compact_deaths,
-            false,
+            self.joints_dirty,
+            if self.joints_dirty {
+                None
+            } else {
+                self.compiled_map.as_ref()
+            },
         );
+        if !world.last_broken_joints_empty() {
+            self.joints_dirty = true;
+        }
 
         for d in &self.compact_deaths {
             out_deaths.push(d.id);

@@ -8,11 +8,13 @@ use std::sync::Arc;
 
 use bonk_core::arena_json;
 
-use bonk_core::classic_world::{ClassicMode, PhysicsDisc};
+use bonk_core::classic_world::{ClassicMode, ClassicWorld, CompiledMap, PhysicsDisc};
 use bonk_core::football::{
     create_football_state, FootballInput, FootballPhysics, FootballPlayer, FootballState,
 };
-use bonk_core::session::{NativeSession, SessionArena, SessionOptions, SessionPlayer};
+use bonk_core::session::{
+    DynamicArena, NativeSession, SessionArena, SessionOptions, SessionPlayer,
+};
 use bonk_core::spawns::NativeTeam;
 use numpy::{
     PyArray1, PyArray2, PyArray3, PyArrayMethods, PyReadonlyArray2, PyReadwriteArray1,
@@ -118,8 +120,14 @@ fn make_players(max_players: usize, teams_enabled: bool) -> Vec<SessionPlayer> {
         .collect()
 }
 
+struct SharedMap {
+    arena: SessionArena,
+    dyn_arena: Arc<DynamicArena>,
+    compiled: Arc<CompiledMap>,
+}
+
 fn build_session(
-    arena: &SessionArena,
+    shared: &SharedMap,
     max_players: usize,
     mode: ClassicMode,
     teams_enabled: bool,
@@ -128,7 +136,7 @@ fn build_session(
     seed: u64,
 ) -> Result<NativeSession, String> {
     let mut opts = SessionOptions::new(
-        arena.clone(),
+        shared.arena.clone(),
         make_players(max_players, teams_enabled),
         seed & (u32::MAX as u64),
     );
@@ -136,12 +144,18 @@ fn build_session(
     opts.rounds_to_win = rounds_to_win;
     opts.countdown_ticks = countdown_ticks;
     opts.mode = mode;
-    NativeSession::new(opts).map_err(|e| e.to_string())
+    NativeSession::new_pooled_arc(
+        opts,
+        Arc::clone(&shared.dyn_arena),
+        Some(Arc::clone(&shared.compiled)),
+    )
+    .map_err(|e| e.to_string())
 }
 
 fn step_one_env(
     slot: &mut EnvSlot,
-    maps: &[SessionArena],
+    worker_world: &mut ClassicWorld,
+    maps: &[SharedMap],
     actions_row: &[u8],
     max_players: usize,
     mode: ClassicMode,
@@ -160,7 +174,7 @@ fn step_one_env(
         .ok_or_else(|| "environment not initialized; call load_maps() and reset() first".to_string())?;
 
     let (round_ended, winner) = session
-        .step_compact(actions_row, &mut slot.death_buf)
+        .step_compact_with_world(actions_row, &mut slot.death_buf, worker_world)
         .map_err(|e| e.to_string())?;
     slot.ticks = session.tick();
 
@@ -221,7 +235,7 @@ pub struct BonkVecEnv {
     countdown_ticks: i32,
     auto_reset: bool,
     base_seed: u64,
-    maps: Arc<Vec<SessionArena>>,
+    maps: Arc<Vec<SharedMap>>,
     envs: Vec<EnvSlot>,
     pool: Option<rayon::ThreadPool>,
 }
@@ -334,7 +348,14 @@ impl BonkVecEnv {
         for (i, text) in json_list.iter().enumerate() {
             let arena = arena_json::parse_session_arena_json(text)
                 .map_err(|e| PyValueError::new_err(format!("maps[{i}]: {e}")))?;
-            parsed.push(arena);
+            let dyn_arena = NativeSession::resolve_arena(&arena)
+                .map_err(|e| PyValueError::new_err(format!("maps[{i}]: {e}")))?;
+            let compiled = ClassicWorld::compile_map(&dyn_arena.physics);
+            parsed.push(SharedMap {
+                arena,
+                dyn_arena: Arc::new(dyn_arena),
+                compiled,
+            });
         }
         let count = parsed.len();
         self.maps = Arc::new(parsed);
@@ -622,44 +643,16 @@ impl BonkVecEnv {
                         .zip(rew.par_chunks_exact_mut(max_p))
                         .zip(done.par_iter_mut())
                         .zip(alive.par_chunks_exact_mut(max_p))
-                        .try_for_each(|(((((slot, act_row), obs_row), rew_row), done_out), alive_row)| {
-                            sample_random_actions(slot, max_mask, hold_max);
-                            act_row.copy_from_slice(&slot.cur_actions);
-                            step_one_env(
-                                slot,
-                                &maps,
-                                act_row,
-                                max_p,
-                                mode,
-                                teams_enabled,
-                                rounds_to_win,
-                                countdown_ticks,
-                                auto_reset,
-                                obs_row,
-                                rew_row,
-                                done_out,
-                                alive_row,
-                            )
-                        }),
-                    None => envs
-                        .par_iter_mut()
-                        .zip(obs.par_chunks_exact_mut(obs_stride))
-                        .zip(rew.par_chunks_exact_mut(max_p))
-                        .zip(done.par_iter_mut())
-                        .zip(alive.par_chunks_exact_mut(max_p))
-                        .try_for_each(|((((slot, obs_row), rew_row), done_out), alive_row)| {
-                            sample_random_actions(slot, max_mask, hold_max);
-                            let mut local_acts = [0u8; 16];
-                            let acts_slice = if max_p <= 16 {
-                                local_acts[..max_p].copy_from_slice(&slot.cur_actions);
-                                &local_acts[..max_p]
-                            } else {
-                                // Fallback for unusually large player counts.
-                                let v = slot.cur_actions.clone();
-                                return step_one_env(
+                        .try_for_each_init(
+                            ClassicWorld::new,
+                            |worker_world, (((((slot, act_row), obs_row), rew_row), done_out), alive_row)| {
+                                sample_random_actions(slot, max_mask, hold_max);
+                                act_row.copy_from_slice(&slot.cur_actions);
+                                step_one_env(
                                     slot,
+                                    worker_world,
                                     &maps,
-                                    &v,
+                                    act_row,
                                     max_p,
                                     mode,
                                     teams_enabled,
@@ -670,24 +663,61 @@ impl BonkVecEnv {
                                     rew_row,
                                     done_out,
                                     alive_row,
-                                );
-                            };
-                            step_one_env(
-                                slot,
-                                &maps,
-                                acts_slice,
-                                max_p,
-                                mode,
-                                teams_enabled,
-                                rounds_to_win,
-                                countdown_ticks,
-                                auto_reset,
-                                obs_row,
-                                rew_row,
-                                done_out,
-                                alive_row,
-                            )
-                        }),
+                                )
+                            },
+                        ),
+                    None => envs
+                        .par_iter_mut()
+                        .zip(obs.par_chunks_exact_mut(obs_stride))
+                        .zip(rew.par_chunks_exact_mut(max_p))
+                        .zip(done.par_iter_mut())
+                        .zip(alive.par_chunks_exact_mut(max_p))
+                        .try_for_each_init(
+                            ClassicWorld::new,
+                            |worker_world, ((((slot, obs_row), rew_row), done_out), alive_row)| {
+                                sample_random_actions(slot, max_mask, hold_max);
+                                let mut local_acts = [0u8; 16];
+                                let acts_slice = if max_p <= 16 {
+                                    local_acts[..max_p].copy_from_slice(&slot.cur_actions);
+                                    &local_acts[..max_p]
+                                } else {
+                                    // Fallback for unusually large player counts.
+                                    let v = slot.cur_actions.clone();
+                                    return step_one_env(
+                                        slot,
+                                        worker_world,
+                                        &maps,
+                                        &v,
+                                        max_p,
+                                        mode,
+                                        teams_enabled,
+                                        rounds_to_win,
+                                        countdown_ticks,
+                                        auto_reset,
+                                        obs_row,
+                                        rew_row,
+                                        done_out,
+                                        alive_row,
+                                    );
+                                };
+                                step_one_env(
+                                    slot,
+                                    worker_world,
+                                    &maps,
+                                    acts_slice,
+                                    max_p,
+                                    mode,
+                                    teams_enabled,
+                                    rounds_to_win,
+                                    countdown_ticks,
+                                    auto_reset,
+                                    obs_row,
+                                    rew_row,
+                                    done_out,
+                                    alive_row,
+                                )
+                            },
+                        ),
                 }
             };
             let result = match pool {
@@ -743,23 +773,27 @@ impl BonkVecEnv {
                     .zip(rew.par_chunks_exact_mut(max_p))
                     .zip(done.par_iter_mut())
                     .zip(alive.par_chunks_exact_mut(max_p))
-                    .try_for_each(|(((((slot, act_row), obs_row), rew_row), done_out), alive_row)| {
-                        step_one_env(
-                            slot,
-                            &maps,
-                            act_row,
-                            max_p,
-                            mode,
-                            teams_enabled,
-                            rounds_to_win,
-                            countdown_ticks,
-                            auto_reset,
-                            obs_row,
-                            rew_row,
-                            done_out,
-                            alive_row,
-                        )
-                    })
+                    .try_for_each_init(
+                        ClassicWorld::new,
+                        |worker_world, (((((slot, act_row), obs_row), rew_row), done_out), alive_row)| {
+                            step_one_env(
+                                slot,
+                                worker_world,
+                                &maps,
+                                act_row,
+                                max_p,
+                                mode,
+                                teams_enabled,
+                                rounds_to_win,
+                                countdown_ticks,
+                                auto_reset,
+                                obs_row,
+                                rew_row,
+                                done_out,
+                                alive_row,
+                            )
+                        },
+                    )
             };
             let result = match pool {
                 Some(p) => p.install(run),

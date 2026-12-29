@@ -272,6 +272,7 @@ fn run_classic_worker(
     steps: usize,
     base_seed: u64,
     random_movement: bool,
+    rl_fast_cull: bool,
     sync: Option<(&Barrier, &Barrier)>,
 ) -> f64 {
     let players = if teams {
@@ -291,6 +292,7 @@ fn run_classic_worker(
         opts.teams_enabled = teams;
         opts.rounds_to_win = 999;
         opts.countdown_ticks = 5;
+        opts.rl_fast_cull = rl_fast_cull;
         NativeSession::new(opts).expect("create session")
     };
     let max_mask: u8 = if matches!(mode, ClassicMode::Grapple | ClassicMode::Arrow | ClassicMode::ArrowDeath) {
@@ -381,6 +383,7 @@ fn bench_once(
     total_steps: usize,
     pass_idx: usize,
     random_movement: bool,
+    rl_fast_cull: bool,
 ) -> f64 {
     let base = total_steps / threads;
     let rem = total_steps - base * threads;
@@ -394,7 +397,7 @@ fn bench_once(
         } => {
             let parsed = arena_json::parse_session_arena_json(arena_json).expect("parse embedded arena");
             if threads == 1 {
-                return run_classic_worker(parsed, mode, teams, total_steps, pass_seed, random_movement, None);
+                return run_classic_worker(parsed, mode, teams, total_steps, pass_seed, random_movement, rl_fast_cull, None);
             }
             let start = Arc::new(Barrier::new(threads + 1));
             let end = Arc::new(Barrier::new(threads + 1));
@@ -412,6 +415,7 @@ fn bench_once(
                             s,
                             pass_seed + i as u64 * 997,
                             random_movement,
+                            rl_fast_cull,
                             Some((&start, &end)),
                         )
                     })
@@ -466,10 +470,11 @@ fn bench_median(
     total_steps: usize,
     passes: usize,
     random_movement: bool,
+    rl_fast_cull: bool,
 ) -> TierStat {
     let mut samples = Vec::with_capacity(passes);
     for p_idx in 0..passes {
-        samples.push(bench_once(scenario, threads, total_steps, p_idx, random_movement));
+        samples.push(bench_once(scenario, threads, total_steps, p_idx, random_movement, rl_fast_cull));
     }
     samples.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     let median_sps = samples[samples.len() / 2];
@@ -632,6 +637,7 @@ fn main() {
     let mut passes = DEFAULT_PASSES;
     let mut thread_tiers: Vec<usize> = vec![1, 4, 8];
     let mut random_movement = false;
+    let mut rl_fast_cull = false;
     let mut use_color = is_tty && env::var_os("NO_COLOR").is_none();
     let mut json_path: Option<String> = None;
 
@@ -653,6 +659,8 @@ fn main() {
             json_path = Some(v.trim().to_string());
         } else if arg == "--random-movement" {
             random_movement = true;
+        } else if arg == "--rl-fast-cull" {
+            rl_fast_cull = true;
         } else if arg == "--no-color" {
             use_color = false;
         } else if arg == "--help" || arg == "-h" {
@@ -662,6 +670,7 @@ fn main() {
             println!("  --passes=<N>        median passes per tier (default: {DEFAULT_PASSES})");
             println!("  --threads=1,4,8     comma-separated thread counts (default: 1,4,8)");
             println!("  --random-movement   use 1-24 tick random press+hold chords");
+            println!("  --rl-fast-cull      enable opt-in RL fast culling (skips abort_cross/hits2)");
             println!("  --json=<path>       write structured JSON results to <path>");
             println!("  --no-color          disable ANSI colors");
             return;
@@ -752,7 +761,9 @@ fn main() {
         .collect::<Vec<_>>()
         .join(" / ");
     let input_mode = if random_movement {
-        "random 1-24t hold"
+        if rl_fast_cull { "random 1-24t hold · rl-fast-cull" } else { "random 1-24t hold" }
+    } else if rl_fast_cull {
+        "steady deterministic · rl-fast-cull"
     } else {
         "steady deterministic"
     };
@@ -819,7 +830,7 @@ fn main() {
                 );
                 let _ = io::stdout().flush();
             }
-            stats.push(bench_median(sc, threads, steps_per_run, passes, random_movement));
+            stats.push(bench_median(sc, threads, steps_per_run, passes, random_movement, rl_fast_cull));
             done_jobs += 1;
         }
         results.push(BenchResult {
