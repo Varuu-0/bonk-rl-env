@@ -288,3 +288,52 @@ fn football_validation_errors() {
     fp.dispose();
     assert!(fp.is_disposed());
 }
+
+#[test]
+fn step_in_place_matches_step_bit_exact() {
+    let players = vec![
+        Some(FootballPlayer { id: 0, team: 2 }),
+        Some(FootballPlayer { id: 1, team: 3 }),
+    ];
+    let mut s_ref = create_football_state(&players, 42).unwrap();
+    let mut s_ip = s_ref.clone();
+    let mut fp_ref = FootballPhysics::new();
+    let mut fp_ip = FootballPhysics::new();
+    let mut map_in = HashMap::new();
+
+    for t in 0..1000 {
+        let b0 = ((t * 37 + 13) % 64) as u8;
+        let b1 = ((t * 53 + 7) % 64) as u8;
+        let i0 = FootballInput::from_bits(b0);
+        let i1 = FootballInput::from_bits(b1);
+        map_in.insert(0usize, i0);
+        map_in.insert(1usize, i1);
+        s_ref = fp_ref.step(&s_ref, &map_in).unwrap();
+        fp_ip.step_in_place(&mut s_ip, &[i0, i1]).unwrap();
+
+        assert_eq!(s_ref.ball.x.to_bits(), s_ip.ball.x.to_bits(), "ball.x tick {t}");
+        assert_eq!(s_ref.ball.y.to_bits(), s_ip.ball.y.to_bits(), "ball.y tick {t}");
+        assert_eq!(s_ref.ball.xv.to_bits(), s_ip.ball.xv.to_bits(), "ball.xv tick {t}");
+        assert_eq!(s_ref.ball.yv.to_bits(), s_ip.ball.yv.to_bits(), "ball.yv tick {t}");
+        assert_eq!(s_ref.discs.len(), s_ip.discs.len(), "discs.len tick {t}");
+        for (idx, (dr, di)) in s_ref.discs.iter().zip(s_ip.discs.iter()).enumerate() {
+            match (dr, di) {
+                (Some(a), Some(b)) => {
+                    assert_eq!(a.x.to_bits(), b.x.to_bits(), "disc[{idx}].x tick {t}");
+                    assert_eq!(a.y.to_bits(), b.y.to_bits(), "disc[{idx}].y tick {t}");
+                    assert_eq!(a.xv.to_bits(), b.xv.to_bits(), "disc[{idx}].xv tick {t}");
+                    assert_eq!(a.yv.to_bits(), b.yv.to_bits(), "disc[{idx}].yv tick {t}");
+                    assert_eq!(a.kick_ready, b.kick_ready, "disc[{idx}].kick_ready tick {t}");
+                }
+                (None, None) => {}
+                _ => panic!("disc[{idx}] presence mismatch at tick {t}"),
+            }
+        }
+        assert_eq!(s_ref.scores, s_ip.scores, "scores tick {t}");
+        assert_eq!(s_ref.fte, s_ip.fte, "fte tick {t}");
+        assert_eq!(s_ref.ftu, s_ip.ftu, "ftu tick {t}");
+        assert_eq!(s_ref.lscr, s_ip.lscr, "lscr tick {t}");
+        assert_eq!(s_ref.sts, s_ip.sts, "sts tick {t}");
+        assert_eq!(s_ref.players, s_ip.players, "players tick {t}");
+    }
+}
