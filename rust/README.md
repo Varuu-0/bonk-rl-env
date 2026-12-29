@@ -23,12 +23,12 @@
       <sub>multi-seed stress steps</sub>
     </td>
     <td align="center" width="155">
-      <h3><code>0.42s</code></h3>
+      <h3><code>0.76s</code></h3>
       <sub>100k steps on 1 thread</sub>
     </td>
     <td align="center" width="155">
-      <h3><code>3.71×</code></h3>
-      <sub>single-thread speedup</sub>
+      <h3><code>305/305</code></h3>
+      <sub>unique-map real replays</sub>
     </td>
     <td align="center" width="155">
       <h3><code>1.49M</code></h3>
@@ -99,9 +99,9 @@ Measured live in Node.js with identical seeded `1..24` tick random press+hold in
 | **#2 + #3 Map Cache** | `0.55s` | `181.8k SPS` | `2.84×` | Precomputed `body_type`, `fixed_rotation` (removes `O(bodies × joints)` scan), filter masks, exact LIFO mass sums, and static `AABB`s once per map | `0-bit` |
 | **#4 Static BP Skip** | `0.52s` | `192.3k SPS` | `3.00×` | Skipped `move_buffer` broad-phase queries for trailing static map fixtures (when no projectiles are in flight) and reused `World.toi_queue` | `0-bit` |
 | **#5 Tree Pruning** | `0.49s` | `204.1k SPS` | `3.18×` | Tracked `body_id` & `all_static` on `DynamicTree` nodes to prune same-body and static-vs-static subtrees in `update_pairs` (`wdb` `2×`, `simple_v` `1.9×`, `heavy_97fx` `+44%`) | `0-bit` |
-| **#6 Zero-Copy TOI** | **`0.42s`** | **`238.1k SPS`** | **`3.71×`** | Added borrowed `ShapeProxy<'a>` in `distance` & `toi` so `solve_toi` reads `&Shape` directly with zero vertex copies; removed unused `World::toi_proxy_{a,b}` buffers | `0-bit` |
+| **#6 Zero-Copy TOI** | `0.42s` | `238.1k SPS` | `3.71×` | Added borrowed `ShapeProxy<'a>` in `distance` & `toi` so `solve_toi` reads `&Shape` directly with zero vertex copies *(pre-replay-parity baseline; persistent `World` was later reverted after real replays exposed contact-order drift)* | `0-bit` |
 | **#7 Football Cache & In-Place** | `—` | `football_f` `2.0–3.5×` | `bench` | Cached static pitch walls/posts, AABBs, and ball/player mass data; reused scratch buffers; added zero-copy `FootballPhysics::step_in_place` | `0-bit` |
-| **#8 Entity Cache & Persistent World** | `—` | `heavy_97fx` `3.41×` | `bench` | Cached unit-radius disc, VTOL wing, and arrow shapes + LIFO mass sums (`simple_v`/`ar`/`ard` `+18%–58%`); reused persistent `World` + `DynamicTree` with contact pruning on maps with `>= 4` fixtures | `0-bit` |
+| **#8 Entity Cache, Tree & Culling** | **`0.76s`** | **`heavy_97fx` `2.74×`** | **`305/305`** | Replaced non-exact persistent `World` with 0-bit exact optimizations: cached entity shapes + LIFO masses, cached `TreeNode` `cx`/`cy` centers & direct node init, dominant-body L1 pre-filter in `update_pairs`, `local_bounds` AABBs for `a == 0.0`, `synchronize_aabb` fast path, and **velocity-aware swept-AABB fixture culling** (`heavy_97fx`: `43.8k → 120.1k SPS` 1T, `223.0k → 573.6k SPS` 8T, `74.1%` culled with `avg_kept = 0.10`) | **`3-way 0-bit`** |
 
 ### 3. Multi-Thread Rayon Scaling (`bonk_py`, Zero-Copy `step_into`)
 
@@ -132,15 +132,15 @@ Run with **zero setup and no flags** (`cargo run --manifest-path rust/Cargo.toml
 
 | Scenario | Mode | Map | µs/step | 1T SPS (±%) | 4T SPS (±%) | 8T SPS (±%) |
 | :--- | :---: | :--- | ---: | ---: | ---: | ---: |
-| `simple_b` | `b` | `simple (1fx)` | `0.75` | `1.34M` ±5% | `3.83M` ±6% | **`5.94M` ±15%** |
-| `simple_bs` | `bs` | `simple (1fx)` | `0.73` | `1.37M` ±14% | `3.90M` ±8% | **`5.38M` ±14%** |
-| `grapple_sp` | `sp` | `grapple (1fx)` | `0.82` | `1.22M` ±11% | `3.68M` ±1% | **`5.28M` ±11%** |
-| `simple_ar` | `ar` | `simple (1fx)` | `3.35` | `298k` ±15% | `1.27M` ±13% | **`1.65M` ±8%** |
-| `simple_ard` | `ard` | `simple (1fx)` | `3.40` | `294k` ±16% | `1.24M` ±3% | **`1.93M` ±10%** |
-| `simple_v` | `v` | `simple (1fx)` | `2.56` | `390k` ±9% | `1.43M` ±3% | **`2.00M` ±15%** |
-| `wdb_sp_teams` | `sp` | `wdb (18fx,9b)` | `5.01` | `200k` ±3% | `740k` ±2% | **`748k` ±8%** |
-| `heavy_97fx` | `b` | `map_58 (97fx)` | `4.43` | `226k` ±9% | `866k` ±3% | **`1.01M` ±14%** |
-| `football_f` | `f` | `pitch (built-in)` | `1.29` | `775k` ±9% | `2.91M` ±29% | **`3.92M` ±16%** |
+| `simple_b` | `b` | `simple (1fx)` | `1.17` | `855k` ±3% | `2.53M` ±11% | **`3.81M` ±5%** |
+| `simple_bs` | `bs` | `simple (1fx)` | `1.13` | `884k` ±9% | `2.65M` ±11% | **`3.45M` ±12%** |
+| `grapple_sp` | `sp` | `grapple (1fx)` | `1.29` | `777k` ±27% | `2.44M` ±5% | **`3.56M` ±11%** |
+| `simple_ar` | `ar` | `simple (1fx)` | `4.64` | `215k` ±17% | `779k` ±16% | **`1.08M` ±7%** |
+| `simple_ard` | `ard` | `simple (1fx)` | `5.57` | `179k` ±14% | `840k` ±14% | **`1.11M` ±19%** |
+| `simple_v` | `v` | `simple (1fx)` | `3.37` | `297k` ±19% | `828k` ±23% | **`1.17M` ±14%** |
+| `wdb_sp_teams` | `sp` | `wdb (18fx,9b)` | `7.42` | `135k` ±13% | `374k` ±28% | **`673k` ±7%** |
+| `heavy_97fx` | `b` | `map_58 (97fx)` | `8.33` | `120k` ±16% | `455k` ±12% | **`574k` ±11%** |
+| `football_f` | `f` | `pitch (built-in)` | `1.63` | `612k` ±30% | `1.83M` ±12% | **`2.96M` ±8%** |
 <!-- BENCH_TABLE_END -->
 
 <sub>To auto-regenerate the chart and table above locally, run `bench.rs` with `--json=docs/assets/bench-latest.json` and then `node scripts/rust/update-bench-docs.mjs docs/assets/bench-latest.json`. On GitHub, trigger the manual `Update Benchmark Docs` workflow in Actions.</sub>
@@ -239,7 +239,7 @@ cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example
 # Auto-regenerate chart & table above from the JSON output:
 node scripts/rust/update-bench-docs.mjs docs/assets/bench-latest.json
 
-# 2. Type-check and run unit + pinned fixture parity suites (16/16)
+# 2. Type-check and run unit + pinned fixture parity suites (24/24)
 cargo check --manifest-path rust/Cargo.toml --workspace --all-targets --release
 cargo test --manifest-path rust/Cargo.toml -p bonk-box2d -p bonk-core --release
 
@@ -255,7 +255,14 @@ npx tsx scripts/rust/test-bonk-napi.ts
 # 4. Massive 8M live TS-vs-Rust 0-bit lockstep + 72M Rust stress verification
 npx tsx scripts/rust/verify-parity-massive.ts --steps-per-test=1000000 --chunks=4
 cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example stress_72m --release -- <path/to/parity_100k.json> 9000000
+# 5. Real Bonk.io replay 3-way verification (alpha2s ↔ TS ↔ Rust, 0-bit exact)
+npx tsx scripts/rust/verify-replays.ts --per-mode=50 --unique-maps --alpha2s --workers=8
 ```
+
+### Real Human Replay Verification (3-Way `alpha2s` ↔ TS ↔ Rust)
+
+- **305 / 305 playable unique-map replays (`100.0%`, `dupes=0`/mode)** across `ar` (`50/50`), `ard` (`50/50`), `b` (`50/50`), `bs` (`50/50`), `f` (`6/6`), `sp` (`49/49` + 1 empty-player skip `sp/469717`), and `v` (`50/50`) — `119,344` ticks, `0` mismatches, `0` crashes, `0` NaN/Inf.
+- **96 / 96 earlier replay cache (`100.0%`)** including all 8 `adminInputs` (lobby disconnect/reconnect) replays — `38,087` ticks, `0` failures.
 
 ## Box2DWeb 2.1alpha Quirks Preserved
 
@@ -270,5 +277,9 @@ cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example
 6. **LIFO `body_list` fixture synchronization (`world.rs`):** Post-solve fixture synchronization walks `body_list` in intrusive LIFO creation order rather than vector index order, keeping `DynamicTree` rotation history identical.
 7. **Prismatic upper limit `+ LINEAR_SLOP` & `linear_error` tracking (`joints.rs`):** Matches Box2DWeb's upper-limit sign (`C = translation - upper + linearSlop`) and updates `linearError` across all three limit states so position iterations terminate at the exact same count.
 8. **Jump raycast filter & velocity gate (`classic_world.rs`):** Grounds jump checks strictly on `|lv.y| < 4.0`, `KIND_PHYS`, non-death fixtures, and `(mask_bits & 1) == 1`.
+9. **GJ-modified `b2GearJoint` (`joints.rs`, `world.rs`, `classic_world.rs`):** Uses `ground = bodyB`, `body = bodyA`, and Box2DWeb's `GetJointAngleInverse` / `GetJointTranslationInverse`.
+10. **Negative-area (CCW) polygons & non-positive body mass (`shapes.rs`, `body.rs`):** Unconditionally divides centroid sums by signed `area` and preserves `center_sum` in `set_mass_data_computed` when `mass_sum <= 0.0` (matching `b2Body.ResetMassData`).
+11. **Transform parenthesization & tight-AABB contact gate (`shapes.rs`, `contact.rs`):** Evaluates `pos + (col1 * v.x + col2 * v.y)` verbatim (avoiding 1-ULP `DynamicTree::InsertLeaf` flips), uses `b2_clamp` (`a < low ? low : a > high ? high : a`) for negative `lpj` motor force, and skips `Contact::evaluate()` when tight fixture AABBs don't overlap.
+12. **Shrinking shapes, ghost platforms, force zones & VTOL radius rounding (`classic_world.rs`, `world.rs`):** Triggers `sk` shrink on `output.ftu <= 0`, accepts signed 16-bit `f_c` with overflow-safe `category_bits`, drains force zones synchronously inside `collide_contacts` / `solve_toi`, refreshes `fixed_rotation` after breakable joints break, and computes VTOL `r_sq = (PI * r * r) / (PI * 1.0 * 1.0)`.
 
 </details>

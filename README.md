@@ -8,7 +8,8 @@
 ![Rust](https://img.shields.io/badge/Rust-f64%20IEEE--754-DEA584?style=for-the-badge&logo=rust&logoColor=black)
 ![Parity](https://img.shields.io/badge/live%20parity-8M%20steps%20%7C%200--bit-2ea44f?style=for-the-badge)
 ![Scale](https://img.shields.io/badge/stress%20tested-80M%20steps-10b981?style=for-the-badge)
-![Tests](https://img.shields.io/badge/suites-284%20TS%20%2B%2017%20RS-0969DA?style=for-the-badge)
+![Tests](https://img.shields.io/badge/suites-285%20TS%20%2B%2024%20RS-0969DA?style=for-the-badge)
+![Replays](https://img.shields.io/badge/real%20replays-305%2F305%20%7C%200--bit-2ea44f?style=for-the-badge)
 ![License](https://img.shields.io/badge/license-MIT-4B5563?style=for-the-badge)
 
 <br />
@@ -54,7 +55,7 @@
 ```bash
 # TypeScript engine, tests, and live Canvas 2D viewer
 npm run typecheck    # TypeScript typecheck (tsc --noEmit)
-npm test             # Run all 24 Vitest suites (284 tests)
+npm test             # Run all 24 Vitest suites (285 tests)
 npm run play:canvas          # Live 30 TPS Canvas 2D runner at http://127.0.0.1:4174
 npm run play:canvas -- --rust # Same live Canvas 2D runner backed by Rust (bonk_napi)
 npm run preview -- --map maps/bonk_Simple_1v1_123.json --ticks 1
@@ -95,13 +96,28 @@ Every game mode is verified end-to-end across **10,000,000 steps per scenario** 
 
 ## Performance
 
-Six bit-perfect architectural passes cut single-thread `parity_100k` runtime by **3.71×** (`1.56s → 0.42s`, `64.1k → 238.1k SPS`) without altering a single IEEE-754 output bit. Follow-up shape caching, Football `step_in_place`, and persistent `World` reuse on multi-fixture maps pushed **`heavy_97fx` `3.41×` faster** (`15.09 → 4.43 µs/step`, **`1.01M SPS` at 8T**), **`football_f` `2.0–3.5×` faster** (`~775k–896k` 1T, **`3.92M–4.65M SPS` at 8T**), and **`simple_v` / `simple_ar` / `simple_ard` `+18%–58%` faster**:
+Six bit-perfect architectural passes cut single-thread `parity_100k` runtime from `1.56s` down to **`0.76s`** (`64.1k → 131.6k SPS`, **`2.05×`**) while keeping **0-bit drift** against `alpha2s`, TypeScript, and Rust across all 305/305 playable unique-map real replays. Follow-up shape caching, Football `step_in_place`, `DynamicTree` center caching + dominant-body L1 pre-filtering, `local_bounds` AABB fast paths, and **velocity-aware swept-AABB fixture culling** (skipping ~99.9% of non-overlapping fixtures on large rotation-locked bodies) pushed **`heavy_97fx` to `120.1k SPS` (`1T`, `8.33 µs/step`) / `573.6k SPS` (`8T`)** — **`2.74×` faster** than unculled fresh rebuilds (`43.8k` 1T):
 
 <p align="center">
   <img src="docs/assets/perf-single-thread.svg" alt="Single-Thread Optimization Progression" width="820" />
 </p>
 
-Across **8 Rayon threads** (`bonk_py` zero-copy `step_into` on Intel Core i9-13900HX), throughput reaches **`1.49M SPS`** on `simple_static` (512 envs) and **`1.20M SPS`** on `mixed_dynamic` (256–512 envs), saturating at **32–64 environments per thread**. The zero-setup pure-Rust TUI benchmark (`cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example bench --release`) uses a start/end barrier to time only the step loop, hits **`5.3M–5.9M SPS`** on 1-shape arenas (`1.01M` on `heavy_97fx`, `3.92M` on `football_f`) at `8T`, and includes an interactive setup menu and per-row `MAP` column.
+Across **8 Rayon threads** (`bonk_py` zero-copy `step_into` on Intel Core i9-13900HX), throughput reaches **`1.49M SPS`** on `simple_static` (512 envs) and **`1.20M SPS`** on `mixed_dynamic` (256–512 envs), saturating at **32–64 environments per thread**. The zero-setup pure-Rust TUI benchmark (`cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example bench --release`) uses a start/end barrier to time only the step loop, hits **`3.45M–3.81M SPS`** on 1-shape arenas (`574k` on `heavy_97fx`, `2.96M` on `football_f`) at `8T`, and includes an interactive setup menu and per-row `MAP` column.
+
+### Real Human Replay Verification (3-Way `alpha2s` ↔ TS ↔ Rust)
+
+Using [`scripts/rust/verify-replays.ts`](scripts/rust/verify-replays.ts) against unique-map replays from `replays.bonkverse.io` (`dupes=0` per mode, `Cycle 6` + Football `Cycle 5`, 64-bit IEEE-754 FNV-1a hash caches):
+
+| Mode | Code | Unique Maps Verified | Result |
+| :--- | :---: | :---: | :---: |
+| **Arrows** | `ar` | `50 / 50` | **100.0% 0-bit** |
+| **Death Arrows** | `ard` | `50 / 50` | **100.0% 0-bit** |
+| **Classic** | `b` | `50 / 50` | **100.0% 0-bit** |
+| **Simple** | `bs` | `50 / 50` | **100.0% 0-bit** |
+| **Football** | `f` | `6 / 6` | **100.0% 0-bit** |
+| **Grapple** | `sp` | `49 / 49` *(+1 empty-player skip)* | **100.0% 0-bit** |
+| **VTOL** | `v` | `50 / 50` | **100.0% 0-bit** |
+| **Total** | **All 7** | **`305 / 305` playable (`119,344` ticks)** | **`0` mismatches / `0` crashes** |
 
 <p align="center">
   <img src="docs/assets/perf-multithread-scaling.svg" alt="Multi-Thread Rayon Scaling" width="820" />
