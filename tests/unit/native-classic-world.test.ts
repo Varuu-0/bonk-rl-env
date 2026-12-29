@@ -654,5 +654,23 @@ describe('unified native Classic/map world', () => {
       expect(forced.discs[0]!.yv).toBeLessThan(0);
       expect(forced.discs[0]!.y).toBeLessThan(23.3);
     });
+
+    it('drops players listed in frame.playersLeft mid-step and ignores leftover inputs', () => {
+      const world = makeWorld();
+      const state = vtolState({
+        bodies: [body({ p: worldPos(36.5, 24) })],
+        bro: [0],
+      });
+      const result = world.step(
+        state,
+        [disc(0, { x: 35, y: 22 }), disc(1, { x: 38, y: 22 })],
+        { 0: 2, 1: 1 },
+        { mode: 'b' },
+        { playersLeft: [1] },
+      );
+      expect(result.discs[0]).toBeDefined();
+      expect(result.discs[1]).toBeUndefined();
+      expect(result.deaths).toHaveLength(0);
+    });
   });
 });

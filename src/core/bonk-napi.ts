@@ -24,9 +24,25 @@ export interface RustFootballSessionConfig {
   seed: number;
 }
 
+export interface CompactWorldStepResult {
+  ftu: number | undefined;
+  discs: Float64Array;
+  bodies: Float64Array;
+  projectiles: Float64Array;
+  deathCount: number;
+}
+
+export interface RustClassicWorld {
+  stepCompact(actions: Uint8Array): CompactWorldStepResult;
+  disconnectPlayers(ids: Uint32Array): void;
+  joinPlayer(id: number, team: number, balance?: number): void;
+}
+
 export interface RustFootballSession {
   reset(seed: number): void;
   stepCompact(actions: Uint8Array): CompactFootballStepResult;
+  setPlayersLeft(ids: Uint32Array): void;
+  joinPlayer(id: number, team: number): void;
 }
 
 export interface CompactStepResult {
@@ -55,6 +71,8 @@ export interface RustSessionConfig {
 export interface RustSession {
   reset(seed?: number): void;
   stepCompact(actions: Uint8Array): CompactStepResult;
+  disconnectPlayers(ids: Uint32Array): void;
+  joinPlayer(id: number, team: number, spectator?: boolean, balance?: number): void;
   readonly tick: number;
   readonly ftu: number;
   readonly fte: number;
@@ -81,7 +99,10 @@ export interface RustVecEnv {
 
 interface BonkNapiAddon {
   RustSession: new (configJson: string) => RustSession;
-  RustFootballSession: new (configJson: string) => RustFootballSession;
+  RustClassicWorld: new (initJson: string) => RustClassicWorld;
+  RustFootballSession: (new (configJson: string) => RustFootballSession) & {
+    fromState(stateJson: string): RustFootballSession;
+  };
   RustVecEnv: new (
     numEnvs: number,
     maxPlayers: number,
@@ -123,6 +144,16 @@ export function createRustSession(config: RustSessionConfig): RustSession {
 export function createRustFootballSession(config: RustFootballSessionConfig): RustFootballSession {
   const addon = loadBonkNapi();
   return new addon.RustFootballSession(JSON.stringify(config));
+}
+
+export function createRustFootballSessionFromState(state: unknown): RustFootballSession {
+  const addon = loadBonkNapi();
+  return addon.RustFootballSession.fromState(JSON.stringify(state));
+}
+
+export function createRustClassicWorld(init: unknown): RustClassicWorld {
+  const addon = loadBonkNapi();
+  return new addon.RustClassicWorld(JSON.stringify(init));
 }
 
 export function createRustVecEnv(options: {

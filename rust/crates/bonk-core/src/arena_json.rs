@@ -116,7 +116,7 @@ fn parse_joint_common(d: &Value) -> JointCommon {
     }
 }
 
-fn parse_physics(j: &Value) -> Result<NativeMapPhysics, String> {
+pub fn parse_physics(j: &Value) -> Result<NativeMapPhysics, String> {
     let ftu = j.get("ftu").and_then(|v| {
         if v.is_null() {
             None

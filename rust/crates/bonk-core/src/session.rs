@@ -1117,6 +1117,98 @@ impl NativeSession {
         self.match_complete
     }
 
+    /// Removes disconnected players immediately from the live disc table, active roster, and
+    /// scores (matching `alpha2s` `adminInputs.playersLeft`).
+    pub fn disconnect_players(&mut self, ids: &[u32]) {
+        if self.disposed || ids.is_empty() {
+            return;
+        }
+        for &id in ids {
+            let uid = id as usize;
+            self.discs.retain(|d| d.id != uid);
+            self.players.retain(|p| p.id != id);
+            self.spawn_players.retain(|p| p.id != id);
+            self.roster_ids.remove(&uid);
+            self.active_ids.retain(|&aid| aid != uid);
+            if uid < self.roster.len() {
+                self.roster[uid] = None;
+            }
+            if uid < self.scores.len() {
+                self.scores[uid] = None;
+            }
+        }
+    }
+
+    /// Registers a joining or reconnecting player in the session roster with score `0`
+    /// (matching `alpha2s` `adminInputs.playersJoined`). Does not spawn a disc mid-round; the
+    /// player spawns on the next `plan_round`.
+    pub fn join_player(&mut self, player: SessionPlayer) -> Result<(), SessionError> {
+        if self.disposed {
+            return Err(SessionError::Disposed);
+        }
+        let uid = player.id as usize;
+        if uid >= MAX_PLAYERS {
+            return Err(SessionError::InvalidInput(format!(
+                "player.id must be < {MAX_PLAYERS}"
+            )));
+        }
+        if !(-100..=100).contains(&player.balance) {
+            return Err(SessionError::InvalidInput(
+                "player.balance must be in [-100, 100]".into(),
+            ));
+        }
+        let pid = player.id;
+        let team = player.team;
+        let spectator = player.spectator;
+        let bal_f64 = player.balance as f64;
+        if let Some(existing) = self.players.iter_mut().find(|p| p.id == pid) {
+            *existing = player.clone();
+        } else {
+            self.players.push(player.clone());
+        }
+        let sp = NativeSpawnPlayer {
+            id: pid,
+            team,
+            spectator,
+        };
+        if let Some(existing) = self.spawn_players.iter_mut().find(|p| p.id == pid) {
+            *existing = sp;
+        } else {
+            self.spawn_players.push(sp);
+        }
+        if uid >= self.roster.len() {
+            self.roster.resize(uid + 1, None);
+        }
+        if uid >= self.scores.len() {
+            self.scores.resize(uid + 1, None);
+        }
+        if uid >= self.teams_vec.len() {
+            self.teams_vec.resize(uid + 1, 1);
+        }
+        if uid >= self.balances_vec.len() {
+            self.balances_vec.resize(uid + 1, 0.0);
+        }
+        self.roster[uid] = Some(player);
+        self.roster_ids.insert(uid);
+        let is_active = !spectator && team != NativeTeam::Spectator;
+        if is_active {
+            if !self.active_ids.contains(&uid) {
+                self.active_ids.push(uid);
+            }
+        } else {
+            self.active_ids.retain(|&aid| aid != uid);
+        }
+        let team_i32 = team as i32;
+        self.teams.insert(uid, team_i32);
+        self.balances.insert(uid, bal_f64);
+        self.teams_vec[uid] = team_i32;
+        self.balances_vec[uid] = bal_f64;
+        self.compact_options.teams.insert(uid, team_i32);
+        self.compact_options.balances.insert(uid, bal_f64);
+        self.scores[uid] = Some(0);
+        Ok(())
+    }
+
     /// Zero-snapshot-clone hot path for batched RL stepping (`bonk-py`).
     /// Keeps exact IEEE-754 bit parity with `step_with_events`.
     pub fn step_compact(

@@ -1103,3 +1103,59 @@ fn step_compact_matches_step_with_events_bit_for_bit() {
     }
     println!("  step_compact vs step_with_events: {total_steps}/{total_steps} steps — ALL BIT-EXACT");
 }
+
+#[test]
+fn session_disconnect_and_join_reconnect_lifecycle() {
+    let arena = SessionArena::Static(minimal_static_arena());
+    let players = vec![p(0, NativeTeam::Ffa), p(1, NativeTeam::Ffa)];
+    let seed = 42u64;
+    let mut opts = SessionOptions::new(arena, players, seed);
+    opts.mode = ClassicMode::Classic;
+    opts.countdown_ticks = 5;
+    opts.rounds_to_win = 9;
+
+    let mut session = NativeSession::new(opts).unwrap();
+    let initial_count = session.discs_slice().len();
+    assert_eq!(initial_count, 2);
+
+    // Disconnect player 1 mid-round: disc and score immediately disappear.
+    session.disconnect_players(&[1]);
+    assert_eq!(session.discs_slice().len(), 1);
+    assert!(session.state().scores.get(1).copied().flatten().is_none());
+
+    // Reconnect player 1 mid-round: registered in roster with score 0, no mid-round disc spawn.
+    session
+        .join_player(SessionPlayer {
+            id: 1,
+            team: NativeTeam::Ffa,
+            spectator: false,
+            balance: 0,
+        })
+        .unwrap();
+    assert_eq!(session.discs_slice().len(), 1);
+    assert_eq!(session.state().scores.get(1).copied().flatten(), Some(0));
+
+    // Also join a brand new player 7 mid-round.
+    session
+        .join_player(SessionPlayer {
+            id: 7,
+            team: NativeTeam::Ffa,
+            spectator: false,
+            balance: 0,
+        })
+        .unwrap();
+    assert_eq!(session.state().scores.get(7).copied().flatten(), Some(0));
+
+    // Hold right for player 0 so it leaves the small platform and ends the round; verify 0, 1, and 7 spawn next round.
+    let mut saw_respawn = false;
+    let mut right = HashMap::new();
+    right.insert(0usize, 2u8);
+    for _ in 0..300 {
+        let snap = session.step(&right).unwrap();
+        if snap.discs.iter().flatten().count() == 3 {
+            saw_respawn = true;
+            break;
+        }
+    }
+    assert!(saw_respawn, "expected players 0, 1, and 7 to spawn on next round");
+}

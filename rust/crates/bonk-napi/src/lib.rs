@@ -7,10 +7,15 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use bonk_core::arena_json;
-use bonk_core::classic_world::{ClassicMode, PhysicsDisc};
-use bonk_core::football::{
-    create_football_state, FootballInput, FootballPhysics, FootballPlayer, FootballState,
+use bonk_core::classic_world::{
+    ClassicDeath, ClassicMode, ClassicWorld, ClassicWorldOptions, PhysicsDisc,
+    PhysicsProjectile, SwingState,
 };
+use bonk_core::football::{
+    create_football_state, FootballBall, FootballInput, FootballPhysics, FootballPlayer,
+    FootballPlayerDisc, FootballSound, FootballState,
+};
+use bonk_core::map_state::{CapZoneState, NativeMapPhysics};
 use bonk_core::session::{NativeSession, SessionArena, SessionOptions, SessionPlayer};
 use bonk_core::spawns::NativeTeam;
 use napi::bindgen_prelude::{Error, Float32Array, Float64Array, Result, Status, Uint32Array, Uint8Array};
@@ -277,6 +282,347 @@ impl RustSession {
     pub fn player_count(&self) -> u32 {
         self.player_ids.len() as u32
     }
+
+    #[napi]
+    pub fn disconnect_players(&mut self, ids: Uint32Array) {
+        let slice = ids.as_ref();
+        self.session.disconnect_players(slice);
+        self.player_ids.retain(|pid| !slice.contains(&(*pid as u32)));
+    }
+
+    #[napi]
+    pub fn join_player(
+        &mut self,
+        id: u32,
+        team: i32,
+        spectator: Option<bool>,
+        balance: Option<i32>,
+    ) -> Result<()> {
+        let parsed_team = parse_team(team as i64)?;
+        self.session
+            .join_player(SessionPlayer {
+                id,
+                team: parsed_team,
+                spectator: spectator.unwrap_or(false),
+                balance: balance.unwrap_or(0),
+            })
+            .map_err(|e| Error::new(Status::InvalidArg, e.to_string()))?;
+        let uid = id as usize;
+        if !self.player_ids.contains(&uid) {
+            self.player_ids.push(uid);
+        }
+        Ok(())
+    }
+}
+
+fn parse_disc_value(d: &Value, fallback_id: usize) -> Result<PhysicsDisc> {
+    let f = |k: &str, def: f64| d.get(k).and_then(Value::as_f64).unwrap_or(def);
+    let i = |k: &str, def: i32| d.get(k).and_then(Value::as_i64).map(|v| v as i32).unwrap_or(def);
+    let b = |k: &str, def: bool| d.get(k).and_then(Value::as_bool).unwrap_or(def);
+    let swing = match d.get("swing").filter(|v| !v.is_null()) {
+        Some(sw) => {
+            let p_arr = sw
+                .get("p")
+                .and_then(Value::as_array)
+                .ok_or_else(|| Error::new(Status::InvalidArg, "disc.swing.p must be array"))?;
+            Some(SwingState {
+                b: sw.get("b").and_then(Value::as_u64).unwrap_or(0) as usize,
+                p: [
+                    p_arr.first().and_then(Value::as_f64).unwrap_or(0.0),
+                    p_arr.get(1).and_then(Value::as_f64).unwrap_or(0.0),
+                ],
+                l: sw.get("l").and_then(Value::as_f64).unwrap_or(0.0),
+            })
+        }
+        None => None,
+    };
+    Ok(PhysicsDisc {
+        id: d.get("id").and_then(Value::as_u64).map(|v| v as usize).unwrap_or(fallback_id),
+        x: f("x", 0.0),
+        y: f("y", 0.0),
+        xv: f("xv", 0.0),
+        yv: f("yv", 0.0),
+        angle: f("angle", 0.0),
+        angular_velocity: f("angularVelocity", 0.0),
+        radius: f("radius", 1.0),
+        energy: f("energy", 1000.0),
+        heavy: b("heavy", false),
+        alive: b("alive", true),
+        lhid: i("lhid", -1),
+        lht: i("lht", 0),
+        sx: f("sx", 0.0),
+        sy: f("sy", 0.0),
+        sxv: f("sxv", 0.0),
+        syv: f("syv", 0.0),
+        ni: b("ni", false),
+        ds: i("ds", 0),
+        da: f("da", 270.0),
+        vt: i("vt", 0),
+        swing,
+    })
+}
+
+fn parse_projectile_value(p: &Value) -> PhysicsProjectile {
+    let f = |k: &str, def: f64| p.get(k).and_then(Value::as_f64).unwrap_or(def);
+    PhysicsProjectile {
+        x: f("x", 0.0),
+        y: f("y", 0.0),
+        xv: f("xv", 0.0),
+        yv: f("yv", 0.0),
+        a: f("a", 0.0),
+        av: f("av", 0.0),
+        fte: p.get("fte").and_then(Value::as_i64).unwrap_or(0) as i32,
+        did: p.get("did").and_then(Value::as_u64).unwrap_or(0) as usize,
+        team: p.get("team").and_then(Value::as_i64).unwrap_or(1) as i32,
+    }
+}
+
+fn parse_cap_zone_value(cz: &Value) -> CapZoneState {
+    CapZoneState {
+        i: cz.get("i").and_then(Value::as_u64).unwrap_or(0) as usize,
+        ty: cz.get("ty").and_then(Value::as_i64).unwrap_or(1) as i32,
+        l: cz.get("l").and_then(Value::as_f64).unwrap_or(100.0),
+        p: cz.get("p").and_then(Value::as_f64).unwrap_or(0.0),
+        o: cz.get("o").and_then(Value::as_i64).unwrap_or(-1) as i32,
+        ot: cz.get("ot").and_then(Value::as_i64).unwrap_or(-1) as i32,
+        f: cz.get("f").and_then(Value::as_i64).unwrap_or(-1) as i32,
+    }
+}
+
+#[napi(object)]
+pub struct CompactWorldStepResult {
+    pub ftu: Option<i32>,
+    pub discs: Float64Array,
+    pub bodies: Float64Array,
+    pub projectiles: Float64Array,
+    pub death_count: u32,
+}
+
+/// Raw `NativeClassicWorld` binding accepting arbitrary mid-round snapshots (discs with
+/// velocity/swings, flying projectiles, cap zones, custom `ftu`) for replay verification.
+#[napi]
+pub struct RustClassicWorld {
+    world: ClassicWorld,
+    physics: NativeMapPhysics,
+    discs: Vec<PhysicsDisc>,
+    projectiles: Vec<Option<PhysicsProjectile>>,
+    cap_zones: Vec<CapZoneState>,
+    teams: Vec<i32>,
+    balances: Vec<f64>,
+    options: ClassicWorldOptions,
+    deaths_buf: Vec<ClassicDeath>,
+}
+
+#[napi]
+impl RustClassicWorld {
+    #[napi(constructor)]
+    pub fn new(init_json: String) -> Result<Self> {
+        let val: Value = serde_json::from_str(&init_json)
+            .map_err(|e| Error::new(Status::InvalidArg, format!("invalid world JSON: {e}")))?;
+        let phys_val = val
+            .get("physics")
+            .ok_or_else(|| Error::new(Status::InvalidArg, "missing `physics`"))?;
+        let physics = arena_json::parse_physics(phys_val)
+            .map_err(|e| Error::new(Status::InvalidArg, e))?;
+
+        let mut discs = Vec::new();
+        if let Some(arr) = val.get("discs").and_then(Value::as_array) {
+            for (idx, item) in arr.iter().enumerate() {
+                if !item.is_null() {
+                    discs.push(parse_disc_value(item, idx)?);
+                }
+            }
+        }
+        let mut projectiles = Vec::new();
+        if let Some(arr) = val.get("projectiles").and_then(Value::as_array) {
+            for item in arr {
+                if item.is_null() {
+                    projectiles.push(None);
+                } else {
+                    projectiles.push(Some(parse_projectile_value(item)));
+                }
+            }
+        }
+        let mut cap_zones = Vec::new();
+        if let Some(arr) = val.get("capZones").and_then(Value::as_array) {
+            for item in arr {
+                if !item.is_null() {
+                    cap_zones.push(parse_cap_zone_value(item));
+                }
+            }
+        }
+
+        let opt_val = val.get("options");
+        let mode_code = opt_val
+            .and_then(|o| o.get("mode"))
+            .and_then(Value::as_str)
+            .unwrap_or("b");
+        let mode = parse_mode(mode_code)?;
+        let mut options = ClassicWorldOptions::default();
+        options.mode = mode;
+        if let Some(o) = opt_val {
+            if let Some(v) = o.get("fly").and_then(Value::as_bool) {
+                options.fly = v;
+            }
+            if let Some(v) = o.get("noCollision").and_then(Value::as_bool) {
+                options.no_collision = v;
+            }
+            if let Some(v) = o.get("teamCollision").and_then(Value::as_bool) {
+                options.team_collision = v;
+            }
+            if let Some(v) = o.get("respawn").and_then(Value::as_bool) {
+                options.respawn = v;
+            }
+            if let Some(v) = o.get("radialBounds").and_then(Value::as_bool) {
+                options.radial_bounds = v;
+            }
+            if let Some(v) = o.get("quality").and_then(Value::as_u64) {
+                options.quality = v as u8;
+            }
+            if let Some(v) = o.get("deltaMs").and_then(Value::as_f64) {
+                options.delta_ms = v;
+            }
+            if let Some(v) = o.get("stepScale").and_then(Value::as_u64) {
+                options.step_scale = (v as usize).max(1);
+            }
+        }
+
+        let mut max_id = discs.iter().map(|d| d.id).max().unwrap_or(0);
+        if let Some(arr) = opt_val.and_then(|o| o.get("teams")).and_then(Value::as_array) {
+            max_id = max_id.max(arr.len().saturating_sub(1));
+        }
+        if let Some(arr) = opt_val.and_then(|o| o.get("balances")).and_then(Value::as_array) {
+            max_id = max_id.max(arr.len().saturating_sub(1));
+        }
+        let mut teams = vec![1i32; max_id + 1];
+        if let Some(arr) = opt_val.and_then(|o| o.get("teams")).and_then(Value::as_array) {
+            for (i, v) in arr.iter().enumerate() {
+                if let Some(t) = v.as_i64() {
+                    teams[i] = t as i32;
+                    options.teams.insert(i, t as i32);
+                }
+            }
+        }
+        let mut balances = vec![0.0f64; max_id + 1];
+        if let Some(arr) = opt_val.and_then(|o| o.get("balances")).and_then(Value::as_array) {
+            for (i, v) in arr.iter().enumerate() {
+                if let Some(b) = v.as_f64() {
+                    balances[i] = b;
+                    options.balances.insert(i, b);
+                }
+            }
+        }
+
+        Ok(Self {
+            world: ClassicWorld::new(),
+            physics,
+            discs,
+            projectiles,
+            cap_zones,
+            teams,
+            balances,
+            options,
+            deaths_buf: Vec::new(),
+        })
+    }
+
+    #[napi]
+    pub fn step_compact(&mut self, actions: Uint8Array) -> Result<CompactWorldStepResult> {
+        self.deaths_buf.clear();
+        self.world.step_in_place_raw(
+            &mut self.physics,
+            &mut self.discs,
+            actions.as_ref(),
+            &mut self.projectiles,
+            &mut self.cap_zones,
+            &self.teams,
+            &self.balances,
+            &self.options,
+            &mut self.deaths_buf,
+            false,
+        );
+
+        let mut discs = Vec::with_capacity(self.discs.len() * DISC_STRIDE);
+        for d in &self.discs {
+            discs.push(d.id as f64);
+            discs.push(d.x);
+            discs.push(d.y);
+            discs.push(d.xv);
+            discs.push(d.yv);
+            discs.push(d.angle);
+            discs.push(d.angular_velocity);
+            discs.push(d.radius);
+            discs.push(d.energy);
+            discs.push(if d.heavy { 1.0 } else { 0.0 });
+            discs.push(if d.alive { 1.0 } else { 0.0 });
+            discs.push(d.ds as f64);
+            discs.push(d.da);
+            discs.push(d.vt as f64);
+            discs.push(if d.swing.is_some() { 1.0 } else { 0.0 });
+        }
+
+        let mut bodies = Vec::with_capacity(self.physics.bodies.len() * BODY_STRIDE);
+        for (bi, mb) in self.physics.bodies.iter().enumerate() {
+            if let Some(b) = mb {
+                bodies.push(bi as f64);
+                bodies.push(b.p[0]);
+                bodies.push(b.p[1]);
+                bodies.push(b.a);
+                bodies.push(b.lv[0]);
+                bodies.push(b.lv[1]);
+                bodies.push(b.av);
+            }
+        }
+
+        let mut projectiles = Vec::with_capacity(self.projectiles.len() * PROJECTILE_STRIDE);
+        for (pi, mp) in self.projectiles.iter().enumerate() {
+            if let Some(p) = mp {
+                projectiles.push(pi as f64);
+                projectiles.push(p.x);
+                projectiles.push(p.y);
+                projectiles.push(p.xv);
+                projectiles.push(p.yv);
+                projectiles.push(p.a);
+                projectiles.push(p.av);
+                projectiles.push(p.did as f64);
+                projectiles.push(p.fte as f64);
+                projectiles.push(p.team as f64);
+            }
+        }
+
+        Ok(CompactWorldStepResult {
+            ftu: self.physics.ftu,
+            discs: Float64Array::new(discs),
+            bodies: Float64Array::new(bodies),
+            projectiles: Float64Array::new(projectiles),
+            death_count: self.deaths_buf.len() as u32,
+        })
+    }
+
+    #[napi]
+    pub fn disconnect_players(&mut self, ids: Uint32Array) {
+        let slice = ids.as_ref();
+        if slice.is_empty() {
+            return;
+        }
+        self.discs.retain(|d| !slice.contains(&(d.id as u32)));
+    }
+
+    #[napi]
+    pub fn join_player(&mut self, id: u32, team: i32, balance: Option<f64>) {
+        let uid = id as usize;
+        let bal = balance.unwrap_or(0.0);
+        if uid >= self.teams.len() {
+            self.teams.resize(uid + 1, 1);
+        }
+        if uid >= self.balances.len() {
+            self.balances.resize(uid + 1, 0.0);
+        }
+        self.teams[uid] = team;
+        self.balances[uid] = bal;
+        self.options.teams.insert(uid, team);
+        self.options.balances.insert(uid, bal);
+    }
 }
 
 /// Stride of each disc entry in `RustFootballSession::stepCompact` (`Float64Array`):
@@ -352,6 +698,103 @@ impl RustFootballSession {
         })
     }
 
+    #[napi(factory)]
+    pub fn from_state(state_json: String) -> Result<Self> {
+        let val: Value = serde_json::from_str(&state_json)
+            .map_err(|e| Error::new(Status::InvalidArg, format!("invalid football state JSON: {e}")))?;
+        let scores_arr = val.get("scores").and_then(Value::as_array);
+        let mut scores = [0.0f64; 4];
+        if let Some(arr) = scores_arr {
+            for i in 0..4 {
+                scores[i] = arr.get(i).and_then(Value::as_f64).unwrap_or(0.0);
+            }
+        }
+        let f = |o: &Value, k: &str, d: f64| o.get(k).and_then(Value::as_f64).unwrap_or(d);
+        let i = |o: &Value, k: &str, d: i32| o.get(k).and_then(Value::as_i64).map(|v| v as i32).unwrap_or(d);
+        let ball_val = val
+            .get("ball")
+            .ok_or_else(|| Error::new(Status::InvalidArg, "missing `ball`"))?;
+        let ball = FootballBall {
+            x: f(ball_val, "x", 0.0),
+            y: f(ball_val, "y", 0.0),
+            xv: f(ball_val, "xv", 0.0),
+            yv: f(ball_val, "yv", 0.0),
+        };
+        let mut players: Vec<Option<FootballPlayer>> = Vec::new();
+        let mut player_ids: Vec<u32> = Vec::new();
+        if let Some(arr) = val.get("players").and_then(Value::as_array) {
+            for item in arr {
+                if item.is_null() {
+                    players.push(None);
+                } else {
+                    let id = item.get("id").and_then(Value::as_u64).unwrap_or(0) as u32;
+                    let team = item.get("team").and_then(Value::as_i64).unwrap_or(2) as i32;
+                    players.push(Some(FootballPlayer { id, team }));
+                    player_ids.push(id);
+                }
+            }
+        }
+        let mut discs: Vec<Option<FootballPlayerDisc>> = Vec::new();
+        if let Some(arr) = val.get("discs").and_then(Value::as_array) {
+            for item in arr {
+                if item.is_null() {
+                    discs.push(None);
+                } else {
+                    discs.push(Some(FootballPlayerDisc {
+                        x: f(item, "x", 0.0),
+                        y: f(item, "y", 0.0),
+                        xv: f(item, "xv", 0.0),
+                        yv: f(item, "yv", 0.0),
+                        team: i(item, "team", 2),
+                        kick_ready: item.get("kickReady").and_then(Value::as_bool).unwrap_or(true),
+                    }));
+                }
+            }
+        }
+        let mut sts: Vec<FootballSound> = Vec::new();
+        if let Some(arr) = val.get("sts").and_then(Value::as_array) {
+            for s in arr {
+                if s.is_null() {
+                    continue;
+                }
+                sts.push(FootballSound {
+                    i: s.get("i").and_then(Value::as_str).unwrap_or("").to_string(),
+                    v: s.get("v").and_then(Value::as_f64),
+                    p: s.get("p").and_then(Value::as_str).map(|x| x.to_string()),
+                    pl: s.get("pl").and_then(Value::as_i64),
+                    f: i(s, "f", 0),
+                });
+            }
+        }
+        let state = FootballState {
+            scores,
+            goal_height: i(&val, "goalHeight", 13),
+            border_thickness: i(&val, "borderThickness", 5),
+            border_thickness_x_inner: i(&val, "borderThicknessXInner", 25),
+            border_thickness_y_inner: i(&val, "borderThicknessYInner", 70),
+            ppm: f(&val, "ppm", 11.0),
+            fte: i(&val, "fte", -1),
+            ftu: i(&val, "ftu", 120),
+            lscr: i(&val, "lscr", -1),
+            ni: val.get("ni").and_then(Value::as_bool).unwrap_or(false),
+            ball,
+            players: players.clone(),
+            seed: val.get("seed").and_then(Value::as_u64).unwrap_or(1) as u32,
+            discs,
+            sts,
+            rc: val.get("rc").and_then(Value::as_i64).map(|v| v as i32),
+            players_left: None,
+        };
+        let inputs_buf = HashMap::with_capacity(player_ids.len());
+        Ok(Self {
+            physics: FootballPhysics::new(),
+            players,
+            player_ids,
+            state,
+            inputs_buf,
+        })
+    }
+
     #[napi]
     pub fn reset(&mut self, seed: f64) -> Result<()> {
         if !seed.is_finite() || seed < 0.0 {
@@ -366,27 +809,68 @@ impl RustFootballSession {
     }
 
     #[napi]
-    pub fn step_compact(&mut self, actions: Uint8Array) -> Result<CompactFootballStepResult> {
-        let raw = actions.as_ref();
-        if raw.len() < self.player_ids.len() {
+    pub fn set_players_left(&mut self, ids: Uint32Array) {
+        self.state.players_left = Some(ids.as_ref().to_vec());
+    }
+
+    #[napi]
+    pub fn join_player(&mut self, id: u32, team: i32) -> Result<()> {
+        if team != 2 && team != 3 {
             return Err(Error::new(
                 Status::InvalidArg,
-                format!(
-                    "actions length {} is smaller than player count {}",
-                    raw.len(),
-                    self.player_ids.len()
-                ),
+                format!("team must be 2 or 3 for football, got `{team}`"),
             ));
         }
-        self.inputs_buf.clear();
-        for (i, &pid) in self.player_ids.iter().enumerate() {
-            self.inputs_buf.insert(pid as usize, FootballInput::from_bits(raw[i]));
+        let slot = if let Some(existing_idx) = self
+            .state
+            .players
+            .iter()
+            .position(|mp| matches!(mp, Some(p) if p.id == id))
+        {
+            existing_idx
+        } else {
+            id as usize
+        };
+        if slot >= self.players.len() {
+            self.players.resize(slot + 1, None);
         }
+        if slot >= self.state.players.len() {
+            self.state.players.resize(slot + 1, None);
+        }
+        let player = Some(FootballPlayer { id, team });
+        self.players[slot] = player;
+        self.state.players[slot] = player;
+        if !self.player_ids.contains(&id) {
+            self.player_ids.push(id);
+        }
+        Ok(())
+    }
+
+    #[napi]
+    pub fn step_compact(&mut self, actions: Uint8Array) -> Result<CompactFootballStepResult> {
+        let raw = actions.as_ref();
+        self.inputs_buf.clear();
+        for (idx, mp) in self.state.players.iter().enumerate() {
+            if mp.is_some() {
+                let b = raw.get(idx).copied().unwrap_or(0);
+                self.inputs_buf.insert(idx, FootballInput::from_bits(b));
+            }
+        }
+        let had_left = self.state.players_left.is_some();
         let next = self
             .physics
             .step(&self.state, &self.inputs_buf)
             .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
         self.state = next;
+        if had_left {
+            self.players = self.state.players.clone();
+            self.player_ids = self
+                .state
+                .players
+                .iter()
+                .filter_map(|mp| mp.map(|p| p.id))
+                .collect();
+        }
 
         let ball = vec![
             self.state.ball.x,

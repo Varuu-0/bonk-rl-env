@@ -42,6 +42,8 @@ export interface NativeClassicFrame {
   authoredCapZones?: readonly NativeClassicAuthoredCapZone[];
   /** Auxiliary Arrow projectile table (`ar` / `ard` only). */
   projectiles?: readonly (PhysicsProjectile | undefined)[];
+  /** Player IDs disconnecting on this tick (skipped before input, lht, arrow release, and physics). */
+  playersLeft?: readonly number[];
 }
 
 export interface NativeClassicWorldOptions extends NativeWorldStepOptions {
@@ -431,6 +433,7 @@ function readInputs(
   value: unknown,
   discs: readonly (PhysicsDisc | undefined)[],
   mode: 'b' | 'sp' | 'bs' | 'ar' | 'ard' | 'v',
+  ignoredIds?: ReadonlySet<number>,
 ): Map<number, number> {
   const raw = record(value, 'inputs');
   const known = new Set(discs.filter((disc): disc is PhysicsDisc => disc !== undefined).map((disc) => disc.id));
@@ -439,6 +442,7 @@ function readInputs(
   for (const key of Object.getOwnPropertyNames(raw)) {
     if (!CANONICAL_DECIMAL_ID.test(key)) invalid(`input key ${JSON.stringify(key)} is not a canonical decimal disc id`);
     const id = Number(key);
+    if (ignoredIds?.has(id)) continue;
     if (!known.has(id)) invalid(`input for unknown disc ${key}`);
     const bits = integer(own(raw, key, 'inputs'), `inputs.${key}`);
     if (bits < 0 || bits > 63) invalid(`inputs.${key} must be in [0, 63]`);
@@ -551,15 +555,23 @@ function readFrame(
   value: unknown,
   physics: NativeMapPhysics,
   mode: 'b' | 'sp' | 'bs' | 'ar' | 'ard' | 'v',
-): { capZones: NativeClassicCapZone[]; projectiles: (PhysicsProjectile | undefined)[] } {
+): { capZones: NativeClassicCapZone[]; projectiles: (PhysicsProjectile | undefined)[]; playersLeft: Set<number> } {
   const raw = value === undefined ? {} : record(value, 'frame');
-  fields(raw, new Set(['capZones', 'authoredCapZones', 'projectiles']), 'frame');
+  fields(raw, new Set(['capZones', 'authoredCapZones', 'projectiles', 'playersLeft']), 'frame');
   if (has(raw, 'capZones') && has(raw, 'authoredCapZones'))
     invalid('frame.capZones and authoredCapZones are mutually exclusive');
   const rawProjectiles = has(raw, 'projectiles') ? own(raw, 'projectiles', 'frame') : undefined;
   const projectiles = rawProjectiles === undefined ? [] : readProjectiles(rawProjectiles, 'frame.projectiles');
   if (projectiles.length > 0 && mode !== 'ar' && mode !== 'ard') {
     invalid('frame.projectiles are only valid in Arrow modes ar and ard');
+  }
+  const playersLeft = new Set<number>();
+  if (has(raw, 'playersLeft')) {
+    const rawLeft = own(raw, 'playersLeft', 'frame');
+    if (!Array.isArray(rawLeft)) invalid('frame.playersLeft must be an array');
+    for (let i = 0; i < rawLeft.length; i++) {
+      playersLeft.add(nonNegativeInteger(rawLeft[i], `frame.playersLeft[${i}]`));
+    }
   }
   const capZones = has(raw, 'authoredCapZones')
     ? createNativeClassicCapZones(
@@ -569,7 +581,7 @@ function readFrame(
     : has(raw, 'capZones')
       ? readLiveZones(own(raw, 'capZones', 'frame'), physics.fixtures)
       : [];
-  return { capZones, projectiles };
+  return { capZones, projectiles, playersLeft };
 }
 
 interface RuntimeDisc extends PhysicsDisc {
@@ -628,9 +640,15 @@ export function createNativeClassicWorld(): NativeClassicWorld {
     if (disposed) throw new Error('Native Classic world instance has been disposed');
     // The map seam performs its own strict normalization/cloning before build.
     const options = readOptions(rawOptions);
+    const { capZones, projectiles, playersLeft } = readFrame(rawFrame, rawPhysics, options.mode);
     const discs = readDiscs(rawDiscs, options.knownPlayerIds, options.mode);
-    const inputs = readInputs(rawInputs, discs, options.mode);
-    const { capZones, projectiles } = readFrame(rawFrame, rawPhysics, options.mode);
+    if (playersLeft.size > 0) {
+      for (let i = 0; i < discs.length; i++) {
+        const d = discs[i];
+        if (d && playersLeft.has(d.id)) discs[i] = undefined;
+      }
+    }
+    const inputs = readInputs(rawInputs, discs, options.mode, playersLeft);
     if (
       rawPhysics.ftu !== undefined &&
       options.simulate !== undefined &&
