@@ -27,7 +27,7 @@
       <sub>multi-seed stress steps</sub>
     </td>
     <td align="center" width="160">
-      <h3><code>5.81M</code></h3>
+      <h3><code>7.67M</code></h3>
       <sub>peak SPS (8T, 0-bit exact)</sub>
     </td>
   </tr>
@@ -66,6 +66,7 @@ npx tsx scripts/rust/verify-replays.ts --per-mode=50 --unique-maps --alpha2s --w
 ### Dec 29, 2026 — Replay Parity, Speedups & Pooled VecEnv
 | Area | Change | Commit |
 | :--- | :--- | :---: |
+| **1T Fast Paths** | Zero-angle `Mat22::set_angle` shortcut and analytic circle-vs-circle `distance_ref` (**`1.46M` 1T / `7.67M` 8T** peak, `16.20M` steps in `17.96s`) | [`a23971b`](https://github.com/Varuu-0/bonk-rl-env/commit/a23971b) |
 | **Pooled VecEnv** | Shared read-only compiled maps (`Arc<CompiledMap>` + `Arc<DynamicArena>`) and 1 reusable physics world per worker thread (**`2.2×–2.8×`** faster at 4,096 live envs) | [`9ff133d`](https://github.com/Varuu-0/bonk-rl-env/commit/9ff133d) |
 | **Engine Speedups** | TOI transform caching, free-body island fast path, 64-byte `TreeNode` packing, Football static-wall skip, zero-copy pair buffer, and opt-in `rl_fast_cull` (**`2.9×`** on `heavy_97fx`) | [`67f8704`](https://github.com/Varuu-0/bonk-rl-env/commit/67f8704) [`9ff133d`](https://github.com/Varuu-0/bonk-rl-env/commit/9ff133d) |
 | **Replay Parity** | Added 3-way `alpha2s` ↔ TypeScript ↔ Rust verifier (`305/305` unique-map replays exact across all 7 modes) | [`39375ff`](https://github.com/Varuu-0/bonk-rl-env/commit/39375ff) |
@@ -116,7 +117,7 @@ All 7 game modes match the original `alpha2s` game client, TypeScript, and Rust 
 
 ## Performance
 
-The Rust port runs **13×–34× faster** than TypeScript on a single thread. The pure-Rust 0-bit-exact benchmark (`cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example bench --release`) reaches **5.33M–5.81M SPS** on simple/grapple arenas, **4.80M SPS** on Football, **893k SPS** on `wdb_sp_teams`, and **827k SPS** on the 97-fixture `heavy_97fx` map at 8 threads.
+The Rust port runs **13×–34× faster** than TypeScript on a single thread. The pure-Rust 0-bit-exact benchmark (`cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example bench --release`) completes `16.20M` steps in **`17.96s`** — reaching **`1.46M` SPS (1T)** / **`7.67M` SPS (8T)** on `simple_bs`, **`1.02M` 1T / `5.22M` 8T** on Football, **`1.22M` 8T** on `wdb_sp_teams`, and **`1.15M` 8T** on the 97-fixture `heavy_97fx` map.
 
 In a live multi-game 30 Hz stress test (pooled `Arc<CompiledMap>` + 1 reusable world per worker thread, 2 moving players + observations + auto-resets), **16 threads** hold **65,536+ live games** on `simple_b` (`10.3 ms/tick`, peak **`9.84M SPS`** at 8k games), **32,768 games** on `wdb_sp_teams` (`20.0 ms/tick`), **16,384 games** on `heavy_97fx` (0-bit exact, `22.2 ms/tick`), and **65,536 games** on `heavy_97fx` with opt-in `rl_fast_cull` (`28.1 ms/tick`).
 

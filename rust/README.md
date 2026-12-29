@@ -26,7 +26,7 @@
       <sub>100k steps (1T)</sub>
     </td>
     <td align="center" width="155">
-      <h3><code>5.81M</code></h3>
+      <h3><code>7.67M</code></h3>
       <sub>peak SPS (8T, <code>bench</code>)</sub>
     </td>
   </tr>
@@ -88,7 +88,8 @@ Measured in Node.js with identical seeded inputs (`Rust` via `bonk_napi`, includ
 | **#4–#6 Broad-phase & TOI** | `0.42s` | `238.1k SPS` | Skipped static moves, pruned tree queries, zero-copy TOI reads *(pre-replay baseline)* |
 | **#7 Football cache** | `—` | `2.0–3.5×` | Cached pitch geometry and added in-place stepping |
 | **#8 Replay-exact tuning** | `0.76s` | `heavy_97fx` `2.74×` | Kept strict fresh-rebuild parity while caching entity shapes, tree centers, and culling out-of-range fixtures on large rotation-locked bodies (`43.8k → 120.1k SPS` 1T, `223.0k → 573.6k SPS` 8T) |
-| **#9 TOI, islands, cache & pooling** | **`0.75–0.84s`** | **Pooled `2.2–2.8×`** | TOI transform caching, free-body island fast path, 64-byte `TreeNode` packing, Football static-wall skip, zero-copy pair buffer, `Arc<CompiledMap>` + 1 `ClassicWorld`/worker (`simple_bs` `3.45M → 5.81M` 8T, `heavy_97fx` `574k → 827k` 8T exact / `2.88M` `rl_fast_cull`) |
+| **#9 TOI, islands, cache & pooling** | `0.75–0.84s` | Pooled `2.2–2.8×` | TOI transform caching, free-body island fast path, 64-byte `TreeNode` packing, Football static-wall skip, zero-copy pair buffer, `Arc<CompiledMap>` + 1 `ClassicWorld`/worker (`simple_bs` `3.45M → 5.81M` 8T, `heavy_97fx` `574k → 827k` 8T exact / `2.88M` `rl_fast_cull`) |
+| **#10 Zero-angle & circle-circle** | **`0.75–0.87s`** | **`7.67M` 8T** | `Mat22::set_angle(+0.0)` identity shortcut and analytic circle-vs-circle `distance_ref` (`simple_bs` **`1.46M` 1T / `7.67M` 8T**, `football_f` **`1.02M` 1T**, `16.20M` steps in **`17.96s`**) |
 
 ### Multi-Thread Scaling (`bonk_py`, `step_into`)
 
@@ -113,19 +114,19 @@ Measured in Node.js with identical seeded inputs (`Rust` via `bonk_napi`, includ
   <img src="../docs/assets/perf-bench-tui.svg" alt="Pure-Rust Benchmark Median Throughput (8T)" width="820" />
 </p>
 
-<sub>Auto-generated from <code>docs/assets/bench-latest.json</code> · 120,000 steps × 5 passes (median) · random 1-24t hold · 32-thread windows-x86_64 · commit <code>9ff133d</code></sub>
+<sub>Auto-generated from <code>docs/assets/bench-latest.json</code> · 120,000 steps × 5 passes (median) · random 1-24t hold · 32-thread windows-x86_64 · commit <code>a23971b</code></sub>
 
 | Scenario | Mode | Map | µs/step | 1T SPS (±%) | 4T SPS (±%) | 8T SPS (±%) |
 | :--- | :---: | :--- | ---: | ---: | ---: | ---: |
-| `simple_b` | `b` | `simple (1fx)` | `1.23` | `811k` ±10% | `2.78M` ±6% | **`5.39M` ±13%** |
-| `simple_bs` | `bs` | `simple (1fx)` | `1.12` | `894k` ±10% | `3.29M` ±8% | **`5.81M` ±5%** |
-| `grapple_sp` | `sp` | `grapple (1fx)` | `1.28` | `780k` ±5% | `2.91M` ±6% | **`5.33M` ±16%** |
-| `simple_ar` | `ar` | `simple (1fx)` | `5.58` | `179k` ±23% | `900k` ±6% | **`1.81M` ±3%** |
-| `simple_ard` | `ard` | `simple (1fx)` | `6.17` | `162k` ±22% | `831k` ±5% | **`1.76M` ±5%** |
-| `simple_v` | `v` | `simple (1fx)` | `3.59` | `279k` ±8% | `1.09M` ±6% | **`2.00M` ±4%** |
-| `wdb_sp_teams` | `sp` | `wdb (18fx,9b)` | `8.69` | `115k` ±8% | `460k` ±10% | **`893k` ±2%** |
-| `heavy_97fx` | `b` | `map_58 (97fx)` | `9.93` | `101k` ±0% | `454k` ±4% | **`827k` ±5%** |
-| `football_f` | `f` | `pitch (built-in)` | `2.15` | `465k` ±18% | `2.45M` ±13% | **`4.80M` ±6%** |
+| `simple_b` | `b` | `simple (1fx)` | `0.74` | `1.35M` ±13% | `4.23M` ±13% | **`5.99M` ±10%** |
+| `simple_bs` | `bs` | `simple (1fx)` | `0.69` | `1.46M` ±9% | `4.68M` ±7% | **`7.67M` ±6%** |
+| `grapple_sp` | `sp` | `grapple (1fx)` | `0.81` | `1.24M` ±6% | `3.89M` ±14% | **`6.53M` ±10%** |
+| `simple_ar` | `ar` | `simple (1fx)` | `3.03` | `330k` ±19% | `1.41M` ±5% | **`2.56M` ±5%** |
+| `simple_ard` | `ard` | `simple (1fx)` | `3.37` | `297k` ±18% | `1.43M` ±5% | **`2.54M` ±8%** |
+| `simple_v` | `v` | `simple (1fx)` | `2.25` | `445k` ±6% | `1.63M` ±6% | **`2.74M` ±11%** |
+| `wdb_sp_teams` | `sp` | `wdb (18fx,9b)` | `4.44` | `225k` ±5% | `791k` ±6% | **`1.22M` ±11%** |
+| `heavy_97fx` | `b` | `map_58 (97fx)` | `4.50` | `222k` ±8% | `735k` ±9% | **`1.15M` ±6%** |
+| `football_f` | `f` | `pitch (built-in)` | `0.98` | `1.02M` ±7% | `3.99M` ±12% | **`5.22M` ±8%** |
 <!-- BENCH_TABLE_END -->
 
 <sub>Regenerate with `bench.rs --json=docs/assets/bench-latest.json` and `node scripts/rust/update-bench-docs.mjs docs/assets/bench-latest.json`. Pass `--rl-fast-cull` to benchmark the opt-in RL fast culling flag (`heavy_97fx`: **`247k` 1T / `2.88M` 8T**).</sub>
