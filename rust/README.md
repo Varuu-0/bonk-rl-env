@@ -91,7 +91,9 @@ Measured in Node.js with identical seeded inputs (`Rust` via `bonk_napi`, includ
 | **#9 TOI, islands, cache & pooling** | `0.75–0.84s` | Pooled `2.2–2.8×` | TOI transform caching, free-body island fast path, 64-byte `TreeNode` packing, Football static-wall skip, zero-copy pair buffer, `Arc<CompiledMap>` + 1 `ClassicWorld`/worker (`simple_bs` `3.45M → 5.81M` 8T, `heavy_97fx` `574k → 827k` 8T exact / `2.88M` `rl_fast_cull`) |
 | **#10 Zero-angle & circle-circle** | **`0.75–0.87s`** | **`7.67M` 8T** | `Mat22::set_angle(+0.0)` identity shortcut and analytic circle-vs-circle `distance_ref` (`simple_bs` **`1.46M` 1T / `7.67M` 8T**, `football_f` **`1.02M` 1T**, `16.20M` steps in **`17.96s`**) |
 
-### Multi-Thread Scaling (`bonk_py`, `step_into`)
+### Multi-Thread Scaling (`bonk_py`, pre-pooling baseline)
+
+<sub>Historical `bonk_py` `step_into` sweep measured before `Arc&lt;CompiledMap&gt;` + per-worker `ClassicWorld` pooling (see [Pooled Multi-Env `VecEnv`](#pooled-multi-env-vecenv--live-30-hz-capacity) below for current pooled 8T/16T results reaching **`5.27M–6.02M SPS`**).</sub>
 
 <p align="center">
   <img src="../docs/assets/perf-multithread-scaling.svg" alt="bonk_py 8-Thread Rayon Scaling" width="820" />

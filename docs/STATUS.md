@@ -20,7 +20,10 @@ This package intentionally excludes any Gymnasium/RL environment wrapper, worker
 | Package | `bonk-native-core@0.1.0` (`private: true`, TypeScript via `tsx`) |
 | Typecheck | **PASS** (`npm run typecheck` — `tsc --noEmit`) |
 | Formatting | **PASS** (`npm run format:check` — Prettier) |
-| Unit & Integration Suite | **PASS** (`npm test` — 24 files, 284 tests passed) |
+| Unit & Integration Suite | **PASS** (`npm test` — 24 files, 285 tests passed) |
+| Rust Unit & Parity Tests | **PASS** (`cargo test -p bonk-box2d -p bonk-core --release` — 24/24 passed, 0 warnings) |
+| Real Replay 3-Way Parity | **PASS** (`alpha2s` ↔ TS ↔ Rust — **305/305** playable unique-map replays, `119,344` ticks + **96/96** cached) |
+| Rust Benchmark Peak | **PASS** (`1.46M` 1T / **`7.67M` 8T** on `simple_bs`; `16.20M` steps in `17.96s` at commit `a23971b`) |
 | Native Mode Differential | **PASS** (`npm run test:native-modes` — 73/73 scenarios, max error 0) |
 | Native LPJ/LSJ Joint Differential | **PASS** (`npm run test:native-map-joints` — 16/16 scenarios, max error 0) |
 | Native Football Differential | **PASS** (`npm run test:native-football` & `tests/unit/native-mode-football.test.ts`) |
