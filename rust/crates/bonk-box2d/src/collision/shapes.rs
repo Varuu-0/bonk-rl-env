@@ -2,7 +2,7 @@
 
 use crate::collision::aabb::{RayCastInput, RayCastOutput, AABB};
 use crate::math::{cross_vf, cross_vv, dot_vv, mul_mv, mul_x, Mat22, Transform, Vec2};
-use crate::settings::{LINEAR_SLOP, POLYGON_RADIUS};
+use crate::settings::POLYGON_RADIUS;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct MassData {
@@ -48,16 +48,20 @@ impl CircleShape {
 
     #[inline]
     pub fn test_point(&self, transform: &Transform, p: Vec2) -> bool {
-        let cx = transform.position.x + transform.r.col1.x * self.m_p.x + transform.r.col2.x * self.m_p.y;
-        let cy = transform.position.y + transform.r.col1.y * self.m_p.x + transform.r.col2.y * self.m_p.y;
+        let cx = transform.position.x
+            + (transform.r.col1.x * self.m_p.x + transform.r.col2.x * self.m_p.y);
+        let cy = transform.position.y
+            + (transform.r.col1.y * self.m_p.x + transform.r.col2.y * self.m_p.y);
         let dx = p.x - cx;
         let dy = p.y - cy;
         dx * dx + dy * dy <= self.m_radius * self.m_radius
     }
 
     pub fn ray_cast(&self, output: &mut RayCastOutput, input: &RayCastInput, transform: &Transform) -> bool {
-        let pos_x = transform.position.x + transform.r.col1.x * self.m_p.x + transform.r.col2.x * self.m_p.y;
-        let pos_y = transform.position.y + transform.r.col1.y * self.m_p.x + transform.r.col2.y * self.m_p.y;
+        let pos_x = transform.position.x
+            + (transform.r.col1.x * self.m_p.x + transform.r.col2.x * self.m_p.y);
+        let pos_y = transform.position.y
+            + (transform.r.col1.y * self.m_p.x + transform.r.col2.y * self.m_p.y);
         let sx = input.p1.x - pos_x;
         let sy = input.p1.y - pos_y;
         let b = sx * sx + sy * sy - self.m_radius * self.m_radius;
@@ -89,8 +93,10 @@ impl CircleShape {
 
     #[inline]
     pub fn compute_aabb(&self, aabb: &mut AABB, transform: &Transform) {
-        let px = transform.position.x + transform.r.col1.x * self.m_p.x + transform.r.col2.x * self.m_p.y;
-        let py = transform.position.y + transform.r.col1.y * self.m_p.x + transform.r.col2.y * self.m_p.y;
+        let px = transform.position.x
+            + (transform.r.col1.x * self.m_p.x + transform.r.col2.x * self.m_p.y);
+        let py = transform.position.y
+            + (transform.r.col1.y * self.m_p.x + transform.r.col2.y * self.m_p.y);
         aabb.lower_bound.set(px - self.m_radius, py - self.m_radius);
         aabb.upper_bound.set(px + self.m_radius, py + self.m_radius);
     }
@@ -253,15 +259,15 @@ impl PolygonShape {
         let col1 = xf.r.col1;
         let col2 = xf.r.col2;
         let v0 = self.m_vertices[0];
-        let mut lower_x = xf.position.x + col1.x * v0.x + col2.x * v0.y;
-        let mut lower_y = xf.position.y + col1.y * v0.x + col2.y * v0.y;
+        let mut lower_x = xf.position.x + (col1.x * v0.x + col2.x * v0.y);
+        let mut lower_y = xf.position.y + (col1.y * v0.x + col2.y * v0.y);
         let mut upper_x = lower_x;
         let mut upper_y = lower_y;
 
         for i in 1..self.m_vertices.len() {
             let v = self.m_vertices[i];
-            let vx = xf.position.x + col1.x * v.x + col2.x * v.y;
-            let vy = xf.position.y + col1.y * v.x + col2.y * v.y;
+            let vx = xf.position.x + (col1.x * v.x + col2.x * v.y);
+            let vy = xf.position.y + (col1.y * v.x + col2.y * v.y);
             if vx < lower_x {
                 lower_x = vx;
             }
@@ -324,10 +330,8 @@ impl PolygonShape {
         }
 
         mass_data.mass = density * area;
-        if area > f64::MIN_POSITIVE {
-            cx *= 1.0 / area;
-            cy *= 1.0 / area;
-        }
+        cx *= 1.0 / area;
+        cy *= 1.0 / area;
         mass_data.center.set(cx, cy);
         mass_data.i = density * inertia;
     }
@@ -366,13 +370,8 @@ pub fn compute_centroid(vs: &[Vec2]) -> Vec2 {
         cy += tri_area * INV3 * (p1.y + p2.y + p3.y);
     }
 
-    if area > LINEAR_SLOP * LINEAR_SLOP {
-        cx *= 1.0 / area;
-        cy *= 1.0 / area;
-    } else if count > 0 {
-        cx = vs[0].x;
-        cy = vs[0].y;
-    }
+    cx *= 1.0 / area;
+    cy *= 1.0 / area;
     Vec2::new(cx, cy)
 }
 

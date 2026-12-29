@@ -444,7 +444,7 @@ function normalizeBody(rawValue: unknown, index: number, ppm: number, authored: 
   const type = own(rawSettings, 'type', settingsLabel);
   if (type !== 's' && type !== 'd' && type !== 'k') fail(`${settingsLabel}.type must be s, d or k`);
   const category = integer(own(rawSettings, 'f_c', settingsLabel), `${settingsLabel}.f_c`);
-  if (category < 0 || category > 4) fail(`${settingsLabel}.f_c must be in [0, 4]`);
+  if (category < -32768 || category > 32767) fail(`${settingsLabel}.f_c must be a 16-bit signed integer`);
   const s: NativeBodySettings = {
     type,
     ...(optionalString(rawSettings, 'n', settingsLabel) === undefined

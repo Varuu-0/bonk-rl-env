@@ -142,15 +142,17 @@ describe('native dynamic world', () => {
     let next = world.step(current);
     expect(next.ftu).toBe(0);
     expect(next.bodies[0]?.lv[0]).toBe(0);
-    expect(next.ss).toEqual([]);
+    // alpha2s checks post-decrement output.ftu <= 0 (`alpha2s.deobf.js:4689`), so shrink starts when ftu hits 0.
+    expect(next.ss).toEqual([[0, 9.97]]);
     next = world.step(next);
     expect(next.ftu).toBe(-1);
     expect(next.bodies[0]?.lv[0]).toBe(0);
-    expect(next.ss).toEqual([[0, 9.97]]);
+    expect(next.ss[0]?.[0]).toBe(0);
+    expect(next.ss[0]?.[1]).toBeCloseTo(9.94, 14);
     next = world.step(next);
     expect(next.bodies[0]?.lv[0]).toBe(1);
     expect(next.ss[0]?.[0]).toBe(0);
-    expect(next.ss[0]?.[1]).toBeCloseTo(9.94, 14);
+    expect(next.ss[0]?.[1]).toBeCloseTo(9.91, 14);
   });
 
   it('advances circle shrink toward its native floor with deltaMs unchanged', () => {

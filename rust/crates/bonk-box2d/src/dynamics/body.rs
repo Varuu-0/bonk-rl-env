@@ -317,7 +317,7 @@ impl Body {
             return;
         }
 
-        let mut local_center = Vec2::ZERO;
+        let mut local_center = center_sum;
         let mut mass = mass_sum;
         if mass > 0.0 {
             self.inv_mass = 1.0 / mass;

@@ -339,6 +339,8 @@ struct CompiledFixture {
     restitution: f64,
     user_data: u64,
     cached_aabb: AABB,
+    local_bounds: AABB,
+    shape_radius: f64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -346,6 +348,7 @@ struct CompiledBody {
     idx: usize,
     body_type: BodyType,
     fixed_rotation: bool,
+    has_prismatic: bool,
     skip_broadphase_move: bool,
     category_bits: u16,
     mask_bits: u16,
@@ -365,6 +368,10 @@ struct ClassicScratch {
     compiled_bodies: Vec<CompiledBody>,
     compiled_fixtures: Vec<CompiledFixture>,
     body_has_non_gear_joint: Vec<bool>,
+    body_has_prismatic: Vec<bool>,
+    cull_targets: Vec<(AABB, u16, u16, bool)>,
+    cull_target_hits: Vec<usize>,
+    cull_kept_fx: Vec<usize>,
     map_shape_count: usize,
     shapes_populated: bool,
     shapes_has_shrink: bool,
@@ -375,11 +382,6 @@ struct ClassicScratch {
     disc_mass: (f64, Vec2, f64),
     vtol_disc_mass: (f64, Vec2, f64),
     arrow_mass: (f64, Vec2, f64),
-    persistent_ready: bool,
-    persistent_mode: u8,
-    persistent_disc_ids: Vec<usize>,
-    persistent_disc_radii: Vec<u64>,
-    persistent_disc_densities: Vec<u64>,
     body_handles: Vec<u32>,
     fx_handles: Vec<u32>,
     joint_handles: Vec<u32>,
@@ -592,6 +594,12 @@ impl<'a> ContactListener for FastStepListener<'a> {
         enabled
     }
 
+    fn drain_pending_forces(&mut self, out: &mut Vec<(u32, Vec2)>) {
+        if !self.pending_forces.is_empty() {
+            out.append(self.pending_forces);
+        }
+    }
+
     fn post_solve(
         &mut self,
         _contact_idx: u32,
@@ -753,20 +761,34 @@ impl ClassicWorld {
         self.scratch.shapes_has_shrink = has_shrink;
         self.scratch.shapes_populated = true;
 
-        // Precompute non-gear joint flags once per map in O(joints).
+        // Precompute non-gear and prismatic joint flags once per map in O(joints).
         let body_count = physics.bodies.len();
         self.scratch.body_has_non_gear_joint.clear();
         self.scratch.body_has_non_gear_joint.resize(body_count, false);
+        self.scratch.body_has_prismatic.clear();
+        self.scratch.body_has_prismatic.resize(body_count, false);
         for j in physics.joints.iter().flatten() {
             if matches!(j, NativeJoint::Gear { .. }) {
                 continue;
             }
+            let is_prism = matches!(
+                j,
+                NativeJoint::Prismatic { .. }
+                    | NativeJoint::LinearPath { .. }
+                    | NativeJoint::LinearSpring { .. }
+            );
             let (ba, bb) = joint_body_ids(j);
             if ba >= 0 && (ba as usize) < body_count {
                 self.scratch.body_has_non_gear_joint[ba as usize] = true;
+                if is_prism {
+                    self.scratch.body_has_prismatic[ba as usize] = true;
+                }
             }
             if bb >= 0 && (bb as usize) < body_count {
                 self.scratch.body_has_non_gear_joint[bb as usize] = true;
+                if is_prism {
+                    self.scratch.body_has_prismatic[bb as usize] = true;
+                }
             }
         }
 
@@ -778,7 +800,11 @@ impl ClassicWorld {
             let Some(body_state) = maybe_body else { continue };
             let b_type = Self::resolved_body_type(body_state, physics);
             let has_non_gear_joint = self.scratch.body_has_non_gear_joint[idx];
-            let category_bits = (1u16 << body_state.s.f_c) * 2;
+            let category_bits: u16 = if (0..=14).contains(&body_state.s.f_c) {
+                (1u16 << body_state.s.f_c) << 1
+            } else {
+                0
+            };
             let mut mask_bits: u16 = 0xffff;
             if !body_state.s.f_p {
                 mask_bits -= 1;
@@ -820,9 +846,30 @@ impl ClassicWorld {
                     density = 0.0001;
                 }
                 let mut cached_aabb = AABB::default();
-                if b_type == BodyType::Static {
-                    self.world.shapes[shape_id as usize].compute_aabb(&mut cached_aabb, &xf);
-                }
+                let shape_ref = &self.world.shapes[shape_id as usize];
+                shape_ref.compute_aabb(&mut cached_aabb, &xf);
+                let (local_bounds, shape_radius) = match shape_ref {
+                    Shape::Circle(c) => (AABB::new(c.m_p, c.m_p), c.m_radius),
+                    Shape::Polygon(poly) => {
+                        let v0 = poly.m_vertices[0];
+                        let (mut lx, mut ly, mut ux, mut uy) = (v0.x, v0.y, v0.x, v0.y);
+                        for v in &poly.m_vertices[1..] {
+                            if v.x < lx {
+                                lx = v.x;
+                            }
+                            if v.y < ly {
+                                ly = v.y;
+                            }
+                            if v.x > ux {
+                                ux = v.x;
+                            }
+                            if v.y > uy {
+                                uy = v.y;
+                            }
+                        }
+                        (AABB::new(Vec2::new(lx, ly), Vec2::new(ux, uy)), poly.m_radius)
+                    }
+                };
                 self.scratch.compiled_fixtures.push(CompiledFixture {
                     fx_idx,
                     shape_id,
@@ -831,6 +878,8 @@ impl ClassicWorld {
                     restitution: fx_state.re.unwrap_or(body_state.s.re),
                     user_data: pack_phys_fixture(fx_idx, fx_state.d, fx_state.ng, fx_state.ig),
                     cached_aabb,
+                    local_bounds,
+                    shape_radius,
                 });
             }
             let fx_len = self.scratch.compiled_fixtures.len() - fx_start;
@@ -859,6 +908,7 @@ impl ClassicWorld {
                 idx,
                 body_type: b_type,
                 fixed_rotation: body_state.s.fr && !has_non_gear_joint,
+                has_prismatic: self.scratch.body_has_prismatic[idx],
                 skip_broadphase_move: false,
                 category_bits,
                 mask_bits,
@@ -912,7 +962,7 @@ impl ClassicWorld {
         self.scratch.next_ss.clear();
         let mut has_radial_fz = false;
         if let Some(ftu) = entry_ftu {
-            if ftu <= 0 {
+            if ftu <= 1 {
                 for (idx, maybe_shape) in physics.shapes.iter().enumerate() {
                     let Some(shape) = maybe_shape else { continue };
                     if !shape.sk() {
@@ -996,200 +1046,10 @@ impl ClassicWorld {
             }
         }
 
+        // Rebuild Box2D world in reusable arena (exact native order), keeping compiled map shapes
+        // and cached entity shapes (unit disc, VTOL wings, arrow box).
         let needs_shape_rebuild =
             !self.scratch.shapes_populated || force_shape_rebuild || self.scratch.shapes_has_shrink;
-        // Reuse the persistent `World` + `DynamicTree` on multi-fixture maps (`>= 4` fixtures),
-        // where avoiding tree rebuilds dominates. Tiny 1-3 fixture arenas stay faster on the
-        // shape-cached rebuild path because fresh AABBs avoid stretched fat-AABB TOI checks.
-        let can_try_persistent = self.scratch.persistent_ready
-            && !needs_shape_rebuild
-            && self.scratch.compiled_fixtures.len() >= 4
-            && projectiles.is_empty()
-            && self.scratch.released_arrows.is_empty()
-            && self.scratch.persistent_mode == (options.mode as u8)
-            && options.mode != ClassicMode::Grapple
-            && self.scratch.broken_joints.is_empty();
-
-        let mut using_persistent = false;
-        if can_try_persistent {
-            // Verify exact alive disc topology matches persistent World.
-            let mut alive_count = 0usize;
-            let mut matched = true;
-            for &slot_idx in &self.scratch.sorted_indices {
-                let d = &discs[slot_idx];
-                if !d.alive {
-                    continue;
-                }
-                if alive_count >= self.scratch.persistent_disc_ids.len()
-                    || self.scratch.persistent_disc_ids[alive_count] != d.id
-                {
-                    matched = false;
-                    break;
-                }
-                let rad = canonical_radius(balances.get(d.id).copied().unwrap_or(0.0));
-                if self.scratch.persistent_disc_radii[alive_count] != rad.to_bits() {
-                    matched = false;
-                    break;
-                }
-                alive_count += 1;
-            }
-            if matched && alive_count == self.scratch.persistent_disc_ids.len() {
-                using_persistent = true;
-            }
-        }
-
-        if using_persistent {
-            self.world.prepare_persistent_step();
-            self.world.warm_starting = false;
-
-            self.scratch.disc_radii.clear();
-            self.scratch.disc_radii.resize(id_len, 1.0);
-            self.scratch.disc_energies.clear();
-            self.scratch.disc_energies.resize(id_len, 1000.0);
-            self.scratch.disc_draw_states.clear();
-            self.scratch.disc_draw_states.resize(id_len, false);
-            self.scratch.disc_teams.clear();
-            self.scratch.disc_teams.resize(id_len, 1);
-            self.scratch.vtol_moves.clear();
-            self.scratch.vtol_moves.resize(id_len, VtolMove::None);
-            self.scratch.retained_swings.clear();
-            self.scratch.retained_swings.resize(id_len, false);
-            self.scratch.fired_swings.clear();
-            self.scratch.fired_swings.resize(id_len, false);
-
-            // Sync alive disc bodies in place.
-            let mut alive_i = 0usize;
-            for &slot_idx in &self.scratch.sorted_indices {
-                if !discs[slot_idx].alive {
-                    continue;
-                }
-                let disc = &mut discs[slot_idx];
-                let bits = actions.get(disc.id).copied().unwrap_or(0);
-                let heavy = (bits & INPUT_HEAVY) != 0;
-                let radius = canonical_radius(balances.get(disc.id).copied().unwrap_or(0.0));
-                let arrow_drawing = options.mode.is_arrow() && disc.ds != 0;
-                self.scratch.disc_draw_states[disc.id] = arrow_drawing;
-
-                let mut energy = disc.energy;
-                match options.mode {
-                    ClassicMode::Arrow | ClassicMode::ArrowDeath => {
-                        if simulate {
-                            energy = (energy + ARROW_ENERGY_RECHARGE).min(1000.0);
-                        }
-                    }
-                    ClassicMode::Simple => {}
-                    ClassicMode::Classic | ClassicMode::Vtol => {
-                        energy = if heavy {
-                            (disc.energy - 10.0).max(0.0)
-                        } else {
-                            (disc.energy + 5.0).min(1000.0)
-                        };
-                    }
-                    ClassicMode::Grapple => unreachable!(),
-                }
-                if self.scratch.released_ids[disc.id] {
-                    energy = ARROW_FIRE_ENERGY;
-                    disc.ds = 0;
-                }
-                if simulate
-                    && options.mode.is_arrow()
-                    && (bits & INPUT_SECONDARY) != 0
-                    && energy == 1000.0
-                {
-                    if disc.ds < 100 {
-                        disc.ds += 1;
-                    }
-                    if (bits & INPUT_LEFT) != 0 {
-                        disc.da = wrap_degrees(disc.da - 5.0);
-                    }
-                    if (bits & INPUT_RIGHT) != 0 {
-                        disc.da = wrap_degrees(disc.da + 5.0);
-                    }
-                }
-                if options.mode == ClassicMode::Vtol && simulate {
-                    let mv = vtol_move_type(bits);
-                    self.scratch.vtol_moves[disc.id] = mv;
-                    disc.vt = mv as i32;
-                }
-
-                let density = if heavy && !arrow_drawing && options.mode != ClassicMode::Simple {
-                    BASE_DENSITY + 3.7 * (energy / 1000.0) * BASE_DENSITY
-                } else {
-                    BASE_DENSITY
-                };
-                let team = teams.get(disc.id).copied().unwrap_or(1);
-                self.scratch.disc_radii[disc.id] = radius;
-                self.scratch.disc_energies[disc.id] = energy;
-                self.scratch.disc_teams[disc.id] = team;
-
-                let b_id = self.scratch.disc_handles[disc.id];
-                let d_bits = density.to_bits();
-                if self.scratch.persistent_disc_densities[alive_i] != d_bits {
-                    let mut f_id = self.world.bodies[b_id as usize].fixture_list;
-                    while f_id != NULL_IDX {
-                        if (self.world.fixtures[f_id as usize].user_data & FX_FLAG_DISC_BODY) != 0 {
-                            self.world.fixtures[f_id as usize].density = density;
-                        }
-                        f_id = self.world.fixtures[f_id as usize].next;
-                    }
-                    if radius == 1.0 && density == BASE_DENSITY {
-                        let (ms, cs, is) = if options.mode == ClassicMode::Vtol {
-                            self.scratch.vtol_disc_mass
-                        } else {
-                            self.scratch.disc_mass
-                        };
-                        self.world.bodies[b_id as usize].set_mass_data_computed(ms, cs, is);
-                    } else {
-                        self.world.reset_mass_data(b_id);
-                    }
-                    self.scratch.persistent_disc_densities[alive_i] = d_bits;
-                }
-                self.world.sync_body_state(
-                    b_id,
-                    Vec2::new(disc.x, disc.y),
-                    disc.angle,
-                    Vec2::new(disc.xv, disc.yv),
-                    disc.angular_velocity,
-                );
-                alive_i += 1;
-            }
-
-            // Sync map bodies in place (static bodies unchanged -> O(1) no-op).
-            for cb_i in 0..self.scratch.compiled_bodies.len() {
-                let cb = self.scratch.compiled_bodies[cb_i];
-                let idx = cb.idx;
-                let Some(body_state) = physics.bodies[idx].as_ref() else { continue };
-                let b_id = self.scratch.body_handles[idx];
-                self.world.sync_body_state(
-                    b_id,
-                    Vec2::new(body_state.p[0], body_state.p[1]),
-                    body_state.a,
-                    Vec2::new(body_state.lv[0], body_state.lv[1]),
-                    body_state.av,
-                );
-                if apply_cf {
-                    let cf = body_state.cf;
-                    if cf.x != 0.0 || cf.y != 0.0 {
-                        let mut v = Vec2::new(cf.x, cf.y);
-                        if !cf.w {
-                            v = self.world.bodies[b_id as usize].get_world_vector(v);
-                        }
-                        self.world.bodies[b_id as usize].linear_velocity.x += v.x;
-                        self.world.bodies[b_id as usize].linear_velocity.y += v.y;
-                    }
-                    if cf.ct != 0.0 {
-                        self.world.bodies[b_id as usize].angular_velocity += cf.ct;
-                    }
-                }
-            }
-
-            // Reset projectile scratch (empty in persistent path).
-            self.scratch.proj_handles.clear();
-            self.scratch.arrow_did.clear();
-            self.scratch.arrow_team.clear();
-        } else {
-        // Rebuild Box2D world in reusable arena (exact native order), keeping compiled map shapes.
-        self.scratch.persistent_ready = false;
         let keep_shapes = if needs_shape_rebuild {
             0
         } else {
@@ -1206,9 +1066,6 @@ impl ClassicWorld {
             user_data: pack_body(KIND_GROUND, 0),
             ..Default::default()
         });
-        self.scratch.persistent_disc_ids.clear();
-        self.scratch.persistent_disc_radii.clear();
-        self.scratch.persistent_disc_densities.clear();
 
         self.scratch.body_handles.clear();
         self.scratch.body_handles.resize(physics.bodies.len(), NULL_IDX);
@@ -1408,13 +1265,249 @@ impl ClassicWorld {
             }
             self.world.bodies[b_id as usize].linear_velocity.set(disc.xv, disc.yv);
             self.scratch.disc_handles[disc.id] = b_id;
-            self.scratch.persistent_disc_ids.push(disc.id);
-            self.scratch.persistent_disc_radii.push(radius.to_bits());
-            self.scratch.persistent_disc_densities.push(density.to_bits());
         }
 
         // 2. Build map bodies & fixtures from precomputed cache (exact native order).
         let no_projectiles = projectiles.is_empty();
+        // Bit-exact swept-AABB fixture culling for a single large rotation-locked body:
+        // skips fixtures that cannot possibly overlap any disc or colliding map body this tick
+        // (or be hit by a jump raycast). Preserves exact contact-list order by aborting if any
+        // target overlaps 2+ kept fixtures (or 1 kept fixture plus another non-dom target).
+        let mut cull_dom_cb_i = usize::MAX;
+        if no_projectiles
+            && !self.scratch.shapes_has_shrink
+            && options.mode != ClassicMode::Vtol
+            && self.scratch.compiled_fixtures.len() >= 16
+        {
+            let mut grapple_risk = false;
+            if options.mode == ClassicMode::Grapple {
+                for &slot_idx in &self.scratch.sorted_indices {
+                    let disc = &discs[slot_idx];
+                    if !disc.alive {
+                        continue;
+                    }
+                    let bits = actions.get(disc.id).copied().unwrap_or(0);
+                    if (bits & INPUT_SECONDARY) != 0
+                        && (self.scratch.retained_swings[disc.id]
+                            || (disc.swing.is_none()
+                                && self.scratch.disc_energies[disc.id] > GRAPPLE_ENERGY_THRESHOLD))
+                    {
+                        grapple_risk = true;
+                        break;
+                    }
+                }
+            }
+            if !grapple_risk {
+                let mut best_fx_len = 7usize;
+                let mut best_cb_i = usize::MAX;
+                for (cb_i, cb) in self.scratch.compiled_bodies.iter().enumerate() {
+                    if cb.fx_len <= best_fx_len {
+                        continue;
+                    }
+                    let Some(bs) = physics.bodies[cb.idx].as_ref() else { continue };
+                    let is_static_cached = cb.body_type == BodyType::Static
+                        && bs.p[0] == cb.cached_pos[0]
+                        && bs.p[1] == cb.cached_pos[1]
+                        && bs.a == cb.cached_angle;
+                    let is_rot_locked_zero = (cb.fixed_rotation || cb.has_prismatic)
+                        && bs.a.abs() < 1e-6
+                        && bs.av.abs() < 1e-4;
+                    if is_static_cached || is_rot_locked_zero {
+                        best_fx_len = cb.fx_len;
+                        best_cb_i = cb_i;
+                    }
+                }
+                if best_cb_i != usize::MAX {
+                    let dom_cb = self.scratch.compiled_bodies[best_cb_i];
+                    let dom_bs = physics.bodies[dom_cb.idx].as_ref().unwrap();
+                    let dom_is_static = dom_cb.body_type == BodyType::Static;
+                    let dt = 1.0 / (options.delta_ms * options.step_scale as f64);
+                    // Tight velocity-aware swept padding (capped at Box2D MAX_TRANSLATION = 2.0 + slack).
+                    let dom_pad_x = if dom_is_static {
+                        0.15
+                    } else {
+                        ((dom_bs.lv[0].abs() * dt) + 0.35).min(2.2)
+                    };
+                    let dom_pad_y = if dom_is_static {
+                        0.15
+                    } else {
+                        ((dom_bs.lv[1].abs() * dt) + 0.35).min(2.2)
+                    };
+                    let dom_use_cached = dom_bs.p[0] == dom_cb.cached_pos[0]
+                        && dom_bs.p[1] == dom_cb.cached_pos[1]
+                        && dom_bs.a == dom_cb.cached_angle;
+
+                    self.scratch.cull_targets.clear();
+                    // Add all alive discs with velocity-aware swept + jump-ray padding.
+                    // `disc_cat = 1`, `disc_mask = 0xffff`.
+                    let mut all_targets_ok = true;
+                    for &slot_idx in &self.scratch.sorted_indices {
+                        let disc = &discs[slot_idx];
+                        if !disc.alive {
+                            continue;
+                        }
+                        if (dom_cb.mask_bits & 1) == 0 || (0xffffu16 & dom_cb.category_bits) == 0 {
+                            continue;
+                        }
+                        let r = self.scratch.disc_radii[disc.id];
+                        let pad_x = ((disc.xv.abs() * dt) + 0.45).min(2.35);
+                        let pad_y = ((disc.yv.abs() * dt) + 0.45).min(2.35);
+                        let aabb = AABB::new(
+                            Vec2::new(disc.x - r - pad_x, disc.y - r - pad_y),
+                            Vec2::new(disc.x + r + pad_x, disc.y + r + pad_y + 0.15),
+                        );
+                        self.scratch.cull_targets.push((aabb, 1u16, 0xffffu16, true));
+                    }
+                    // Add any non-dom map body fixtures that can collide with dom OR with discs.
+                    for (cb_i, cb) in self.scratch.compiled_bodies.iter().enumerate() {
+                        if cb_i == best_cb_i {
+                            continue;
+                        }
+                        let collides_dom = (cb.mask_bits & dom_cb.category_bits) != 0
+                            && (dom_cb.mask_bits & cb.category_bits) != 0;
+                        let collides_disc = (cb.mask_bits & 1) != 0;
+                        if !collides_dom && !collides_disc {
+                            continue;
+                        }
+                        let Some(bs) = physics.bodies[cb.idx].as_ref() else { continue };
+                        let (pad_x, pad_y) = if cb.body_type == BodyType::Static {
+                            (0.2, 0.2)
+                        } else {
+                            (
+                                ((bs.lv[0].abs() * dt) + 0.45).min(2.35),
+                                ((bs.lv[1].abs() * dt) + 0.45).min(2.35),
+                            )
+                        };
+                        let is_cached = bs.p[0] == cb.cached_pos[0]
+                            && bs.p[1] == cb.cached_pos[1]
+                            && bs.a == cb.cached_angle;
+                        let is_zero_a = bs.a.abs() < 1e-6;
+                        if !is_cached && !is_zero_a {
+                            all_targets_ok = false;
+                            break;
+                        }
+                        for cf_i in cb.fx_start..cb.fx_start + cb.fx_len {
+                            let cf = self.scratch.compiled_fixtures[cf_i];
+                            let faabb = if is_cached {
+                                cf.cached_aabb
+                            } else {
+                                let px = bs.p[0];
+                                let py = bs.p[1];
+                                let r = cf.shape_radius;
+                                AABB::new(
+                                    Vec2::new(
+                                        (px + cf.local_bounds.lower_bound.x) - r,
+                                        (py + cf.local_bounds.lower_bound.y) - r,
+                                    ),
+                                    Vec2::new(
+                                        (px + cf.local_bounds.upper_bound.x) + r,
+                                        (py + cf.local_bounds.upper_bound.y) + r,
+                                    ),
+                                )
+                            };
+                            let padded = AABB::new(
+                                Vec2::new(faabb.lower_bound.x - pad_x, faabb.lower_bound.y - pad_y),
+                                Vec2::new(faabb.upper_bound.x + pad_x, faabb.upper_bound.y + pad_y),
+                            );
+                            self.scratch.cull_targets.push((
+                                padded,
+                                cb.category_bits,
+                                cb.mask_bits,
+                                collides_dom,
+                            ));
+                        }
+                    }
+
+                    if all_targets_ok {
+                        let t_len = self.scratch.cull_targets.len();
+                        self.scratch.cull_target_hits.clear();
+                        self.scratch.cull_target_hits.resize(t_len, 0);
+                        self.scratch.cull_kept_fx.clear();
+                        let mut abort = false;
+                        for cf_i in dom_cb.fx_start..dom_cb.fx_start + dom_cb.fx_len {
+                            let cf = self.scratch.compiled_fixtures[cf_i];
+                            let faabb = if dom_use_cached {
+                                cf.cached_aabb
+                            } else {
+                                let px = dom_bs.p[0];
+                                let py = dom_bs.p[1];
+                                let r = cf.shape_radius;
+                                AABB::new(
+                                    Vec2::new(
+                                        (px + cf.local_bounds.lower_bound.x) - r,
+                                        (py + cf.local_bounds.lower_bound.y) - r,
+                                    ),
+                                    Vec2::new(
+                                        (px + cf.local_bounds.upper_bound.x) + r,
+                                        (py + cf.local_bounds.upper_bound.y) + r,
+                                    ),
+                                )
+                            };
+                            let padded = AABB::new(
+                                Vec2::new(
+                                    faabb.lower_bound.x - dom_pad_x,
+                                    faabb.lower_bound.y - dom_pad_y,
+                                ),
+                                Vec2::new(
+                                    faabb.upper_bound.x + dom_pad_x,
+                                    faabb.upper_bound.y + dom_pad_y,
+                                ),
+                            );
+                            let mut any_hit = false;
+                            for (ti, &(ref taabb, _tcat, _tmask, collides_dom)) in
+                                self.scratch.cull_targets.iter().enumerate()
+                            {
+                                if collides_dom && padded.test_overlap(taabb) {
+                                    any_hit = true;
+                                    self.scratch.cull_target_hits[ti] += 1;
+                                    if self.scratch.cull_target_hits[ti] >= 2 {
+                                        abort = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            if abort {
+                                break;
+                            }
+                            if any_hit {
+                                self.scratch.cull_kept_fx.push(cf_i);
+                            }
+                        }
+                        // If any target hit 1 dom fixture AND also overlaps another non-dom target,
+                        // abort to preserve exact DFS contact-list ordering.
+                        if !abort && !self.scratch.cull_kept_fx.is_empty() {
+                            for (ti, &hits) in self.scratch.cull_target_hits.iter().enumerate() {
+                                if hits == 0 {
+                                    continue;
+                                }
+                                let (taabb, tcat, tmask, _) = self.scratch.cull_targets[ti];
+                                for (tj, &(ref oaabb, ocat, omask, _)) in
+                                    self.scratch.cull_targets.iter().enumerate()
+                                {
+                                    if tj == ti {
+                                        continue;
+                                    }
+                                    if (tmask & ocat) != 0
+                                        && (omask & tcat) != 0
+                                        && taabb.test_overlap(oaabb)
+                                    {
+                                        abort = true;
+                                        break;
+                                    }
+                                }
+                                if abort {
+                                    break;
+                                }
+                            }
+                        }
+                        if !abort {
+                            cull_dom_cb_i = best_cb_i;
+                        }
+                    }
+                }
+            }
+        }
+
         for cb_i in 0..self.scratch.compiled_bodies.len() {
             let cb = self.scratch.compiled_bodies[cb_i];
             let idx = cb.idx;
@@ -1440,40 +1533,126 @@ impl ClassicWorld {
                 mask_bits: cb.mask_bits,
                 group_index: 0,
             };
-            let use_cached_aabb = cb.body_type == BodyType::Static
-                && body_state.p[0] == cb.cached_pos[0]
+            let use_cached_aabb = body_state.p[0] == cb.cached_pos[0]
                 && body_state.p[1] == cb.cached_pos[1]
                 && body_state.a == cb.cached_angle;
+            let axis_aligned_zero = body_state.a == 0.0;
             let track_move = !(cb.skip_broadphase_move && no_projectiles);
 
-            for cf_i in cb.fx_start..cb.fx_start + cb.fx_len {
-                let cf = self.scratch.compiled_fixtures[cf_i];
-                let f_id = if use_cached_aabb {
-                    self.world.create_fixture_with_shape_and_aabb(
-                        b_id,
-                        cf.shape_id,
-                        cf.density,
-                        cf.friction,
-                        cf.restitution,
-                        false,
-                        filter,
-                        cf.user_data,
-                        cf.cached_aabb,
-                        track_move,
-                    )
-                } else {
-                    self.world.create_fixture_with_shape(
-                        b_id,
-                        cf.shape_id,
-                        cf.density,
-                        cf.friction,
-                        cf.restitution,
-                        false,
-                        filter,
-                        cf.user_data,
-                    )
-                };
-                self.scratch.fx_handles[cf.fx_idx] = f_id;
+            if cb_i == cull_dom_cb_i {
+                for kept_i in 0..self.scratch.cull_kept_fx.len() {
+                    let cf_i = self.scratch.cull_kept_fx[kept_i];
+                    let cf = self.scratch.compiled_fixtures[cf_i];
+                    let f_id = if use_cached_aabb {
+                        self.world.create_fixture_with_shape_and_aabb(
+                            b_id,
+                            cf.shape_id,
+                            cf.density,
+                            cf.friction,
+                            cf.restitution,
+                            false,
+                            filter,
+                            cf.user_data,
+                            cf.cached_aabb,
+                            track_move,
+                        )
+                    } else if axis_aligned_zero {
+                        let px = body_state.p[0];
+                        let py = body_state.p[1];
+                        let r = cf.shape_radius;
+                        let aabb = AABB::new(
+                            Vec2::new(
+                                (px + cf.local_bounds.lower_bound.x) - r,
+                                (py + cf.local_bounds.lower_bound.y) - r,
+                            ),
+                            Vec2::new(
+                                (px + cf.local_bounds.upper_bound.x) + r,
+                                (py + cf.local_bounds.upper_bound.y) + r,
+                            ),
+                        );
+                        self.world.create_fixture_with_shape_and_aabb(
+                            b_id,
+                            cf.shape_id,
+                            cf.density,
+                            cf.friction,
+                            cf.restitution,
+                            false,
+                            filter,
+                            cf.user_data,
+                            aabb,
+                            true,
+                        )
+                    } else {
+                        self.world.create_fixture_with_shape(
+                            b_id,
+                            cf.shape_id,
+                            cf.density,
+                            cf.friction,
+                            cf.restitution,
+                            false,
+                            filter,
+                            cf.user_data,
+                        )
+                    };
+                    self.scratch.fx_handles[cf.fx_idx] = f_id;
+                }
+            } else {
+                for cf_i in cb.fx_start..cb.fx_start + cb.fx_len {
+                    let cf = self.scratch.compiled_fixtures[cf_i];
+                    let f_id = if use_cached_aabb {
+                        self.world.create_fixture_with_shape_and_aabb(
+                            b_id,
+                            cf.shape_id,
+                            cf.density,
+                            cf.friction,
+                            cf.restitution,
+                            false,
+                            filter,
+                            cf.user_data,
+                            cf.cached_aabb,
+                            track_move,
+                        )
+                    } else if axis_aligned_zero {
+                        // Exact IEEE-754 order for identity rotation: (pos + min_v) - radius.
+                        let px = body_state.p[0];
+                        let py = body_state.p[1];
+                        let r = cf.shape_radius;
+                        let aabb = AABB::new(
+                            Vec2::new(
+                                (px + cf.local_bounds.lower_bound.x) - r,
+                                (py + cf.local_bounds.lower_bound.y) - r,
+                            ),
+                            Vec2::new(
+                                (px + cf.local_bounds.upper_bound.x) + r,
+                                (py + cf.local_bounds.upper_bound.y) + r,
+                            ),
+                        );
+                        self.world.create_fixture_with_shape_and_aabb(
+                            b_id,
+                            cf.shape_id,
+                            cf.density,
+                            cf.friction,
+                            cf.restitution,
+                            false,
+                            filter,
+                            cf.user_data,
+                            aabb,
+                            true,
+                        )
+                    } else {
+                        self.world.create_fixture_with_shape(
+                            b_id,
+                            cf.shape_id,
+                            cf.density,
+                            cf.friction,
+                            cf.restitution,
+                            false,
+                            filter,
+                            cf.user_data,
+                        )
+                    };
+                    self.scratch.fx_handles[cf.fx_idx] = f_id;
+                }
             }
             self.world.bodies[b_id as usize].set_mass_data_computed(
                 cb.mass_sum,
@@ -1518,7 +1697,7 @@ impl ClassicWorld {
                     continue;
                 }
                 let ba = self.world.joints[h1 as usize].body_a;
-                let bb = self.world.joints[h2 as usize].body_b;
+                let bb = self.world.joints[h2 as usize].body_a;
                 let handle = self.world.create_joint(&JointDef::Gear(GearJointDef {
                     body_a: ba,
                     body_b: bb,
@@ -1629,16 +1808,6 @@ impl ClassicWorld {
                 self.scratch.arrow_team[p_idx] = arrow.team;
             }
         }
-        if !self.scratch.shapes_has_shrink
-            && self.scratch.compiled_fixtures.len() >= 4
-            && projectiles.is_empty()
-            && self.scratch.released_arrows.is_empty()
-            && options.mode != ClassicMode::Grapple
-        {
-            self.scratch.persistent_ready = true;
-            self.scratch.persistent_mode = options.mode as u8;
-        }
-        } // end else (full rebuild path)
 
         // 7. Apply player controls, jump raycast, and grapple fire gate.
         if simulate {
@@ -1653,7 +1822,8 @@ impl ClassicWorld {
                 }
                 let bits = actions.get(d_id).copied().unwrap_or(0);
                 let radius = self.scratch.disc_radii[d_id];
-                let r_sq = radius * radius;
+                let r_sq = (std::f64::consts::PI * radius * radius)
+                    / (std::f64::consts::PI * 1.0 * 1.0);
                 let arrow_drawing = self.scratch.disc_draw_states[d_id];
 
                 if options.mode != ClassicMode::Vtol && !arrow_drawing {
@@ -1890,10 +2060,6 @@ impl ClassicWorld {
                 };
                 self.world
                     .step_with_listener(dt, vel_iters, pos_iters, &mut listener);
-                for &(target_b, power) in &self.scratch.pending_forces {
-                    let c = self.world.bodies[target_b as usize].get_world_center();
-                    self.world.bodies[target_b as usize].apply_force(power, c);
-                }
             }
         }
 
@@ -1990,6 +2156,9 @@ impl ClassicWorld {
                         }
                     }
                 }
+            }
+            if !self.scratch.broken_joints.is_empty() {
+                self.refresh_joint_fixed_rotation(physics);
             }
         }
 
@@ -2387,6 +2556,35 @@ impl ClassicWorld {
             }
         }
         Some(extent)
+    }
+
+    fn refresh_joint_fixed_rotation(&mut self, physics: &NativeMapPhysics) {
+        let body_count = physics.bodies.len();
+        self.scratch.body_has_non_gear_joint.clear();
+        self.scratch.body_has_non_gear_joint.resize(body_count, false);
+        for j in physics.joints.iter().flatten() {
+            if matches!(j, NativeJoint::Gear { .. }) {
+                continue;
+            }
+            let (ba, bb) = joint_body_ids(j);
+            if ba >= 0 && (ba as usize) < body_count {
+                self.scratch.body_has_non_gear_joint[ba as usize] = true;
+            }
+            if bb >= 0 && (bb as usize) < body_count {
+                self.scratch.body_has_non_gear_joint[bb as usize] = true;
+            }
+        }
+        for cb in &mut self.scratch.compiled_bodies {
+            if let Some(Some(body_state)) = physics.bodies.get(cb.idx) {
+                let has_non_gear = self
+                    .scratch
+                    .body_has_non_gear_joint
+                    .get(cb.idx)
+                    .copied()
+                    .unwrap_or(false);
+                cb.fixed_rotation = body_state.s.fr && !has_non_gear;
+            }
+        }
     }
 
     fn resolved_body_type(body: &NativeBody, physics: &NativeMapPhysics) -> BodyType {

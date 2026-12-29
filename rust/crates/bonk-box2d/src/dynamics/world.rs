@@ -2,7 +2,7 @@
 //! and zero-allocation `reset()` reuse across ticks.
 
 use crate::collision::{RayCastInput, RayCastOutput, Shape, TOIOutput, AABB};
-use crate::dynamics::body::{Body, BodyDef, BodyType, FLAG_ACTIVE, FLAG_AWAKE, FLAG_ISLAND, FLAG_TOI};
+use crate::dynamics::body::{Body, BodyDef, BodyType, FLAG_ACTIVE, FLAG_AWAKE, FLAG_ISLAND};
 use crate::dynamics::contact::{
     Contact, ContactEdge, ContactImpulse, ContactListener, ContactSolver, NoopContactListener,
     CONTACT_FLAG_ENABLED, CONTACT_FLAG_ISLAND, CONTACT_FLAG_SENSOR, CONTACT_FLAG_TOI,
@@ -14,7 +14,7 @@ use crate::dynamics::joints::{
     PrismaticJointState, RevoluteJointState,
 };
 use crate::collision::{DynamicTreeBroadPhase, MassData};
-use crate::math::{dot_vv, Vec2};
+use crate::math::{b2_clamp, dot_vv, Vec2};
 use crate::settings::{
     ANGULAR_SLEEP_TOLERANCE, CONTACT_BAUMGARTE, LINEAR_SLEEP_TOLERANCE, MAX_ROTATION,
     MAX_ROTATION_SQUARED, MAX_TOI_CONTACTS_PER_ISLAND, MAX_TRANSLATION, MAX_TRANSLATION_SQUARED,
@@ -52,6 +52,7 @@ pub struct World {
     island_contacts: Vec<u32>,
     island_joints: Vec<u32>,
     pending_pairs: Vec<(u32, u32)>,
+    pending_forces: Vec<(u32, Vec2)>,
     stack: Vec<u32>,
     contact_solver: ContactSolver,
     toi_queue: Vec<u32>,
@@ -80,6 +81,7 @@ impl World {
             island_contacts: Vec::with_capacity(128),
             island_joints: Vec::with_capacity(32),
             pending_pairs: Vec::with_capacity(64),
+            pending_forces: Vec::with_capacity(16),
             stack: Vec::with_capacity(64),
             contact_solver: ContactSolver::new(),
             toi_queue: Vec::with_capacity(64),
@@ -111,6 +113,7 @@ impl World {
         self.island_contacts.clear();
         self.island_joints.clear();
         self.pending_pairs.clear();
+        self.pending_forces.clear();
         self.stack.clear();
         self.toi_queue.clear();
     }
@@ -292,8 +295,9 @@ impl World {
                 }),
             ),
             JointDef::Prismatic(p) => {
-                let mut x_axis = p.local_axis_a;
-                x_axis.normalize();
+                // Box2DWeb 2.1alpha `b2PrismaticJoint` (`box2d.ts:9423`) stores `localAxisA` as-is
+                // without normalizing — critical for `SafeTrig` lookup-table unit vectors.
+                let x_axis = p.local_axis_a;
                 let y_axis = Vec2::new(-x_axis.y, x_axis.x);
                 (
                     p.body_a,
@@ -327,21 +331,27 @@ impl World {
                 )
             }
             JointDef::Gear(g) => {
+                // Matches GJ-modified Box2DWeb 2.1alpha `b2GearJoint` (`box2d.ts:8345-8386`).
                 let j1 = &self.joints[g.joint1 as usize];
                 let j2 = &self.joints[g.joint2 as usize];
-                let ground_a = j1.body_a;
-                let ground_b = j2.body_a;
-                let (j1_rev, coord1, ga1, la1, axis1) = match &j1.kind {
+                let ground_a = j1.body_b;
+                let body_a = j1.body_a;
+                let ground_b = j2.body_b;
+                let body_b = j2.body_a;
+                let (j1_rev, coord1, la1_a, la1_b, axis1, ref1) = match &j1.kind {
                     JointKind::Revolute(r) => (
                         true,
-                        self.bodies[g.body_a as usize].sweep.a - self.bodies[ground_a as usize].sweep.a - r.reference_angle,
+                        self.bodies[body_a as usize].sweep.a
+                            - self.bodies[ground_a as usize].sweep.a
+                            - r.reference_angle,
                         r.local_anchor_a,
                         r.local_anchor_b,
                         Vec2::ZERO,
+                        r.reference_angle,
                     ),
                     JointKind::Prismatic(p) => {
                         let p1 = self.bodies[ground_a as usize].get_world_point(p.local_anchor_a);
-                        let p2 = self.bodies[g.body_a as usize].get_world_point(p.local_anchor_b);
+                        let p2 = self.bodies[body_a as usize].get_world_point(p.local_anchor_b);
                         let ax = self.bodies[ground_a as usize].get_world_vector(p.local_x_axis_a);
                         (
                             false,
@@ -349,21 +359,25 @@ impl World {
                             p.local_anchor_a,
                             p.local_anchor_b,
                             p.local_x_axis_a,
+                            p.ref_angle,
                         )
                     }
                     _ => panic!("GearJoint joint1 must be Revolute or Prismatic"),
                 };
-                let (j2_rev, coord2, ga2, la2, axis2) = match &j2.kind {
+                let (j2_rev, coord2, la2_a, la2_b, axis2, ref2) = match &j2.kind {
                     JointKind::Revolute(r) => (
                         true,
-                        self.bodies[g.body_b as usize].sweep.a - self.bodies[ground_b as usize].sweep.a - r.reference_angle,
+                        self.bodies[body_b as usize].sweep.a
+                            - self.bodies[ground_b as usize].sweep.a
+                            - r.reference_angle,
                         r.local_anchor_a,
                         r.local_anchor_b,
                         Vec2::ZERO,
+                        r.reference_angle,
                     ),
                     JointKind::Prismatic(p) => {
                         let p1 = self.bodies[ground_b as usize].get_world_point(p.local_anchor_a);
-                        let p2 = self.bodies[g.body_b as usize].get_world_point(p.local_anchor_b);
+                        let p2 = self.bodies[body_b as usize].get_world_point(p.local_anchor_b);
                         let ax = self.bodies[ground_b as usize].get_world_vector(p.local_x_axis_a);
                         (
                             false,
@@ -371,13 +385,14 @@ impl World {
                             p.local_anchor_a,
                             p.local_anchor_b,
                             p.local_x_axis_a,
+                            p.ref_angle,
                         )
                     }
                     _ => panic!("GearJoint joint2 must be Revolute or Prismatic"),
                 };
                 (
-                    g.body_a,
-                    g.body_b,
+                    body_a,
+                    body_b,
                     g.collide_connected,
                     g.user_data,
                     JointKind::Gear(GearJointState {
@@ -385,18 +400,18 @@ impl World {
                         joint2: g.joint2,
                         ground_a,
                         ground_b,
-                        ground_anchor_a: ga1,
-                        ground_anchor_b: ga2,
-                        local_anchor_a: la1,
-                        local_anchor_b: la2,
-                        j_a_linear: axis1,
-                        j_a_angular: 0.0,
-                        j_b_linear: axis2,
-                        j_b_angular: 0.0,
-                        j_ga_linear: Vec2::ZERO,
-                        j_ga_angular: 0.0,
-                        j_gb_linear: Vec2::ZERO,
-                        j_gb_angular: 0.0,
+                        local_anchor_1_a: la1_a,
+                        local_anchor_1_b: la1_b,
+                        local_anchor_2_a: la2_a,
+                        local_anchor_2_b: la2_b,
+                        local_x_axis_1: axis1,
+                        local_x_axis_2: axis2,
+                        ref_angle_1: ref1,
+                        ref_angle_2: ref2,
+                        j_linear_a: Vec2::ZERO,
+                        j_angular_a: 0.0,
+                        j_linear_b: Vec2::ZERO,
+                        j_angular_b: 0.0,
                         ratio: g.ratio,
                         constant: coord1 + g.ratio * coord2,
                         mass: 0.0,
@@ -614,121 +629,14 @@ impl World {
                 &self.bodies,
                 listener,
             );
-            c_id = next_c;
-        }
-    }
-
-    fn unlink_contact_edge(&mut self, body_id: u32, edge_idx: u32) {
-        let (prev, next) = {
-            let e = &self.contact_edges[edge_idx as usize];
-            (e.prev, e.next)
-        };
-        if prev != NULL_IDX {
-            self.contact_edges[prev as usize].next = next;
-        } else {
-            self.bodies[body_id as usize].contact_list = next;
-        }
-        if next != NULL_IDX {
-            self.contact_edges[next as usize].prev = prev;
-        }
-    }
-
-    fn unlink_contact(&mut self, c_id: u32) {
-        let (prev, next, fa_id, fb_id, edge_a, edge_b) = {
-            let c = &self.contacts[c_id as usize];
-            (c.prev, c.next, c.fixture_a, c.fixture_b, c.edge_a_idx, c.edge_b_idx)
-        };
-        if prev != NULL_IDX {
-            self.contacts[prev as usize].next = next;
-        } else {
-            self.contact_list = next;
-        }
-        if next != NULL_IDX {
-            self.contacts[next as usize].prev = prev;
-        }
-        let ba = self.fixtures[fa_id as usize].body;
-        let bb = self.fixtures[fb_id as usize].body;
-        self.unlink_contact_edge(ba, edge_a);
-        self.unlink_contact_edge(bb, edge_b);
-    }
-
-    /// Resets transient step flags on all bodies, contacts, and joints and prunes any separated
-    /// contacts so a persistent `World` stays fast and bounded across ticks.
-    pub fn prepare_persistent_step(&mut self) {
-        self.inv_dt0 = 0.0;
-        let mut live_count = 0usize;
-        let mut c_id = self.contact_list;
-        while c_id != NULL_IDX {
-            let (next_c, fa_id, fb_id) = {
-                let c = &mut self.contacts[c_id as usize];
-                c.flags &= !(CONTACT_FLAG_ISLAND | CONTACT_FLAG_TOI);
-                (c.next, c.fixture_a, c.fixture_b)
-            };
-            let proxy_a = self.fixtures[fa_id as usize].proxy_id;
-            let proxy_b = self.fixtures[fb_id as usize].proxy_id;
-            if proxy_a == NULL_IDX
-                || proxy_b == NULL_IDX
-                || !self.broad_phase.test_overlap(proxy_a, proxy_b)
-            {
-                self.unlink_contact(c_id);
-            } else {
-                live_count += 1;
+            listener.drain_pending_forces(&mut self.pending_forces);
+            if !self.pending_forces.is_empty() {
+                for (target_b, power) in self.pending_forces.drain(..) {
+                    let c = self.bodies[target_b as usize].get_world_center();
+                    self.bodies[target_b as usize].apply_force(power, c);
+                }
             }
             c_id = next_c;
-        }
-        // Compact the bump-allocated contact arena if many dead slots have accumulated.
-        if self.contacts.len() > 64 && live_count == 0 {
-            self.contacts.clear();
-            self.contact_edges.clear();
-        }
-        for j in &mut self.joints {
-            j.island_flag = false;
-        }
-    }
-
-    /// Synchronizes an existing body's transform, sweep, velocities, and broad-phase proxies
-    /// without reallocating bodies or rebuilding tree nodes.
-    pub fn sync_body_state(&mut self, body_id: u32, pos: Vec2, angle: f64, lv: Vec2, av: f64) {
-        let (old_xf, new_xf, fixture_list, is_static) = {
-            let b = &mut self.bodies[body_id as usize];
-            let old_xf = b.xf;
-            b.xf.position = pos;
-            b.xf.r.set_angle(angle);
-            let c = crate::math::mul_x(&b.xf, b.sweep.local_center);
-            b.sweep.c0 = c;
-            b.sweep.c = c;
-            b.sweep.a0 = angle;
-            b.sweep.a = angle;
-            b.sweep.t0 = 0.0;
-            b.linear_velocity = lv;
-            b.angular_velocity = av;
-            b.force.set_zero();
-            b.torque = 0.0;
-            b.flags &= !(FLAG_ISLAND | FLAG_TOI);
-            b.flags |= FLAG_AWAKE;
-            (old_xf, b.xf, b.fixture_list, b.body_type == BodyType::Static)
-        };
-        let moved = old_xf.position.x != new_xf.position.x
-            || old_xf.position.y != new_xf.position.y
-            || old_xf.r.col1.x != new_xf.r.col1.x
-            || old_xf.r.col1.y != new_xf.r.col1.y;
-        if !moved || is_static {
-            return;
-        }
-        let disp = Vec2::new(new_xf.position.x - old_xf.position.x, new_xf.position.y - old_xf.position.y);
-        let mut f_id = fixture_list;
-        while f_id != NULL_IDX {
-            let (shape_id, proxy_id) = {
-                let f = &self.fixtures[f_id as usize];
-                (f.shape_id, f.proxy_id)
-            };
-            let mut aabb = AABB::default();
-            self.shapes[shape_id as usize].compute_aabb(&mut aabb, &new_xf);
-            self.fixtures[f_id as usize].aabb = aabb;
-            if proxy_id != NULL_IDX {
-                self.broad_phase.move_proxy(proxy_id, &aabb, disp);
-            }
-            f_id = self.fixtures[f_id as usize].next;
         }
     }
 
@@ -918,8 +826,8 @@ impl World {
             b.linear_velocity.y += dt * (self.gravity.y + b.inv_mass * b.force.y);
             b.angular_velocity += dt * b.inv_i * b.torque;
 
-            let ld = (1.0 - dt * b.linear_damping).clamp(0.0, 1.0);
-            let ad = (1.0 - dt * b.angular_damping).clamp(0.0, 1.0);
+            let ld = b2_clamp(1.0 - dt * b.linear_damping, 0.0, 1.0);
+            let ad = b2_clamp(1.0 - dt * b.angular_damping, 0.0, 1.0);
             b.linear_velocity.x *= ld;
             b.linear_velocity.y *= ld;
             b.angular_velocity *= ad;
@@ -1174,6 +1082,13 @@ impl World {
                 &self.bodies,
                 listener,
             );
+            listener.drain_pending_forces(&mut self.pending_forces);
+            if !self.pending_forces.is_empty() {
+                for (target_b, power) in self.pending_forces.drain(..) {
+                    let c = self.bodies[target_b as usize].get_world_center();
+                    self.bodies[target_b as usize].apply_force(power, c);
+                }
+            }
             self.contacts[min_contact as usize].flags &= !CONTACT_FLAG_TOI;
             let mc = &self.contacts[min_contact as usize];
             if mc.is_sensor() || !mc.is_enabled() {

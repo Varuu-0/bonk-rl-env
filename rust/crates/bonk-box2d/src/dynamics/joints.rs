@@ -2,7 +2,7 @@
 //! Prismatic (`p`/`lpj`), and Gear (`g`).
 
 use crate::dynamics::body::Body;
-use crate::math::{cross_vv, dot_vv, mul_mv, Mat22, Mat33, Vec2, Vec3};
+use crate::math::{b2_clamp, cross_vv, dot_vv, mul_mv, Mat22, Mat33, Vec2, Vec3};
 use crate::settings::{ANGULAR_SLOP, LINEAR_SLOP, MAX_ANGULAR_CORRECTION, MAX_LINEAR_CORRECTION, NULL_IDX};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -201,18 +201,18 @@ pub struct GearJointState {
     pub joint2: u32,
     pub ground_a: u32,
     pub ground_b: u32,
-    pub ground_anchor_a: Vec2,
-    pub ground_anchor_b: Vec2,
-    pub local_anchor_a: Vec2,
-    pub local_anchor_b: Vec2,
-    pub j_a_linear: Vec2,
-    pub j_a_angular: f64,
-    pub j_b_linear: Vec2,
-    pub j_b_angular: f64,
-    pub j_ga_linear: Vec2,
-    pub j_ga_angular: f64,
-    pub j_gb_linear: Vec2,
-    pub j_gb_angular: f64,
+    pub local_anchor_1_a: Vec2,
+    pub local_anchor_1_b: Vec2,
+    pub local_anchor_2_a: Vec2,
+    pub local_anchor_2_b: Vec2,
+    pub local_x_axis_1: Vec2,
+    pub local_x_axis_2: Vec2,
+    pub ref_angle_1: f64,
+    pub ref_angle_2: f64,
+    pub j_linear_a: Vec2,
+    pub j_angular_a: f64,
+    pub j_linear_b: Vec2,
+    pub j_angular_b: f64,
     pub ratio: f64,
     pub constant: f64,
     pub mass: f64,
@@ -254,8 +254,8 @@ impl Joint {
                 inv_dt * (p.impulse.x * p.perp.y + (p.motor_impulse + p.impulse.z) * p.axis.y),
             ),
             JointKind::Gear(g) => Vec2::new(
-                inv_dt * g.impulse * g.j_b_linear.x,
-                inv_dt * g.impulse * g.j_b_linear.y,
+                inv_dt * g.impulse * g.j_linear_b.x,
+                inv_dt * g.impulse * g.j_linear_b.y,
             ),
         }
     }
@@ -265,7 +265,7 @@ impl Joint {
             JointKind::Distance(_) => 0.0,
             JointKind::Revolute(r) => inv_dt * r.impulse.z,
             JointKind::Prismatic(p) => inv_dt * p.impulse.y,
-            JointKind::Gear(g) => inv_dt * g.impulse * g.j_b_angular,
+            JointKind::Gear(g) => inv_dt * g.impulse * g.j_angular_b,
         }
     }
 
@@ -515,67 +515,59 @@ impl Joint {
                 bodies[bb_idx].angular_velocity += i2 * lb;
             }
             JointKind::Gear(j) => {
+                // Matches GJ-modified Box2DWeb 2.1alpha `b2GearJoint.InitVelocityConstraints` (`box2d.ts:8387-8457`).
                 let mut k = 0.0f64;
                 if j.joint1_is_revolute {
-                    j.j_ga_linear.set_zero();
-                    j.j_a_linear.set_zero();
-                    j.j_ga_angular = -1.0;
-                    j.j_a_angular = 1.0;
-                    k += bodies[j.ground_a as usize].inv_i + bodies[ba_idx].inv_i;
+                    j.j_linear_a.set_zero();
+                    j.j_angular_a = -1.0;
+                    k += bodies[ba_idx].inv_i;
                 } else {
-                    let r_a = mul_mv(
-                        &bodies[ba_idx].xf.r,
+                    let g1 = &bodies[j.ground_a as usize];
+                    let ug = mul_mv(&g1.xf.r, j.local_x_axis_1);
+                    let ba = &bodies[ba_idx];
+                    let r = mul_mv(
+                        &ba.xf.r,
                         Vec2::new(
-                            j.local_anchor_a.x - bodies[ba_idx].sweep.local_center.x,
-                            j.local_anchor_a.y - bodies[ba_idx].sweep.local_center.y,
+                            j.local_anchor_1_a.x - ba.sweep.local_center.x,
+                            j.local_anchor_1_a.y - ba.sweep.local_center.y,
                         ),
                     );
-                    let u_a = mul_mv(&bodies[j.ground_a as usize].xf.r, j.j_a_linear);
-                    let cross = cross_vv(r_a, u_a);
-                    j.j_ga_linear = u_a.neg();
-                    j.j_ga_angular = -cross;
-                    j.j_a_linear = u_a;
-                    j.j_a_angular = cross;
-                    k += bodies[j.ground_a as usize].inv_mass
-                        + bodies[ba_idx].inv_mass
-                        + bodies[j.ground_a as usize].inv_i * cross * cross
-                        + bodies[ba_idx].inv_i * cross * cross;
+                    let crug = r.x * ug.y - r.y * ug.x;
+                    j.j_linear_a = Vec2::new(-ug.x, -ug.y);
+                    j.j_angular_a = -crug;
+                    k += ba.inv_mass + ba.inv_i * crug * crug;
                 }
                 if j.joint2_is_revolute {
-                    j.j_gb_linear.set_zero();
-                    j.j_b_linear.set_zero();
-                    j.j_gb_angular = -j.ratio;
-                    j.j_b_angular = j.ratio;
-                    k += j.ratio * j.ratio * (bodies[j.ground_b as usize].inv_i + bodies[bb_idx].inv_i);
+                    j.j_linear_b.set_zero();
+                    j.j_angular_b = -j.ratio;
+                    k += j.ratio * j.ratio * bodies[bb_idx].inv_i;
                 } else {
-                    let r_b = mul_mv(
-                        &bodies[bb_idx].xf.r,
+                    let g2 = &bodies[j.ground_b as usize];
+                    let ug = mul_mv(&g2.xf.r, j.local_x_axis_2);
+                    let bb = &bodies[bb_idx];
+                    let r = mul_mv(
+                        &bb.xf.r,
                         Vec2::new(
-                            j.local_anchor_b.x - bodies[bb_idx].sweep.local_center.x,
-                            j.local_anchor_b.y - bodies[bb_idx].sweep.local_center.y,
+                            j.local_anchor_2_a.x - bb.sweep.local_center.x,
+                            j.local_anchor_2_a.y - bb.sweep.local_center.y,
                         ),
                     );
-                    let u_b = mul_mv(&bodies[j.ground_b as usize].xf.r, j.j_b_linear);
-                    let cross = cross_vv(r_b, u_b);
-                    j.j_gb_linear = Vec2::new(-j.ratio * u_b.x, -j.ratio * u_b.y);
-                    j.j_gb_angular = -j.ratio * cross;
-                    j.j_b_linear = Vec2::new(j.ratio * u_b.x, j.ratio * u_b.y);
-                    j.j_b_angular = j.ratio * cross;
-                    k += j.ratio
-                        * j.ratio
-                        * (bodies[j.ground_b as usize].inv_mass
-                            + bodies[bb_idx].inv_mass
-                            + bodies[j.ground_b as usize].inv_i * cross * cross
-                            + bodies[bb_idx].inv_i * cross * cross);
+                    let crug = r.x * ug.y - r.y * ug.x;
+                    j.j_linear_b = Vec2::new(-j.ratio * ug.x, -j.ratio * ug.y);
+                    j.j_angular_b = -j.ratio * crug;
+                    k += j.ratio * j.ratio * (bb.inv_mass + bb.inv_i * crug * crug);
                 }
                 j.mass = if k > 0.0 { 1.0 / k } else { 0.0 };
-                j.impulse *= dt_ratio;
-                bodies[ba_idx].linear_velocity.x += bodies[ba_idx].inv_mass * j.impulse * j.j_a_linear.x;
-                bodies[ba_idx].linear_velocity.y += bodies[ba_idx].inv_mass * j.impulse * j.j_a_linear.y;
-                bodies[ba_idx].angular_velocity += bodies[ba_idx].inv_i * j.impulse * j.j_a_angular;
-                bodies[bb_idx].linear_velocity.x += bodies[bb_idx].inv_mass * j.impulse * j.j_b_linear.x;
-                bodies[bb_idx].linear_velocity.y += bodies[bb_idx].inv_mass * j.impulse * j.j_b_linear.y;
-                bodies[bb_idx].angular_velocity += bodies[bb_idx].inv_i * j.impulse * j.j_b_angular;
+                if dt_ratio != 0.0 {
+                    bodies[ba_idx].linear_velocity.x += bodies[ba_idx].inv_mass * j.impulse * j.j_linear_a.x;
+                    bodies[ba_idx].linear_velocity.y += bodies[ba_idx].inv_mass * j.impulse * j.j_linear_a.y;
+                    bodies[ba_idx].angular_velocity += bodies[ba_idx].inv_i * j.impulse * j.j_angular_a;
+                    bodies[bb_idx].linear_velocity.x += bodies[bb_idx].inv_mass * j.impulse * j.j_linear_b.x;
+                    bodies[bb_idx].linear_velocity.y += bodies[bb_idx].inv_mass * j.impulse * j.j_linear_b.y;
+                    bodies[bb_idx].angular_velocity += bodies[bb_idx].inv_i * j.impulse * j.j_angular_b;
+                } else {
+                    j.impulse = 0.0;
+                }
             }
         }
     }
@@ -630,7 +622,7 @@ impl Joint {
                     let mut impulse = j.motor_mass * (-cdot);
                     let old_impulse = j.motor_impulse;
                     let max_impulse = dt * j.max_motor_torque;
-                    j.motor_impulse = (j.motor_impulse + impulse).clamp(-max_impulse, max_impulse);
+                    j.motor_impulse = b2_clamp(j.motor_impulse + impulse, -max_impulse, max_impulse);
                     impulse = j.motor_impulse - old_impulse;
                     w1 -= i1 * impulse;
                     w2 += i2 * impulse;
@@ -725,7 +717,7 @@ impl Joint {
                     let mut impulse = j.motor_mass * (j.motor_speed - cdot);
                     let old_impulse = j.motor_impulse;
                     let max_impulse = dt * j.max_motor_force;
-                    j.motor_impulse = (j.motor_impulse + impulse).clamp(-max_impulse, max_impulse);
+                    j.motor_impulse = b2_clamp(j.motor_impulse + impulse, -max_impulse, max_impulse);
                     impulse = j.motor_impulse - old_impulse;
                     let px = impulse * j.axis.x;
                     let py = impulse * j.axis.y;
@@ -787,18 +779,18 @@ impl Joint {
                 bodies[bb_idx].angular_velocity = w2;
             }
             JointKind::Gear(j) => {
-                let cdot = dot_vv(j.j_a_linear, bodies[ba_idx].linear_velocity)
-                    + j.j_a_angular * bodies[ba_idx].angular_velocity
-                    + dot_vv(j.j_b_linear, bodies[bb_idx].linear_velocity)
-                    + j.j_b_angular * bodies[bb_idx].angular_velocity;
-                let impulse = j.mass * (-cdot);
+                let cdot = dot_vv(j.j_linear_a, bodies[ba_idx].linear_velocity)
+                    + j.j_angular_a * bodies[ba_idx].angular_velocity
+                    + dot_vv(j.j_linear_b, bodies[bb_idx].linear_velocity)
+                    + j.j_angular_b * bodies[bb_idx].angular_velocity;
+                let impulse = -j.mass * cdot;
                 j.impulse += impulse;
-                bodies[ba_idx].linear_velocity.x += bodies[ba_idx].inv_mass * impulse * j.j_a_linear.x;
-                bodies[ba_idx].linear_velocity.y += bodies[ba_idx].inv_mass * impulse * j.j_a_linear.y;
-                bodies[ba_idx].angular_velocity += bodies[ba_idx].inv_i * impulse * j.j_a_angular;
-                bodies[bb_idx].linear_velocity.x += bodies[bb_idx].inv_mass * impulse * j.j_b_linear.x;
-                bodies[bb_idx].linear_velocity.y += bodies[bb_idx].inv_mass * impulse * j.j_b_linear.y;
-                bodies[bb_idx].angular_velocity += bodies[bb_idx].inv_i * impulse * j.j_b_angular;
+                bodies[ba_idx].linear_velocity.x += bodies[ba_idx].inv_mass * impulse * j.j_linear_a.x;
+                bodies[ba_idx].linear_velocity.y += bodies[ba_idx].inv_mass * impulse * j.j_linear_a.y;
+                bodies[ba_idx].angular_velocity += bodies[ba_idx].inv_i * impulse * j.j_angular_a;
+                bodies[bb_idx].linear_velocity.x += bodies[bb_idx].inv_mass * impulse * j.j_linear_b.x;
+                bodies[bb_idx].linear_velocity.y += bodies[bb_idx].inv_mass * impulse * j.j_linear_b.y;
+                bodies[bb_idx].angular_velocity += bodies[bb_idx].inv_i * impulse * j.j_angular_b;
             }
         }
     }
@@ -829,7 +821,7 @@ impl Joint {
                 let mut uy = bodies[bb_idx].sweep.c.y + r_b.y - bodies[ba_idx].sweep.c.y - r_a.y;
                 let length = (ux * ux + uy * uy).sqrt();
                 let mut c = length - j.length;
-                c = c.clamp(-MAX_LINEAR_CORRECTION, MAX_LINEAR_CORRECTION);
+                c = b2_clamp(c, -MAX_LINEAR_CORRECTION, MAX_LINEAR_CORRECTION);
                 let impulse = -j.mass * c;
                 if length > f64::MIN_POSITIVE {
                     ux /= length;
@@ -856,18 +848,18 @@ impl Joint {
                     let angle = bodies[bb_idx].sweep.a - bodies[ba_idx].sweep.a - j.reference_angle;
                     let mut limit_impulse = 0.0;
                     if j.limit_state == LimitState::Equal {
-                        let c = (angle - j.lower_angle).clamp(-MAX_ANGULAR_CORRECTION, MAX_ANGULAR_CORRECTION);
+                        let c = b2_clamp(angle - j.lower_angle, -MAX_ANGULAR_CORRECTION, MAX_ANGULAR_CORRECTION);
                         limit_impulse = -j.motor_mass * c;
                         angular_error = c.abs();
                     } else if j.limit_state == LimitState::AtLower {
                         let mut c = angle - j.lower_angle;
                         angular_error = -c;
-                        c = (c + ANGULAR_SLOP).clamp(-MAX_ANGULAR_CORRECTION, 0.0);
+                        c = b2_clamp(c + ANGULAR_SLOP, -MAX_ANGULAR_CORRECTION, 0.0);
                         limit_impulse = -j.motor_mass * c;
                     } else if j.limit_state == LimitState::AtUpper {
                         let mut c = angle - j.upper_angle;
                         angular_error = c;
-                        c = (c - ANGULAR_SLOP).clamp(0.0, MAX_ANGULAR_CORRECTION);
+                        c = b2_clamp(c - ANGULAR_SLOP, 0.0, MAX_ANGULAR_CORRECTION);
                         limit_impulse = -j.motor_mass * c;
                     }
                     bodies[ba_idx].sweep.a -= bodies[ba_idx].inv_i * limit_impulse;
@@ -960,16 +952,16 @@ impl Joint {
                 if j.enable_limit {
                     let translation = dot_vv(axis, d);
                     if (j.upper_translation - j.lower_translation).abs() < 2.0 * LINEAR_SLOP {
-                        c2 = translation.clamp(-MAX_LINEAR_CORRECTION, MAX_LINEAR_CORRECTION);
+                        c2 = b2_clamp(translation, -MAX_LINEAR_CORRECTION, MAX_LINEAR_CORRECTION);
                         linear_error = translation.abs();
                         active = true;
                     } else if translation <= j.lower_translation {
-                        c2 = (translation - j.lower_translation + LINEAR_SLOP).clamp(-MAX_LINEAR_CORRECTION, 0.0);
+                        c2 = b2_clamp(translation - j.lower_translation + LINEAR_SLOP, -MAX_LINEAR_CORRECTION, 0.0);
                         linear_error = j.lower_translation - translation;
                         active = true;
                     } else if translation >= j.upper_translation {
                         // Matches Box2DWeb `b2PrismaticJoint.SolvePositionConstraints` (`box2d.ts:9048,9673`).
-                        c2 = (translation - j.upper_translation + LINEAR_SLOP).clamp(0.0, MAX_LINEAR_CORRECTION);
+                        c2 = b2_clamp(translation - j.upper_translation + LINEAR_SLOP, 0.0, MAX_LINEAR_CORRECTION);
                         linear_error = translation - j.upper_translation;
                         active = true;
                     }
@@ -1014,28 +1006,33 @@ impl Joint {
                 linear_error <= LINEAR_SLOP && angular_error <= ANGULAR_SLOP
             }
             JointKind::Gear(j) => {
+                // Matches GJ-modified `GetJointAngleInverse` / `GetJointTranslationInverse` (`box2d.ts:8471-8498,9326-9336,10216-10218`).
                 let coord1 = if j.joint1_is_revolute {
-                    bodies[ba_idx].sweep.a - bodies[j.ground_a as usize].sweep.a
+                    bodies[ba_idx].sweep.a - bodies[j.ground_a as usize].sweep.a - j.ref_angle_1
                 } else {
-                    let p1 = bodies[j.ground_a as usize].get_world_point(j.local_anchor_a);
-                    let p2 = bodies[ba_idx].get_world_point(j.local_anchor_a);
-                    dot_vv(Vec2::new(p2.x - p1.x, p2.y - p1.y), j.j_a_linear)
+                    let g1 = &bodies[j.ground_a as usize];
+                    let p1 = g1.get_world_point(j.local_anchor_1_a);
+                    let p2 = bodies[ba_idx].get_world_point(j.local_anchor_1_b);
+                    let ax = g1.get_world_vector(j.local_x_axis_1);
+                    dot_vv(Vec2::new(p2.x - p1.x, p2.y - p1.y), ax)
                 };
                 let coord2 = if j.joint2_is_revolute {
-                    bodies[bb_idx].sweep.a - bodies[j.ground_b as usize].sweep.a
+                    bodies[bb_idx].sweep.a - bodies[j.ground_b as usize].sweep.a - j.ref_angle_2
                 } else {
-                    let p1 = bodies[j.ground_b as usize].get_world_point(j.local_anchor_b);
-                    let p2 = bodies[bb_idx].get_world_point(j.local_anchor_b);
-                    dot_vv(Vec2::new(p2.x - p1.x, p2.y - p1.y), j.j_b_linear)
+                    let g2 = &bodies[j.ground_b as usize];
+                    let p1 = g2.get_world_point(j.local_anchor_2_a);
+                    let p2 = bodies[bb_idx].get_world_point(j.local_anchor_2_b);
+                    let ax = g2.get_world_vector(j.local_x_axis_2);
+                    dot_vv(Vec2::new(p2.x - p1.x, p2.y - p1.y), ax)
                 };
                 let c = j.constant - (coord1 + j.ratio * coord2);
-                let impulse = j.mass * (-c);
-                bodies[ba_idx].sweep.c.x += bodies[ba_idx].inv_mass * impulse * j.j_a_linear.x;
-                bodies[ba_idx].sweep.c.y += bodies[ba_idx].inv_mass * impulse * j.j_a_linear.y;
-                bodies[ba_idx].sweep.a += bodies[ba_idx].inv_i * impulse * j.j_a_angular;
-                bodies[bb_idx].sweep.c.x += bodies[bb_idx].inv_mass * impulse * j.j_b_linear.x;
-                bodies[bb_idx].sweep.c.y += bodies[bb_idx].inv_mass * impulse * j.j_b_linear.y;
-                bodies[bb_idx].sweep.a += bodies[bb_idx].inv_i * impulse * j.j_b_angular;
+                let impulse = -j.mass * c;
+                bodies[ba_idx].sweep.c.x += bodies[ba_idx].inv_mass * impulse * j.j_linear_a.x;
+                bodies[ba_idx].sweep.c.y += bodies[ba_idx].inv_mass * impulse * j.j_linear_a.y;
+                bodies[ba_idx].sweep.a += bodies[ba_idx].inv_i * impulse * j.j_angular_a;
+                bodies[bb_idx].sweep.c.x += bodies[bb_idx].inv_mass * impulse * j.j_linear_b.x;
+                bodies[bb_idx].sweep.c.y += bodies[bb_idx].inv_mass * impulse * j.j_linear_b.y;
+                bodies[bb_idx].sweep.a += bodies[bb_idx].inv_i * impulse * j.j_angular_b;
                 bodies[ba_idx].synchronize_transform();
                 bodies[bb_idx].synchronize_transform();
                 true

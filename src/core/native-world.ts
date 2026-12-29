@@ -442,7 +442,7 @@ export function createNativeWorld(): NativeWorld {
     const output = cloneNativeMapPhysics(physics);
     if (output.ftu !== undefined && output.ftu > -1) output.ftu -= 1;
     output.ss = [];
-    if (physics.ftu !== undefined && physics.ftu <= 0) {
+    if (output.ftu !== undefined && output.ftu <= 0) {
       for (let index = 0; index < physics.shapes.length; index++) {
         const shape = physics.shapes[index];
         if (!shape || !shape.sk || shape.type === 'po' || shape.type === 'ch') continue;

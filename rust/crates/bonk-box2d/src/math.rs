@@ -552,3 +552,16 @@ impl Sweep {
         }
     }
 }
+
+/// Matches Box2DWeb 2.1alpha `b2Math.Clamp` (`box2d.ts:4085`): never panics when `low > high`
+/// (e.g., negative `max_motor_force` or negative friction) or `NaN`.
+#[inline]
+pub fn b2_clamp(a: f64, low: f64, high: f64) -> f64 {
+    if a < low {
+        low
+    } else if a > high {
+        high
+    } else {
+        a
+    }
+}

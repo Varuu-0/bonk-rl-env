@@ -5,7 +5,7 @@ use crate::collision::{
 };
 use crate::dynamics::body::Body;
 use crate::dynamics::fixture::Fixture;
-use crate::math::{cross_vf, mul_mv, mul_x, Mat22, Vec2};
+use crate::math::{b2_clamp, cross_vf, mul_mv, mul_x, Mat22, Vec2};
 use crate::settings::{
     mix_friction, mix_restitution, LINEAR_SLOP, MAX_LINEAR_CORRECTION, MAX_MANIFOLD_POINTS,
     NULL_IDX, VELOCITY_THRESHOLD,
@@ -32,6 +32,9 @@ pub trait ContactListener {
     fn end_contact(&mut self, _contact_idx: u32, _fixture_a: u32, _fixture_b: u32, _body_a: u32, _body_b: u32, _user_a: u64, _user_b: u64) {}
     fn pre_solve(&mut self, _contact_idx: u32, _fixture_a: u32, _fixture_b: u32) {}
     fn post_solve(&mut self, _contact_idx: u32, _fixture_a: u32, _fixture_b: u32, _user_a: u64, _user_b: u64, _impulse: &ContactImpulse) {}
+    /// Drains any forces queued during `begin_contact` so they apply before `solve` (matching
+    /// Box2DWeb force zones calling `ApplyForce` synchronously inside `BeginContact`).
+    fn drain_pending_forces(&mut self, _out: &mut Vec<(u32, Vec2)>) {}
 }
 
 #[derive(Default)]
@@ -155,36 +158,46 @@ impl Contact {
         let user_b = bodies[bb as usize].user_data;
         let sensor = fa.is_sensor || fb.is_sensor;
 
+        let aabb_overlap = fa.aabb.test_overlap(&fb.aabb);
         let touching = if sensor {
-            let overlaps = crate::collision::test_overlap(
-                &shapes[fa.shape_id as usize],
-                &bodies[ba as usize].xf,
-                &shapes[fb.shape_id as usize],
-                &bodies[bb as usize].xf,
-            );
+            let overlaps = if aabb_overlap {
+                crate::collision::test_overlap(
+                    &shapes[fa.shape_id as usize],
+                    &bodies[ba as usize].xf,
+                    &shapes[fb.shape_id as usize],
+                    &bodies[bb as usize].xf,
+                )
+            } else {
+                false
+            };
             self.manifold.m_point_count = 0;
             self.flags |= CONTACT_FLAG_SENSOR;
             overlaps
         } else {
             self.flags &= !CONTACT_FLAG_SENSOR;
-            self.evaluate(fixtures, shapes, bodies);
-            let is_now = self.manifold.m_point_count > 0;
-            // Match old manifold point impulses by ContactID key for warm starting.
-            for i in 0..self.manifold.m_point_count {
-                let mp2 = &mut self.manifold.m_points[i];
-                mp2.normal_impulse = 0.0;
-                mp2.tangent_impulse = 0.0;
-                let id2 = mp2.id.key();
-                for j in 0..self.old_manifold.m_point_count {
-                    let mp1 = &self.old_manifold.m_points[j];
-                    if mp1.id.key() == id2 {
-                        mp2.normal_impulse = mp1.normal_impulse;
-                        mp2.tangent_impulse = mp1.tangent_impulse;
-                        break;
+            if aabb_overlap {
+                self.evaluate(fixtures, shapes, bodies);
+                let is_now = self.manifold.m_point_count > 0;
+                // Match old manifold point impulses by ContactID key for warm starting.
+                for i in 0..self.manifold.m_point_count {
+                    let mp2 = &mut self.manifold.m_points[i];
+                    mp2.normal_impulse = 0.0;
+                    mp2.tangent_impulse = 0.0;
+                    let id2 = mp2.id.key();
+                    for j in 0..self.old_manifold.m_point_count {
+                        let mp1 = &self.old_manifold.m_points[j];
+                        if mp1.id.key() == id2 {
+                            mp2.normal_impulse = mp1.normal_impulse;
+                            mp2.tangent_impulse = mp1.tangent_impulse;
+                            break;
+                        }
                     }
                 }
+                is_now
+            } else {
+                self.manifold.m_point_count = 0;
+                false
             }
-            is_now
         };
 
         if touching {
@@ -450,7 +463,7 @@ impl ContactSolver {
                 let mut lambda = ccp.tangent_mass * (-vt);
 
                 let max_friction = friction * ccp.normal_impulse;
-                let new_impulse = (ccp.tangent_impulse + lambda).clamp(-max_friction, max_friction);
+                let new_impulse = b2_clamp(ccp.tangent_impulse + lambda, -max_friction, max_friction);
                 lambda = new_impulse - ccp.tangent_impulse;
 
                 let px = lambda * tangent.x;
@@ -635,7 +648,7 @@ impl ContactSolver {
                 let r_by = point.y - bodies[bb_idx].sweep.c.y;
 
                 min_separation = min_separation.min(separation);
-                let c = (baumgarte * (separation + LINEAR_SLOP)).clamp(-MAX_LINEAR_CORRECTION, 0.0);
+                let c = b2_clamp(baumgarte * (separation + LINEAR_SLOP), -MAX_LINEAR_CORRECTION, 0.0);
                 let impulse = -cc.points[j].equalized_mass * c;
                 let px = impulse * normal.x;
                 let py = impulse * normal.y;
