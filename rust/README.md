@@ -100,6 +100,8 @@ Measured live in Node.js with identical seeded `1..24` tick random press+hold in
 | **#4 Static BP Skip** | `0.52s` | `192.3k SPS` | `3.00×` | Skipped `move_buffer` broad-phase queries for trailing static map fixtures (when no projectiles are in flight) and reused `World.toi_queue` | `0-bit` |
 | **#5 Tree Pruning** | `0.49s` | `204.1k SPS` | `3.18×` | Tracked `body_id` & `all_static` on `DynamicTree` nodes to prune same-body and static-vs-static subtrees in `update_pairs` (`wdb` `2×`, `simple_v` `1.9×`, `heavy_97fx` `+44%`) | `0-bit` |
 | **#6 Zero-Copy TOI** | **`0.42s`** | **`238.1k SPS`** | **`3.71×`** | Added borrowed `ShapeProxy<'a>` in `distance` & `toi` so `solve_toi` reads `&Shape` directly with zero vertex copies; removed unused `World::toi_proxy_{a,b}` buffers | `0-bit` |
+| **#7 Football Cache & In-Place** | `—` | `football_f` `2.0–3.5×` | `bench` | Cached static pitch walls/posts, AABBs, and ball/player mass data; reused scratch buffers; added zero-copy `FootballPhysics::step_in_place` | `0-bit` |
+| **#8 Entity Cache & Persistent World** | `—` | `heavy_97fx` `3.41×` | `bench` | Cached unit-radius disc, VTOL wing, and arrow shapes + LIFO mass sums (`simple_v`/`ar`/`ard` `+18%–58%`); reused persistent `World` + `DynamicTree` with contact pruning on maps with `>= 4` fixtures | `0-bit` |
 
 ### 3. Multi-Thread Rayon Scaling (`bonk_py`, Zero-Copy `step_into`)
 
@@ -119,20 +121,29 @@ Measured live in Node.js with identical seeded `1..24` tick random press+hold in
 
 ### 4. Pure-Rust Console TUI Benchmark (`bench.rs`, Random 1–24t Hold)
 
-Run with **zero setup and no flags** (`cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example bench --release`). It opens an interactive setup menu (`Thread tiers`, `Movement mode`, `Steps`, `Passes`) and prints a `MAP` column showing each embedded arena and shape count.
+Run with **zero setup and no flags** (`cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example bench --release`). It opens an interactive setup menu (`Thread tiers`, `Movement mode`, `Steps`, `Passes`), synchronizes workers behind a start/end `Barrier` so only the step loop is timed, supports `--json=<path>`, and prints a `MAP` column showing each embedded arena and shape count.
 
-Measured after passes **#5 + #6** (`--steps=120000 --passes=3 --random-movement`, median of 3 passes on Intel Core i9-13900HX):
+<!-- BENCH_TABLE_START -->
+<p align="center">
+  <img src="../docs/assets/perf-bench-tui.svg" alt="Pure-Rust Benchmark Median Throughput (8T)" width="820" />
+</p>
 
-| Scenario | Mode | Map | Before (`#5`/`#6`) 8T | After (`#5`+`#6`) 1T | After (`#5`+`#6`) 8T | Gain (8T) |
-| :--- | :---: | :--- | ---: | ---: | ---: | :---: |
-| **`heavy_97fx`** | `b` | `map_58 (97fx)` | `258k SPS` | `65k–76k SPS` | **`376k SPS`** | **`+46%`** |
-| **`wdb_sp_teams`** | `sp` | `wdb (18fx,9b)` | `636k SPS` | `216k–231k SPS` | **`913k–1.26M SPS`** | **`1.4–1.98×`** |
-| **`simple_v`** | `v` | `simple (1fx)` | `834k SPS` | `327k–347k SPS` | **`1.62M SPS`** | **`1.94×`** |
-| `simple_ard` | `ard` | `simple (1fx)` | `1.42M SPS` | `252k–277k SPS` | **`1.49M SPS`** | **`+5%`** |
-| `football_f` | `f` | `pitch (built-in)` | `1.73M SPS` | `340k–383k SPS` | **`1.75M SPS`** | **`+1%`** |
-| `simple_b` / `bs` / `grapple_sp` | `b`/`bs`/`sp` | `1fx` arenas | `6.6M–7.6M SPS` | `1.18M–1.49M SPS` | `5.3M–7.6M SPS` | — |
+<sub>Auto-generated from <code>docs/assets/bench-latest.json</code> · 120,000 steps × 5 passes (median) · random 1-24t hold · 32-thread windows-x86_64 · commit <code>unknown</code></sub>
 
-<sub>On hybrid CPUs (P-cores + E-cores), Windows thread scheduling can shift `8T` medians across runs (`wdb_sp_teams` hit `1.25M–1.26M` in two clean runs and `913k` in one noisy run; `1T` consistently doubled from `102k → 216k–231k SPS`).</sub>
+| Scenario | Mode | Map | µs/step | 1T SPS (±%) | 4T SPS (±%) | 8T SPS (±%) |
+| :--- | :---: | :--- | ---: | ---: | ---: | ---: |
+| `simple_b` | `b` | `simple (1fx)` | `0.75` | `1.34M` ±5% | `3.83M` ±6% | **`5.94M` ±15%** |
+| `simple_bs` | `bs` | `simple (1fx)` | `0.73` | `1.37M` ±14% | `3.90M` ±8% | **`5.38M` ±14%** |
+| `grapple_sp` | `sp` | `grapple (1fx)` | `0.82` | `1.22M` ±11% | `3.68M` ±1% | **`5.28M` ±11%** |
+| `simple_ar` | `ar` | `simple (1fx)` | `3.35` | `298k` ±15% | `1.27M` ±13% | **`1.65M` ±8%** |
+| `simple_ard` | `ard` | `simple (1fx)` | `3.40` | `294k` ±16% | `1.24M` ±3% | **`1.93M` ±10%** |
+| `simple_v` | `v` | `simple (1fx)` | `2.56` | `390k` ±9% | `1.43M` ±3% | **`2.00M` ±15%** |
+| `wdb_sp_teams` | `sp` | `wdb (18fx,9b)` | `5.01` | `200k` ±3% | `740k` ±2% | **`748k` ±8%** |
+| `heavy_97fx` | `b` | `map_58 (97fx)` | `4.43` | `226k` ±9% | `866k` ±3% | **`1.01M` ±14%** |
+| `football_f` | `f` | `pitch (built-in)` | `1.29` | `775k` ±9% | `2.91M` ±29% | **`3.92M` ±16%** |
+<!-- BENCH_TABLE_END -->
+
+<sub>To auto-regenerate the chart and table above locally, run `bench.rs` with `--json=docs/assets/bench-latest.json` and then `node scripts/rust/update-bench-docs.mjs docs/assets/bench-latest.json`. On GitHub, trigger the manual `Update Benchmark Docs` workflow in Actions.</sub>
 
 ## 80-Million-Step Verification
 
@@ -224,7 +235,9 @@ const batch = vec.step(new Uint8Array(256 * 2));
 ```powershell
 # 1. Zero-setup console TUI benchmark (opens interactive setup menu; includes MAP column & heavy_97fx)
 cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example bench --release
-# Optional flags (skip menu): -- --steps=N --passes=N --threads=1,4,8,16 --random-movement --no-color
+# Optional flags (skip menu): -- --steps=N --passes=N --threads=1,4,8,16 --random-movement --json=docs/assets/bench-latest.json --no-color
+# Auto-regenerate chart & table above from the JSON output:
+node scripts/rust/update-bench-docs.mjs docs/assets/bench-latest.json
 
 # 2. Type-check and run unit + pinned fixture parity suites (16/16)
 cargo check --manifest-path rust/Cargo.toml --workspace --all-targets --release

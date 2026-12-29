@@ -26,18 +26,14 @@
     </linearGradient>
   </defs>
 
-  <!-- Card frame -->
   <rect x="2" y="2" width="816" height="371" rx="14" fill="url(#bgCard)" stroke="#263042" stroke-width="1.5"/>
 
-  <!-- Header -->
   <text x="32" y="36" fill="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="16.5" font-weight="700">Single-Thread Optimization Progression — parity_100k (100,000 Steps)</text>
   <text x="32" y="57" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5">Throughput across all 8 game modes · Every architectural pass verified at 0-bit IEEE-754 diff</text>
 
-  <!-- Speedup badge -->
   <rect x="652" y="20" width="136" height="28" rx="14" fill="#062e22" stroke="#10b981" stroke-width="1"/>
   <text x="720" y="38.5" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">3.71× FASTER</text>
 
-  <!-- Gridlines (y = 300 baseline, 260k top at y = 105 -> 0.75 px/k) -->
   <g stroke="#1e2736" stroke-width="1" stroke-dasharray="4 4">
     <line x1="86" y1="262.5" x2="778" y2="262.5"/>
     <line x1="86" y1="225.0" x2="778" y2="225.0"/>
@@ -47,51 +43,43 @@
   </g>
   <line x1="86" y1="300" x2="778" y2="300" stroke="#334155" stroke-width="1.5"/>
 
-  <!-- Y-axis labels -->
   <g fill="#7d8590" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" text-anchor="end">
     <text x="74" y="304">0</text>
-    <text x="74" y="266">50k</text>
-    <text x="74" y="229">100k</text>
-    <text x="74" y="191">150k</text>
-    <text x="74" y="154">200k</text>
-    <text x="74" y="116">250k</text>
+    <text x="74" y="266.5">50k</text>
+    <text x="74" y="229.0">100k</text>
+    <text x="74" y="191.5">150k</text>
+    <text x="74" y="154.0">200k</text>
+    <text x="74" y="116.5">250k</text>
   </g>
   <text x="24" y="205" transform="rotate(-90 24 205)" text-anchor="middle" fill="#6e7681" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" font-weight="600">STEPS / SEC (1 THREAD)</text>
 
-  <!-- Bar 0: Baseline (64.1k SPS, 1.56s) -> h = 48.1, y = 251.9 -->
   <rect x="125" y="251.9" width="82" height="48.1" rx="6" fill="url(#bar0)"/>
-  <text x="166" y="241" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700">64.1k</text>
-  <text x="166" y="224" text-anchor="middle" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600">1.00×</text>
+  <text x="166" y="241.9" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700">64.1k</text>
+  <text x="166" y="224.9" text-anchor="middle" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600">1.00×</text>
 
-  <!-- Bar 1: Shape Index Table (101.0k SPS, 0.99s) -> h = 75.8, y = 224.2 -->
-  <rect x="261" y="224.2" width="82" height="75.8" rx="6" fill="url(#bar1)"/>
-  <text x="302" y="214" text-anchor="middle" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700">101.0k</text>
-  <text x="302" y="197" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700">1.58×</text>
+  <rect x="261" y="224.3" width="82" height="75.8" rx="6" fill="url(#bar1)"/>
+  <text x="302" y="214.3" text-anchor="middle" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700">101.0k</text>
+  <text x="302" y="197.3" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600">1.58×</text>
 
-  <!-- Bar 2: Compiled Map Cache (181.8k SPS, 0.55s) -> h = 136.4, y = 163.6 -->
   <rect x="397" y="163.6" width="82" height="136.4" rx="6" fill="url(#bar2)"/>
-  <text x="438" y="153" text-anchor="middle" fill="#5eead4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700">181.8k</text>
-  <text x="438" y="136" text-anchor="middle" fill="#2dd4bf" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700">2.84×</text>
+  <text x="438" y="153.6" text-anchor="middle" fill="#5eead4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700">181.8k</text>
+  <text x="438" y="136.6" text-anchor="middle" fill="#2dd4bf" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600">2.84×</text>
 
-  <!-- Bar 3: Static BP Skip (192.3k SPS, 0.52s) -> h = 144.2, y = 155.8 -->
   <rect x="533" y="155.8" width="82" height="144.2" rx="6" fill="url(#bar3)"/>
-  <text x="574" y="145" text-anchor="middle" fill="#93c5fd" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700">192.3k</text>
-  <text x="574" y="128" text-anchor="middle" fill="#60a5fa" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700">3.00×</text>
+  <text x="574" y="145.8" text-anchor="middle" fill="#93c5fd" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700">192.3k</text>
+  <text x="574" y="128.8" text-anchor="middle" fill="#60a5fa" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600">3.00×</text>
 
-  <!-- Bar 4: Tree Pruning + Zero-Copy TOI (238.1k SPS, 0.42s) -> h = 178.6, y = 121.4 -->
   <rect x="669" y="121.4" width="82" height="178.6" rx="6" fill="url(#bar4)"/>
-  <text x="710" y="111" text-anchor="middle" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="700">238.1k</text>
-  <text x="710" y="94" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">3.71×</text>
+  <text x="710" y="111.4" text-anchor="middle" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="700">238.1k</text>
+  <text x="710" y="94.4" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">3.71×</text>
 
-  <!-- Trend connector line -->
-  <polyline points="166,251.9 302,224.2 438,163.6 574,155.8 710,121.4" fill="none" stroke="#e2e8f0" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="3 3"/>
+  <polyline points="166,251.9 302,224.3 438,163.6 574,155.8 710,121.4" fill="none" stroke="#e2e8f0" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="3 3"/>
   <circle cx="166" cy="251.9" r="3.5" fill="#cbd5e1"/>
-  <circle cx="302" cy="224.2" r="3.5" fill="#38bdf8"/>
-  <circle cx="438" cy="163.6" r="3.5" fill="#2dd4bf"/>
-  <circle cx="574" cy="155.8" r="3.5" fill="#60a5fa"/>
+  <circle cx="302" cy="224.3" r="3.5" fill="#7dd3fc"/>
+  <circle cx="438" cy="163.6" r="3.5" fill="#5eead4"/>
+  <circle cx="574" cy="155.8" r="3.5" fill="#93c5fd"/>
   <circle cx="710" cy="121.4" r="4" fill="#34d399"/>
 
-  <!-- X-axis labels + Wall-clock times -->
   <g text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif">
     <text x="166" y="324" fill="#e6edf3" font-size="12" font-weight="600">Baseline Port</text>
     <text x="166" y="343" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">1.56s · 0-bit</text>

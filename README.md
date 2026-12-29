@@ -8,7 +8,7 @@
 ![Rust](https://img.shields.io/badge/Rust-f64%20IEEE--754-DEA584?style=for-the-badge&logo=rust&logoColor=black)
 ![Parity](https://img.shields.io/badge/live%20parity-8M%20steps%20%7C%200--bit-2ea44f?style=for-the-badge)
 ![Scale](https://img.shields.io/badge/stress%20tested-80M%20steps-10b981?style=for-the-badge)
-![Tests](https://img.shields.io/badge/suites-284%20TS%20%2B%2016%20RS-0969DA?style=for-the-badge)
+![Tests](https://img.shields.io/badge/suites-284%20TS%20%2B%2017%20RS-0969DA?style=for-the-badge)
 ![License](https://img.shields.io/badge/license-MIT-4B5563?style=for-the-badge)
 
 <br />
@@ -95,13 +95,13 @@ Every game mode is verified end-to-end across **10,000,000 steps per scenario** 
 
 ## Performance
 
-Six bit-perfect architectural passes cut single-thread `parity_100k` runtime by **3.71×** (`1.56s → 0.42s`, `64.1k → 238.1k SPS`) without altering a single IEEE-754 output bit — and boosted the heaviest pure-Rust benchmark scenarios up to **~2×** (`heavy_97fx` `+46%`, `wdb_sp_teams` `1.96×`, `simple_v` `1.94×` at 8T):
+Six bit-perfect architectural passes cut single-thread `parity_100k` runtime by **3.71×** (`1.56s → 0.42s`, `64.1k → 238.1k SPS`) without altering a single IEEE-754 output bit. Follow-up shape caching, Football `step_in_place`, and persistent `World` reuse on multi-fixture maps pushed **`heavy_97fx` `3.41×` faster** (`15.09 → 4.43 µs/step`, **`1.01M SPS` at 8T**), **`football_f` `2.0–3.5×` faster** (`~775k–896k` 1T, **`3.92M–4.65M SPS` at 8T**), and **`simple_v` / `simple_ar` / `simple_ard` `+18%–58%` faster**:
 
 <p align="center">
   <img src="docs/assets/perf-single-thread.svg" alt="Single-Thread Optimization Progression" width="820" />
 </p>
 
-Across **8 Rayon threads** (`bonk_py` zero-copy `step_into` on Intel Core i9-13900HX), throughput reaches **`1.49M SPS`** on `simple_static` (512 envs) and **`1.20M SPS`** on `mixed_dynamic` (256–512 envs), saturating at **32–64 environments per thread**. The zero-setup pure-Rust TUI benchmark (`cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example bench --release`) hits **`5.9M–7.6M SPS`** on lightweight 1-shape arenas at `8T` and includes an interactive setup menu and per-row `MAP` column.
+Across **8 Rayon threads** (`bonk_py` zero-copy `step_into` on Intel Core i9-13900HX), throughput reaches **`1.49M SPS`** on `simple_static` (512 envs) and **`1.20M SPS`** on `mixed_dynamic` (256–512 envs), saturating at **32–64 environments per thread**. The zero-setup pure-Rust TUI benchmark (`cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example bench --release`) uses a start/end barrier to time only the step loop, hits **`5.3M–5.9M SPS`** on 1-shape arenas (`1.01M` on `heavy_97fx`, `3.92M` on `football_f`) at `8T`, and includes an interactive setup menu and per-row `MAP` column.
 
 <p align="center">
   <img src="docs/assets/perf-multithread-scaling.svg" alt="Multi-Thread Rayon Scaling" width="820" />

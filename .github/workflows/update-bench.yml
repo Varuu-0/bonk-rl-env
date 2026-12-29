@@ -1,0 +1,77 @@
+name: Update Benchmark Docs
+
+on:
+  workflow_dispatch:
+    inputs:
+      steps:
+        description: Steps per pass
+        required: false
+        default: '120000'
+      passes:
+        description: Passes per tier (median)
+        required: false
+        default: '3'
+      threads:
+        description: Comma-separated thread tiers
+        required: false
+        default: '1,4,8'
+      random_movement:
+        description: Use random 1-24t press+hold chords
+        type: boolean
+        required: false
+        default: true
+      parity_secs:
+        description: Optional parity_100k runtime in seconds (updates perf-single-thread & verification SVGs)
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  bench-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run pure-Rust benchmark and emit JSON
+        run: |
+          RAND_FLAG=""
+          if [ "${{ inputs.random_movement }}" = "true" ]; then
+            RAND_FLAG="--random-movement"
+          fi
+          cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example bench --release -- \
+            --steps=${{ inputs.steps }} \
+            --passes=${{ inputs.passes }} \
+            --threads=${{ inputs.threads }} \
+            $RAND_FLAG \
+            --json=docs/assets/bench-latest.json
+
+      - name: Regenerate SVG charts and rust/README.md table
+        run: |
+          PARITY_ARG=""
+          if [ -n "${{ inputs.parity_secs }}" ]; then
+            PARITY_ARG="--parity-secs=${{ inputs.parity_secs }}"
+          fi
+          node scripts/rust/update-bench-docs.mjs docs/assets/bench-latest.json $PARITY_ARG
+
+      - name: Commit updated benchmark charts and README
+        run: |
+          if git diff --quiet docs/assets/bench-latest.json docs/assets/perf-bench-tui.svg docs/assets/perf-single-thread.svg docs/assets/verification-pipeline.svg rust/README.md; then
+            echo "No benchmark doc changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/assets/bench-latest.json docs/assets/perf-bench-tui.svg docs/assets/perf-single-thread.svg docs/assets/verification-pipeline.svg rust/README.md
+          git commit -m "chore(bench): auto-update SVG charts and README table"
+          git push
