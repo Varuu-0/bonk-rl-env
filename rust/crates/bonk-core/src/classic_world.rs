@@ -368,6 +368,18 @@ struct ClassicScratch {
     map_shape_count: usize,
     shapes_populated: bool,
     shapes_has_shrink: bool,
+    disc_shape_id: u32,
+    wing_right_shape_id: u32,
+    wing_left_shape_id: u32,
+    arrow_shape_id: u32,
+    disc_mass: (f64, Vec2, f64),
+    vtol_disc_mass: (f64, Vec2, f64),
+    arrow_mass: (f64, Vec2, f64),
+    persistent_ready: bool,
+    persistent_mode: u8,
+    persistent_disc_ids: Vec<usize>,
+    persistent_disc_radii: Vec<u64>,
+    persistent_disc_densities: Vec<u64>,
     body_handles: Vec<u32>,
     fx_handles: Vec<u32>,
     joint_handles: Vec<u32>,
@@ -684,6 +696,59 @@ impl ClassicWorld {
                 }
             }
         }
+        // Cache standard unit-radius disc, VTOL wings, and arrow shapes + exact LIFO mass sums
+        // inside `map_shape_count` so `reset_keeping_shapes` preserves them across ticks.
+        let mut entity_md = bonk_box2d::collision::MassData::default();
+        let disc_shape = Shape::Circle(CircleShape::new(1.0));
+        disc_shape.compute_mass(&mut entity_md, BASE_DENSITY);
+        let (mut dm, mut dc, mut di) = (0.0f64, Vec2::ZERO, 0.0f64);
+        bonk_box2d::dynamics::Body::accumulate_fixture_mass(&entity_md, &mut dm, &mut dc, &mut di);
+        let disc_shape_id = self.world.push_shape(disc_shape);
+
+        let mut wing_r = PolygonShape::new();
+        wing_r.set_as_oriented_box(
+            FOOT_HALF_WIDTH,
+            FOOT_HALF_HEIGHT,
+            Vec2::new(FOOT_OFFSET_X, FOOT_OFFSET_Y),
+            0.0,
+        );
+        let wing_r_shape = Shape::Polygon(wing_r);
+        let mut wing_l = PolygonShape::new();
+        wing_l.set_as_oriented_box(
+            FOOT_HALF_WIDTH,
+            FOOT_HALF_HEIGHT,
+            Vec2::new(-FOOT_OFFSET_X, FOOT_OFFSET_Y),
+            0.0,
+        );
+        let wing_l_shape = Shape::Polygon(wing_l);
+
+        // LIFO fixture order for VTOL disc: wing_l -> wing_r -> disc.
+        let (mut vm, mut vc, mut vi) = (0.0f64, Vec2::ZERO, 0.0f64);
+        wing_l_shape.compute_mass(&mut entity_md, WING_DENSITY);
+        bonk_box2d::dynamics::Body::accumulate_fixture_mass(&entity_md, &mut vm, &mut vc, &mut vi);
+        wing_r_shape.compute_mass(&mut entity_md, WING_DENSITY);
+        bonk_box2d::dynamics::Body::accumulate_fixture_mass(&entity_md, &mut vm, &mut vc, &mut vi);
+        self.world.shapes[disc_shape_id as usize].compute_mass(&mut entity_md, BASE_DENSITY);
+        bonk_box2d::dynamics::Body::accumulate_fixture_mass(&entity_md, &mut vm, &mut vc, &mut vi);
+        let wing_right_shape_id = self.world.push_shape(wing_r_shape);
+        let wing_left_shape_id = self.world.push_shape(wing_l_shape);
+
+        let mut arrow_box = PolygonShape::new();
+        arrow_box.set_as_box(ARROW_HALF_WIDTH, ARROW_HALF_HEIGHT);
+        let arrow_shape = Shape::Polygon(arrow_box);
+        arrow_shape.compute_mass(&mut entity_md, ARROW_DENSITY);
+        let (mut am, mut ac, mut ai) = (0.0f64, Vec2::ZERO, 0.0f64);
+        bonk_box2d::dynamics::Body::accumulate_fixture_mass(&entity_md, &mut am, &mut ac, &mut ai);
+        let arrow_shape_id = self.world.push_shape(arrow_shape);
+
+        self.scratch.disc_shape_id = disc_shape_id;
+        self.scratch.wing_right_shape_id = wing_right_shape_id;
+        self.scratch.wing_left_shape_id = wing_left_shape_id;
+        self.scratch.arrow_shape_id = arrow_shape_id;
+        self.scratch.disc_mass = (dm, dc, di);
+        self.scratch.vtol_disc_mass = (vm, vc, vi);
+        self.scratch.arrow_mass = (am, ac, ai);
+
         self.scratch.map_shape_count = self.world.shapes.len();
         self.scratch.shapes_has_shrink = has_shrink;
         self.scratch.shapes_populated = true;
@@ -874,9 +939,11 @@ impl ClassicWorld {
             }
         }
 
-        // Update disc hit timers & sort indices by disc.id.
+        // Update disc hit timers & sort indices by disc.id (fast path avoids sort call when ordered).
         self.scratch.sorted_indices.clear();
         let mut max_disc_id = 0usize;
+        let mut prev_id = 0usize;
+        let mut already_sorted = true;
         for (idx, d) in discs.iter_mut().enumerate() {
             if d.lht != 0 {
                 d.lht -= 1;
@@ -887,9 +954,19 @@ impl ClassicWorld {
             if d.id > max_disc_id {
                 max_disc_id = d.id;
             }
+            if idx > 0 && d.id < prev_id {
+                already_sorted = false;
+            }
+            prev_id = d.id;
             self.scratch.sorted_indices.push(idx);
         }
-        self.scratch.sorted_indices.sort_by_key(|&idx| discs[idx].id);
+        if !already_sorted {
+            if self.scratch.sorted_indices.len() == 2 {
+                self.scratch.sorted_indices.swap(0, 1);
+            } else {
+                self.scratch.sorted_indices.sort_by_key(|&idx| discs[idx].id);
+            }
+        }
 
         let id_len = max_disc_id + 1;
         self.scratch.released_arrows.clear();
@@ -919,9 +996,200 @@ impl ClassicWorld {
             }
         }
 
-        // Rebuild Box2D world in reusable arena (exact native order), keeping compiled map shapes.
         let needs_shape_rebuild =
             !self.scratch.shapes_populated || force_shape_rebuild || self.scratch.shapes_has_shrink;
+        // Reuse the persistent `World` + `DynamicTree` on multi-fixture maps (`>= 4` fixtures),
+        // where avoiding tree rebuilds dominates. Tiny 1-3 fixture arenas stay faster on the
+        // shape-cached rebuild path because fresh AABBs avoid stretched fat-AABB TOI checks.
+        let can_try_persistent = self.scratch.persistent_ready
+            && !needs_shape_rebuild
+            && self.scratch.compiled_fixtures.len() >= 4
+            && projectiles.is_empty()
+            && self.scratch.released_arrows.is_empty()
+            && self.scratch.persistent_mode == (options.mode as u8)
+            && options.mode != ClassicMode::Grapple
+            && self.scratch.broken_joints.is_empty();
+
+        let mut using_persistent = false;
+        if can_try_persistent {
+            // Verify exact alive disc topology matches persistent World.
+            let mut alive_count = 0usize;
+            let mut matched = true;
+            for &slot_idx in &self.scratch.sorted_indices {
+                let d = &discs[slot_idx];
+                if !d.alive {
+                    continue;
+                }
+                if alive_count >= self.scratch.persistent_disc_ids.len()
+                    || self.scratch.persistent_disc_ids[alive_count] != d.id
+                {
+                    matched = false;
+                    break;
+                }
+                let rad = canonical_radius(balances.get(d.id).copied().unwrap_or(0.0));
+                if self.scratch.persistent_disc_radii[alive_count] != rad.to_bits() {
+                    matched = false;
+                    break;
+                }
+                alive_count += 1;
+            }
+            if matched && alive_count == self.scratch.persistent_disc_ids.len() {
+                using_persistent = true;
+            }
+        }
+
+        if using_persistent {
+            self.world.prepare_persistent_step();
+            self.world.warm_starting = false;
+
+            self.scratch.disc_radii.clear();
+            self.scratch.disc_radii.resize(id_len, 1.0);
+            self.scratch.disc_energies.clear();
+            self.scratch.disc_energies.resize(id_len, 1000.0);
+            self.scratch.disc_draw_states.clear();
+            self.scratch.disc_draw_states.resize(id_len, false);
+            self.scratch.disc_teams.clear();
+            self.scratch.disc_teams.resize(id_len, 1);
+            self.scratch.vtol_moves.clear();
+            self.scratch.vtol_moves.resize(id_len, VtolMove::None);
+            self.scratch.retained_swings.clear();
+            self.scratch.retained_swings.resize(id_len, false);
+            self.scratch.fired_swings.clear();
+            self.scratch.fired_swings.resize(id_len, false);
+
+            // Sync alive disc bodies in place.
+            let mut alive_i = 0usize;
+            for &slot_idx in &self.scratch.sorted_indices {
+                if !discs[slot_idx].alive {
+                    continue;
+                }
+                let disc = &mut discs[slot_idx];
+                let bits = actions.get(disc.id).copied().unwrap_or(0);
+                let heavy = (bits & INPUT_HEAVY) != 0;
+                let radius = canonical_radius(balances.get(disc.id).copied().unwrap_or(0.0));
+                let arrow_drawing = options.mode.is_arrow() && disc.ds != 0;
+                self.scratch.disc_draw_states[disc.id] = arrow_drawing;
+
+                let mut energy = disc.energy;
+                match options.mode {
+                    ClassicMode::Arrow | ClassicMode::ArrowDeath => {
+                        if simulate {
+                            energy = (energy + ARROW_ENERGY_RECHARGE).min(1000.0);
+                        }
+                    }
+                    ClassicMode::Simple => {}
+                    ClassicMode::Classic | ClassicMode::Vtol => {
+                        energy = if heavy {
+                            (disc.energy - 10.0).max(0.0)
+                        } else {
+                            (disc.energy + 5.0).min(1000.0)
+                        };
+                    }
+                    ClassicMode::Grapple => unreachable!(),
+                }
+                if self.scratch.released_ids[disc.id] {
+                    energy = ARROW_FIRE_ENERGY;
+                    disc.ds = 0;
+                }
+                if simulate
+                    && options.mode.is_arrow()
+                    && (bits & INPUT_SECONDARY) != 0
+                    && energy == 1000.0
+                {
+                    if disc.ds < 100 {
+                        disc.ds += 1;
+                    }
+                    if (bits & INPUT_LEFT) != 0 {
+                        disc.da = wrap_degrees(disc.da - 5.0);
+                    }
+                    if (bits & INPUT_RIGHT) != 0 {
+                        disc.da = wrap_degrees(disc.da + 5.0);
+                    }
+                }
+                if options.mode == ClassicMode::Vtol && simulate {
+                    let mv = vtol_move_type(bits);
+                    self.scratch.vtol_moves[disc.id] = mv;
+                    disc.vt = mv as i32;
+                }
+
+                let density = if heavy && !arrow_drawing && options.mode != ClassicMode::Simple {
+                    BASE_DENSITY + 3.7 * (energy / 1000.0) * BASE_DENSITY
+                } else {
+                    BASE_DENSITY
+                };
+                let team = teams.get(disc.id).copied().unwrap_or(1);
+                self.scratch.disc_radii[disc.id] = radius;
+                self.scratch.disc_energies[disc.id] = energy;
+                self.scratch.disc_teams[disc.id] = team;
+
+                let b_id = self.scratch.disc_handles[disc.id];
+                let d_bits = density.to_bits();
+                if self.scratch.persistent_disc_densities[alive_i] != d_bits {
+                    let mut f_id = self.world.bodies[b_id as usize].fixture_list;
+                    while f_id != NULL_IDX {
+                        if (self.world.fixtures[f_id as usize].user_data & FX_FLAG_DISC_BODY) != 0 {
+                            self.world.fixtures[f_id as usize].density = density;
+                        }
+                        f_id = self.world.fixtures[f_id as usize].next;
+                    }
+                    if radius == 1.0 && density == BASE_DENSITY {
+                        let (ms, cs, is) = if options.mode == ClassicMode::Vtol {
+                            self.scratch.vtol_disc_mass
+                        } else {
+                            self.scratch.disc_mass
+                        };
+                        self.world.bodies[b_id as usize].set_mass_data_computed(ms, cs, is);
+                    } else {
+                        self.world.reset_mass_data(b_id);
+                    }
+                    self.scratch.persistent_disc_densities[alive_i] = d_bits;
+                }
+                self.world.sync_body_state(
+                    b_id,
+                    Vec2::new(disc.x, disc.y),
+                    disc.angle,
+                    Vec2::new(disc.xv, disc.yv),
+                    disc.angular_velocity,
+                );
+                alive_i += 1;
+            }
+
+            // Sync map bodies in place (static bodies unchanged -> O(1) no-op).
+            for cb_i in 0..self.scratch.compiled_bodies.len() {
+                let cb = self.scratch.compiled_bodies[cb_i];
+                let idx = cb.idx;
+                let Some(body_state) = physics.bodies[idx].as_ref() else { continue };
+                let b_id = self.scratch.body_handles[idx];
+                self.world.sync_body_state(
+                    b_id,
+                    Vec2::new(body_state.p[0], body_state.p[1]),
+                    body_state.a,
+                    Vec2::new(body_state.lv[0], body_state.lv[1]),
+                    body_state.av,
+                );
+                if apply_cf {
+                    let cf = body_state.cf;
+                    if cf.x != 0.0 || cf.y != 0.0 {
+                        let mut v = Vec2::new(cf.x, cf.y);
+                        if !cf.w {
+                            v = self.world.bodies[b_id as usize].get_world_vector(v);
+                        }
+                        self.world.bodies[b_id as usize].linear_velocity.x += v.x;
+                        self.world.bodies[b_id as usize].linear_velocity.y += v.y;
+                    }
+                    if cf.ct != 0.0 {
+                        self.world.bodies[b_id as usize].angular_velocity += cf.ct;
+                    }
+                }
+            }
+
+            // Reset projectile scratch (empty in persistent path).
+            self.scratch.proj_handles.clear();
+            self.scratch.arrow_did.clear();
+            self.scratch.arrow_team.clear();
+        } else {
+        // Rebuild Box2D world in reusable arena (exact native order), keeping compiled map shapes.
+        self.scratch.persistent_ready = false;
         let keep_shapes = if needs_shape_rebuild {
             0
         } else {
@@ -938,6 +1206,9 @@ impl ClassicWorld {
             user_data: pack_body(KIND_GROUND, 0),
             ..Default::default()
         });
+        self.scratch.persistent_disc_ids.clear();
+        self.scratch.persistent_disc_radii.clear();
+        self.scratch.persistent_disc_densities.clear();
 
         self.scratch.body_handles.clear();
         self.scratch.body_handles.resize(physics.bodies.len(), NULL_IDX);
@@ -1054,52 +1325,92 @@ impl ClassicWorld {
                 user_data: pack_body(KIND_DISC, disc.id),
                 ..Default::default()
             });
-            self.world.create_fixture(
-                b_id,
-                &FixtureDef {
-                    shape: Shape::Circle(CircleShape::new(radius)),
+            let disc_filter = FilterData {
+                category_bits: 1,
+                mask_bits: 0xffff,
+                group_index: 0,
+            };
+            if radius == 1.0 {
+                self.world.create_fixture_with_shape(
+                    b_id,
+                    self.scratch.disc_shape_id,
                     density,
-                    friction: DISC_FRICTION,
-                    restitution: DISC_RESTITUTION,
-                    filter: FilterData {
-                        category_bits: 1,
-                        mask_bits: 0xffff,
-                        group_index: 0,
-                    },
-                    user_data: FX_FLAG_DISC_BODY,
-                    ..Default::default()
-                },
-            );
-            if options.mode == ClassicMode::Vtol {
-                for offset_x in [FOOT_OFFSET_X, -FOOT_OFFSET_X] {
-                    let mut wing = PolygonShape::new();
-                    wing.set_as_oriented_box(
-                        FOOT_HALF_WIDTH * radius,
-                        FOOT_HALF_HEIGHT * radius,
-                        Vec2::new(offset_x * radius, FOOT_OFFSET_Y * radius),
-                        0.0,
-                    );
-                    self.world.create_fixture(
-                        b_id,
-                        &FixtureDef {
-                            shape: Shape::Polygon(wing),
-                            density: WING_DENSITY,
-                            friction: WING_FRICTION,
-                            restitution: WING_RESTITUTION,
-                            filter: FilterData {
-                                category_bits: 1,
-                                mask_bits: 0xffff,
-                                group_index: 0,
-                            },
-                            user_data: FX_FLAG_DISC_WING,
-                            ..Default::default()
-                        },
-                    );
+                    DISC_FRICTION,
+                    DISC_RESTITUTION,
+                    false,
+                    disc_filter,
+                    FX_FLAG_DISC_BODY,
+                );
+                if options.mode == ClassicMode::Vtol {
+                    for wing_shape_id in [
+                        self.scratch.wing_right_shape_id,
+                        self.scratch.wing_left_shape_id,
+                    ] {
+                        self.world.create_fixture_with_shape(
+                            b_id,
+                            wing_shape_id,
+                            WING_DENSITY,
+                            WING_FRICTION,
+                            WING_RESTITUTION,
+                            false,
+                            disc_filter,
+                            FX_FLAG_DISC_WING,
+                        );
+                    }
                 }
+                if density == BASE_DENSITY {
+                    let (ms, cs, is) = if options.mode == ClassicMode::Vtol {
+                        self.scratch.vtol_disc_mass
+                    } else {
+                        self.scratch.disc_mass
+                    };
+                    self.world.bodies[b_id as usize].set_mass_data_computed(ms, cs, is);
+                } else {
+                    self.world.reset_mass_data(b_id);
+                }
+            } else {
+                self.world.create_fixture(
+                    b_id,
+                    &FixtureDef {
+                        shape: Shape::Circle(CircleShape::new(radius)),
+                        density,
+                        friction: DISC_FRICTION,
+                        restitution: DISC_RESTITUTION,
+                        filter: disc_filter,
+                        user_data: FX_FLAG_DISC_BODY,
+                        ..Default::default()
+                    },
+                );
+                if options.mode == ClassicMode::Vtol {
+                    for offset_x in [FOOT_OFFSET_X, -FOOT_OFFSET_X] {
+                        let mut wing = PolygonShape::new();
+                        wing.set_as_oriented_box(
+                            FOOT_HALF_WIDTH * radius,
+                            FOOT_HALF_HEIGHT * radius,
+                            Vec2::new(offset_x * radius, FOOT_OFFSET_Y * radius),
+                            0.0,
+                        );
+                        self.world.create_fixture(
+                            b_id,
+                            &FixtureDef {
+                                shape: Shape::Polygon(wing),
+                                density: WING_DENSITY,
+                                friction: WING_FRICTION,
+                                restitution: WING_RESTITUTION,
+                                filter: disc_filter,
+                                user_data: FX_FLAG_DISC_WING,
+                                ..Default::default()
+                            },
+                        );
+                    }
+                }
+                self.world.reset_mass_data(b_id);
             }
-            self.world.reset_mass_data(b_id);
             self.world.bodies[b_id as usize].linear_velocity.set(disc.xv, disc.yv);
             self.scratch.disc_handles[disc.id] = b_id;
+            self.scratch.persistent_disc_ids.push(disc.id);
+            self.scratch.persistent_disc_radii.push(radius.to_bits());
+            self.scratch.persistent_disc_densities.push(density.to_bits());
         }
 
         // 2. Build map bodies & fixtures from precomputed cache (exact native order).
@@ -1300,26 +1611,34 @@ impl ClassicWorld {
                     user_data: pack_body(KIND_ARROW, p_idx),
                     ..Default::default()
                 });
-                let mut arrow_shape = PolygonShape::new();
-                arrow_shape.set_as_box(ARROW_HALF_WIDTH, ARROW_HALF_HEIGHT);
-                self.world.create_fixture(
+                self.world.create_fixture_with_shape(
                     b_id,
-                    &FixtureDef {
-                        shape: Shape::Polygon(arrow_shape),
-                        density: ARROW_DENSITY,
-                        friction: ARROW_FRICTION,
-                        restitution: ARROW_RESTITUTION,
-                        user_data: FX_FLAG_ARROW | (p_idx as u64 & 0xffff_ffff),
-                        ..Default::default()
-                    },
+                    self.scratch.arrow_shape_id,
+                    ARROW_DENSITY,
+                    ARROW_FRICTION,
+                    ARROW_RESTITUTION,
+                    false,
+                    FilterData::default(),
+                    FX_FLAG_ARROW | (p_idx as u64 & 0xffff_ffff),
                 );
-                self.world.reset_mass_data(b_id);
+                let (ms, cs, is) = self.scratch.arrow_mass;
+                self.world.bodies[b_id as usize].set_mass_data_computed(ms, cs, is);
                 self.world.bodies[b_id as usize].linear_velocity = vel;
                 self.scratch.proj_handles[p_idx] = b_id;
                 self.scratch.arrow_did[p_idx] = arrow.did;
                 self.scratch.arrow_team[p_idx] = arrow.team;
             }
         }
+        if !self.scratch.shapes_has_shrink
+            && self.scratch.compiled_fixtures.len() >= 4
+            && projectiles.is_empty()
+            && self.scratch.released_arrows.is_empty()
+            && options.mode != ClassicMode::Grapple
+        {
+            self.scratch.persistent_ready = true;
+            self.scratch.persistent_mode = options.mode as u8;
+        }
+        } // end else (full rebuild path)
 
         // 7. Apply player controls, jump raycast, and grapple fire gate.
         if simulate {

@@ -2,7 +2,7 @@
 //! and zero-allocation `reset()` reuse across ticks.
 
 use crate::collision::{RayCastInput, RayCastOutput, Shape, TOIOutput, AABB};
-use crate::dynamics::body::{Body, BodyDef, BodyType, FLAG_ACTIVE, FLAG_AWAKE, FLAG_ISLAND};
+use crate::dynamics::body::{Body, BodyDef, BodyType, FLAG_ACTIVE, FLAG_AWAKE, FLAG_ISLAND, FLAG_TOI};
 use crate::dynamics::contact::{
     Contact, ContactEdge, ContactImpulse, ContactListener, ContactSolver, NoopContactListener,
     CONTACT_FLAG_ENABLED, CONTACT_FLAG_ISLAND, CONTACT_FLAG_SENSOR, CONTACT_FLAG_TOI,
@@ -615,6 +615,120 @@ impl World {
                 listener,
             );
             c_id = next_c;
+        }
+    }
+
+    fn unlink_contact_edge(&mut self, body_id: u32, edge_idx: u32) {
+        let (prev, next) = {
+            let e = &self.contact_edges[edge_idx as usize];
+            (e.prev, e.next)
+        };
+        if prev != NULL_IDX {
+            self.contact_edges[prev as usize].next = next;
+        } else {
+            self.bodies[body_id as usize].contact_list = next;
+        }
+        if next != NULL_IDX {
+            self.contact_edges[next as usize].prev = prev;
+        }
+    }
+
+    fn unlink_contact(&mut self, c_id: u32) {
+        let (prev, next, fa_id, fb_id, edge_a, edge_b) = {
+            let c = &self.contacts[c_id as usize];
+            (c.prev, c.next, c.fixture_a, c.fixture_b, c.edge_a_idx, c.edge_b_idx)
+        };
+        if prev != NULL_IDX {
+            self.contacts[prev as usize].next = next;
+        } else {
+            self.contact_list = next;
+        }
+        if next != NULL_IDX {
+            self.contacts[next as usize].prev = prev;
+        }
+        let ba = self.fixtures[fa_id as usize].body;
+        let bb = self.fixtures[fb_id as usize].body;
+        self.unlink_contact_edge(ba, edge_a);
+        self.unlink_contact_edge(bb, edge_b);
+    }
+
+    /// Resets transient step flags on all bodies, contacts, and joints and prunes any separated
+    /// contacts so a persistent `World` stays fast and bounded across ticks.
+    pub fn prepare_persistent_step(&mut self) {
+        self.inv_dt0 = 0.0;
+        let mut live_count = 0usize;
+        let mut c_id = self.contact_list;
+        while c_id != NULL_IDX {
+            let (next_c, fa_id, fb_id) = {
+                let c = &mut self.contacts[c_id as usize];
+                c.flags &= !(CONTACT_FLAG_ISLAND | CONTACT_FLAG_TOI);
+                (c.next, c.fixture_a, c.fixture_b)
+            };
+            let proxy_a = self.fixtures[fa_id as usize].proxy_id;
+            let proxy_b = self.fixtures[fb_id as usize].proxy_id;
+            if proxy_a == NULL_IDX
+                || proxy_b == NULL_IDX
+                || !self.broad_phase.test_overlap(proxy_a, proxy_b)
+            {
+                self.unlink_contact(c_id);
+            } else {
+                live_count += 1;
+            }
+            c_id = next_c;
+        }
+        // Compact the bump-allocated contact arena if many dead slots have accumulated.
+        if self.contacts.len() > 64 && live_count == 0 {
+            self.contacts.clear();
+            self.contact_edges.clear();
+        }
+        for j in &mut self.joints {
+            j.island_flag = false;
+        }
+    }
+
+    /// Synchronizes an existing body's transform, sweep, velocities, and broad-phase proxies
+    /// without reallocating bodies or rebuilding tree nodes.
+    pub fn sync_body_state(&mut self, body_id: u32, pos: Vec2, angle: f64, lv: Vec2, av: f64) {
+        let (old_xf, new_xf, fixture_list, is_static) = {
+            let b = &mut self.bodies[body_id as usize];
+            let old_xf = b.xf;
+            b.xf.position = pos;
+            b.xf.r.set_angle(angle);
+            let c = crate::math::mul_x(&b.xf, b.sweep.local_center);
+            b.sweep.c0 = c;
+            b.sweep.c = c;
+            b.sweep.a0 = angle;
+            b.sweep.a = angle;
+            b.sweep.t0 = 0.0;
+            b.linear_velocity = lv;
+            b.angular_velocity = av;
+            b.force.set_zero();
+            b.torque = 0.0;
+            b.flags &= !(FLAG_ISLAND | FLAG_TOI);
+            b.flags |= FLAG_AWAKE;
+            (old_xf, b.xf, b.fixture_list, b.body_type == BodyType::Static)
+        };
+        let moved = old_xf.position.x != new_xf.position.x
+            || old_xf.position.y != new_xf.position.y
+            || old_xf.r.col1.x != new_xf.r.col1.x
+            || old_xf.r.col1.y != new_xf.r.col1.y;
+        if !moved || is_static {
+            return;
+        }
+        let disp = Vec2::new(new_xf.position.x - old_xf.position.x, new_xf.position.y - old_xf.position.y);
+        let mut f_id = fixture_list;
+        while f_id != NULL_IDX {
+            let (shape_id, proxy_id) = {
+                let f = &self.fixtures[f_id as usize];
+                (f.shape_id, f.proxy_id)
+            };
+            let mut aabb = AABB::default();
+            self.shapes[shape_id as usize].compute_aabb(&mut aabb, &new_xf);
+            self.fixtures[f_id as usize].aabb = aabb;
+            if proxy_id != NULL_IDX {
+                self.broad_phase.move_proxy(proxy_id, &aabb, disp);
+            }
+            f_id = self.fixtures[f_id as usize].next;
         }
     }
 
