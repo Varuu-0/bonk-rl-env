@@ -24,7 +24,7 @@
   <text x="28" y="54" fill="#8b949e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12">120,000 steps × 5 passes · random 1-24t hold · 32-thread windows-x86_64 · commit unknown</text>
 
   <rect x="652" y="18" width="140" height="28" rx="14" fill="#062e22" stroke="#10b981" stroke-width="1"/>
-  <text x="722" y="36.5" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700">PEAK 3.81M</text>
+  <text x="722" y="36.5" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700">PEAK 5.81M</text>
 
   <line x1="28" y1="76" x2="792" y2="76" stroke="#1e2736" stroke-width="1"/>
   <text x="28" y="92" fill="#6e7681" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600">SCENARIO</text>
@@ -35,57 +35,57 @@
   <text x="28" y="119" fill="#f0f6fc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700">simple_b</text>
   <text x="134" y="119" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">simple (1fx)</text>
   <rect x="278" y="107" width="368" height="16" rx="5" fill="#172030"/>
-  <rect x="278" y="107" width="368.0" height="16" rx="5" fill="url(#btGreen)"/>
-  <text x="658" y="119" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">3.81M</text>
-  <text x="792" y="119" text-anchor="end" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">855k 1T · 127,020g</text>
+  <rect x="278" y="107" width="341.1" height="16" rx="5" fill="url(#btGreen)"/>
+  <text x="658" y="119" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">5.39M</text>
+  <text x="792" y="119" text-anchor="end" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">811k 1T · 179,609g</text>
   <text x="28" y="153" fill="#f0f6fc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700">simple_bs</text>
   <text x="134" y="153" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">simple (1fx)</text>
   <rect x="278" y="141" width="368" height="16" rx="5" fill="#172030"/>
-  <rect x="278" y="141" width="333.2" height="16" rx="5" fill="url(#btGreen)"/>
-  <text x="658" y="153" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">3.45M</text>
-  <text x="792" y="153" text-anchor="end" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">884k 1T · 115,009g</text>
+  <rect x="278" y="141" width="368.0" height="16" rx="5" fill="url(#btGreen)"/>
+  <text x="658" y="153" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">5.81M</text>
+  <text x="792" y="153" text-anchor="end" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">894k 1T · 193,776g</text>
   <text x="28" y="187" fill="#f0f6fc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700">grapple_sp</text>
   <text x="134" y="187" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">grapple (1fx)</text>
   <rect x="278" y="175" width="368" height="16" rx="5" fill="#172030"/>
-  <rect x="278" y="175" width="344.0" height="16" rx="5" fill="url(#btGreen)"/>
-  <text x="658" y="187" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">3.56M</text>
-  <text x="792" y="187" text-anchor="end" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">777k 1T · 118,747g</text>
+  <rect x="278" y="175" width="337.3" height="16" rx="5" fill="url(#btGreen)"/>
+  <text x="658" y="187" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">5.33M</text>
+  <text x="792" y="187" text-anchor="end" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">780k 1T · 177,630g</text>
   <text x="28" y="221" fill="#f0f6fc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700">simple_ar</text>
   <text x="134" y="221" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">simple (1fx)</text>
   <rect x="278" y="209" width="368" height="16" rx="5" fill="#172030"/>
-  <rect x="278" y="209" width="104.7" height="16" rx="5" fill="url(#btCyan)"/>
-  <text x="658" y="221" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">1.08M</text>
-  <text x="792" y="221" text-anchor="end" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">215k 1T · 36,146g</text>
+  <rect x="278" y="209" width="114.8" height="16" rx="5" fill="url(#btCyan)"/>
+  <text x="658" y="221" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">1.81M</text>
+  <text x="792" y="221" text-anchor="end" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">179k 1T · 60,438g</text>
   <text x="28" y="255" fill="#f0f6fc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700">simple_ard</text>
   <text x="134" y="255" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">simple (1fx)</text>
   <rect x="278" y="243" width="368" height="16" rx="5" fill="#172030"/>
-  <rect x="278" y="243" width="106.9" height="16" rx="5" fill="url(#btCyan)"/>
-  <text x="658" y="255" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">1.11M</text>
-  <text x="792" y="255" text-anchor="end" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">179k 1T · 36,898g</text>
+  <rect x="278" y="243" width="111.4" height="16" rx="5" fill="url(#btCyan)"/>
+  <text x="658" y="255" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">1.76M</text>
+  <text x="792" y="255" text-anchor="end" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">162k 1T · 58,683g</text>
   <text x="28" y="289" fill="#f0f6fc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700">simple_v</text>
   <text x="134" y="289" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">simple (1fx)</text>
   <rect x="278" y="277" width="368" height="16" rx="5" fill="#172030"/>
-  <rect x="278" y="277" width="112.6" height="16" rx="5" fill="url(#btCyan)"/>
-  <text x="658" y="289" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">1.17M</text>
-  <text x="792" y="289" text-anchor="end" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">297k 1T · 38,872g</text>
+  <rect x="278" y="277" width="126.4" height="16" rx="5" fill="url(#btCyan)"/>
+  <text x="658" y="289" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">2.00M</text>
+  <text x="792" y="289" text-anchor="end" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">279k 1T · 66,581g</text>
   <text x="28" y="323" fill="#f0f6fc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700">wdb_sp_teams</text>
   <text x="134" y="323" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">wdb (18fx,9b)</text>
   <rect x="278" y="311" width="368" height="16" rx="5" fill="#172030"/>
-  <rect x="278" y="311" width="65.0" height="16" rx="5" fill="url(#btAmber)"/>
-  <text x="658" y="323" fill="#fcd34d" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">673k</text>
-  <text x="792" y="323" text-anchor="end" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">135k 1T · 22,426g</text>
+  <rect x="278" y="311" width="56.5" height="16" rx="5" fill="url(#btAmber)"/>
+  <text x="658" y="323" fill="#fcd34d" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">893k</text>
+  <text x="792" y="323" text-anchor="end" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">115k 1T · 29,764g</text>
   <text x="28" y="357" fill="#f0f6fc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700">heavy_97fx</text>
   <text x="134" y="357" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">map_58 (97fx)</text>
   <rect x="278" y="345" width="368" height="16" rx="5" fill="#172030"/>
-  <rect x="278" y="345" width="55.4" height="16" rx="5" fill="url(#btAmber)"/>
-  <text x="658" y="357" fill="#fcd34d" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">574k</text>
-  <text x="792" y="357" text-anchor="end" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">120k 1T · 19,120g</text>
+  <rect x="278" y="345" width="52.3" height="16" rx="5" fill="url(#btAmber)"/>
+  <text x="658" y="357" fill="#fcd34d" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">827k</text>
+  <text x="792" y="357" text-anchor="end" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">101k 1T · 27,559g</text>
   <text x="28" y="391" fill="#f0f6fc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700">football_f</text>
   <text x="134" y="391" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">pitch (built-in)</text>
   <rect x="278" y="379" width="368" height="16" rx="5" fill="#172030"/>
-  <rect x="278" y="379" width="286.3" height="16" rx="5" fill="url(#btGreen)"/>
-  <text x="658" y="391" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">2.96M</text>
-  <text x="792" y="391" text-anchor="end" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">612k 1T · 98,806g</text>
+  <rect x="278" y="379" width="303.9" height="16" rx="5" fill="url(#btGreen)"/>
+  <text x="658" y="391" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">4.80M</text>
+  <text x="792" y="391" text-anchor="end" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">465k 1T · 160,041g</text>
 
   <text x="28" y="440" fill="#6e7681" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">Auto-generated by scripts/rust/update-bench-docs.mjs from bench.rs --json output · 0-bit IEEE-754 parity</text>
 </svg>

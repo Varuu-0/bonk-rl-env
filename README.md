@@ -27,8 +27,8 @@
       <sub>multi-seed stress steps</sub>
     </td>
     <td align="center" width="160">
-      <h3><code>1.49M</code></h3>
-      <sub>peak SPS (8T, <code>bonk_py</code>)</sub>
+      <h3><code>5.81M</code></h3>
+      <sub>peak SPS (8T, 0-bit exact)</sub>
     </td>
   </tr>
 </table>
@@ -63,12 +63,14 @@ npx tsx scripts/rust/verify-replays.ts --per-mode=50 --unique-maps --alpha2s --w
 
 ## Latest Changes
 
-### Dec 29, 2026 — Replay Parity & Culling Speedup
+### Dec 29, 2026 — Replay Parity, Speedups & Pooled VecEnv
 | Area | Change | Commit |
 | :--- | :--- | :---: |
+| **Pooled VecEnv** | Shared read-only compiled maps (`Arc<CompiledMap>` + `Arc<DynamicArena>`) and 1 reusable physics world per worker thread (**`2.2×–2.8×`** faster at 4,096 live envs) | [`9ff133d`](https://github.com/Varuu-0/bonk-rl-env/commit/9ff133d) |
+| **Engine Speedups** | TOI transform caching, free-body island fast path, 64-byte `TreeNode` packing, Football static-wall skip, zero-copy pair buffer, and opt-in `rl_fast_cull` (**`2.9×`** on `heavy_97fx`) | [`67f8704`](https://github.com/Varuu-0/bonk-rl-env/commit/67f8704) [`9ff133d`](https://github.com/Varuu-0/bonk-rl-env/commit/9ff133d) |
 | **Replay Parity** | Added 3-way `alpha2s` ↔ TypeScript ↔ Rust verifier (`305/305` unique-map replays exact across all 7 modes) | [`39375ff`](https://github.com/Varuu-0/bonk-rl-env/commit/39375ff) |
 | **Bug Fixes** | Fixed remaining real-replay drift (joints, shrink timing, ghost platforms, force zones, negative-area shapes, VTOL rounding) | [`a9db26e`](https://github.com/Varuu-0/bonk-rl-env/commit/a9db26e) |
-| **Performance** | Replaced non-exact persistent world reuse with velocity-aware fixture culling (**`2.74×`** on `heavy_97fx`) and faster broad-phase tree handling | [`a9db26e`](https://github.com/Varuu-0/bonk-rl-env/commit/a9db26e) [`dc40e44`](https://github.com/Varuu-0/bonk-rl-env/commit/dc40e44) |
+| **Culling** | Replaced non-exact persistent world reuse with velocity-aware fixture culling (**`2.74×`** on `heavy_97fx`) and faster broad-phase tree handling | [`a9db26e`](https://github.com/Varuu-0/bonk-rl-env/commit/a9db26e) [`dc40e44`](https://github.com/Varuu-0/bonk-rl-env/commit/dc40e44) |
 | **Sessions** | Added mid-round snapshot loading and lobby disconnect/reconnect support in Rust and Node.js bindings | [`68c4e03`](https://github.com/Varuu-0/bonk-rl-env/commit/68c4e03) |
 | **Benchmarks** | Added barrier-synced timing, JSON output, auto-updating charts, and Football caching (`2.0–3.5×` faster) | [`7743257`](https://github.com/Varuu-0/bonk-rl-env/commit/7743257) [`6dcc75b`](https://github.com/Varuu-0/bonk-rl-env/commit/6dcc75b) [`7eb0dee`](https://github.com/Varuu-0/bonk-rl-env/commit/7eb0dee) |
 | **Docs** | Updated benchmark charts/tables and simplified READMEs | [`8d58362`](https://github.com/Varuu-0/bonk-rl-env/commit/8d58362) [`b8868ca`](https://github.com/Varuu-0/bonk-rl-env/commit/b8868ca) |
@@ -114,7 +116,9 @@ All 7 game modes match the original `alpha2s` game client, TypeScript, and Rust 
 
 ## Performance
 
-The Rust port runs **13×–34× faster** than TypeScript on a single thread and scales past **1.49M steps/sec** across 8 threads in Python (`bonk_py`). The pure-Rust benchmark (`cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example bench --release`) reaches **3.45M–3.81M SPS** on simple arenas, **2.96M SPS** on Football, and **574k SPS** on the 97-fixture `heavy_97fx` map at 8 threads.
+The Rust port runs **13×–34× faster** than TypeScript on a single thread. The pure-Rust 0-bit-exact benchmark (`cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example bench --release`) reaches **5.33M–5.81M SPS** on simple/grapple arenas, **4.80M SPS** on Football, **893k SPS** on `wdb_sp_teams`, and **827k SPS** on the 97-fixture `heavy_97fx` map at 8 threads.
+
+In a live multi-game 30 Hz stress test (pooled `Arc<CompiledMap>` + 1 reusable world per worker thread, 2 moving players + observations + auto-resets), **16 threads** hold **65,536+ live games** on `simple_b` (`10.3 ms/tick`, peak **`9.84M SPS`** at 8k games), **32,768 games** on `wdb_sp_teams` (`20.0 ms/tick`), **16,384 games** on `heavy_97fx` (0-bit exact, `22.2 ms/tick`), and **65,536 games** on `heavy_97fx` with opt-in `rl_fast_cull` (`28.1 ms/tick`).
 
 <p align="center">
   <img src="docs/assets/perf-single-thread.svg" alt="Single-Thread Optimization Progression" width="820" />

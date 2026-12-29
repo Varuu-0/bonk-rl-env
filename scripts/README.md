@@ -23,7 +23,7 @@
 | Command | Description |
 | :--- | :--- |
 | `npm run typecheck` | Run TypeScript compiler check (`tsc --noEmit`) |
-| `npm test` | Run all 24 Vitest unit and integration suites (`284` tests) |
+| `npm test` | Run all 24 Vitest unit and integration suites (`285` tests) |
 | `npm run test:physics` | Focused physics, world, spawn, and session unit suites |
 | `npm run test:render` | Map geometry, render math, snapshot ring, and sim-layer integration suites |
 | `npm run format:check` | Check Prettier formatting across changed files |
@@ -57,6 +57,8 @@
 
 | Script | Invocation | Purpose |
 | :--- | :--- | :--- |
+| `rust/verify-replays.ts` | `npx tsx scripts/rust/verify-replays.ts --per-mode=50 --unique-maps --alpha2s --workers=8` | 3-way `alpha2s` ↔ TS ↔ Rust real-replay verifier across all 7 modes with hash caching |
+| `rust/update-bench-docs.mjs` | `node scripts/rust/update-bench-docs.mjs docs/assets/bench-latest.json` | Regenerates `docs/assets/perf-bench-tui.svg` and the `rust/README.md` benchmark table from JSON |
 | `rust/verify-parity-massive.ts` | `npx tsx scripts/rust/verify-parity-massive.ts [--steps-per-test=1000000] [--chunks=4]` | Multi-worker live lockstep `0-bit` verifier comparing TypeScript vs `bonk_napi` across all 8 scenarios with random 1–24 tick press+hold combos |
 | `rust/test_bonk_py.py` | `.venv\Scripts\python.exe scripts/rust/test_bonk_py.py` | Verifies `bonk_py` parity (`max f32 diff = 0`), `1T` vs `4T` determinism, and Rayon `step_into` SPS |
 | `rust/test-bonk-napi.ts` | `npx tsx scripts/rust/test-bonk-napi.ts` | Verifies `RustSession` (`b`, `ar`, `v`, `wdb_sp`) 0-bit parity and `RustVecEnv` batch throughput |

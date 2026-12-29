@@ -4,8 +4,8 @@
 
 **Unit, integration, differential oracle, and cross-language bit-exact verification commands.**
 
-![Vitest](https://img.shields.io/badge/Vitest-24%20suites%20%7C%20284%20tests-2ea44f?style=for-the-badge&logo=vitest&logoColor=white)
-![Rust](https://img.shields.io/badge/Cargo-16%20suites%20%7C%2080M%20steps-DEA584?style=for-the-badge&logo=rust&logoColor=black)
+![Vitest](https://img.shields.io/badge/Vitest-24%20suites%20%7C%20285%20tests-2ea44f?style=for-the-badge&logo=vitest&logoColor=white)
+![Rust](https://img.shields.io/badge/Cargo-24%20tests%20%7C%20305%20replays-DEA584?style=for-the-badge&logo=rust&logoColor=black)
 
 <br />
 
@@ -19,15 +19,15 @@
 
 | Layer | Runner | Coverage | Pass Criterion |
 | :--- | :--- | :--- | :--- |
-| **TS Unit & Integration** | Vitest (`tests/unit/`, `tests/integration/`) | `24` suites · `284` tests (physics, modes, map codec, spawns, Canvas 2D, SVG preview) | `100%` passing + `tsc --noEmit` |
+| **TS Unit & Integration** | Vitest (`tests/unit/`, `tests/integration/`) | `24` suites · `285` tests (physics, modes, map codec, spawns, Canvas 2D, SVG preview) | `100%` passing + `tsc --noEmit` |
 | **Original Client Oracle** | `validation/native/compare-*.cjs` | `121` scenarios · `12,791` ticks · `669,836` field comparisons vs pinned `alpha2s` | `max error = 0` + negative controls |
-| **Rust Pinned Fixtures** | `cargo test --release` | `16` suites across `bonk-box2d` & `bonk-core` (`SafeTrig`, `PRNG`, spawns, modes, sessions, football) | `f64::to_bits()` exact (`0-bit` diff) |
-| **Rust Live Lockstep & Stress** | `verify-parity-massive.ts` + `stress_72m` | `8,000,000` live TS↔RS checks (`32` workers) + `72,000,000` multi-seed stress steps | `0` bit mismatches · `0` `NaN`/`Inf` |
+| **Rust Pinned Fixtures** | `cargo test --release` | `24` tests across `bonk-box2d` (`12`) & `bonk-core` (`12`) | `f64::to_bits()` exact (`0-bit` diff) |
+| **Real Replays & Stress** | `verify-replays.ts` + `verify-parity-massive.ts` + `stress_72m` | `305/305` unique-map replays (`alpha2s` ↔ TS ↔ RS) + `8M` live lockstep + `72M` stress steps | `0` bit mismatches · `0` `NaN`/`Inf` |
 
 ## 1. TypeScript Unit & Integration Suites
 
 ```powershell
-npm test              # All 24 Vitest suites (284 tests)
+npm test              # All 24 Vitest suites (285 tests)
 npm run test:physics  # Core physics, world, mode, and session unit tests
 npm run test:render   # Map geometry, render math, sim-layer, and snapshot ring integration tests
 npm run typecheck     # Strict TypeScript check
@@ -54,4 +54,5 @@ cargo test --manifest-path rust/Cargo.toml -p bonk-box2d -p bonk-core --release
 .venv\Scripts\python.exe scripts/rust/test_bonk_py.py
 npx tsx scripts/rust/test-bonk-napi.ts
 npx tsx scripts/rust/verify-parity-massive.ts --steps-per-test=1000000 --chunks=4
+npx tsx scripts/rust/verify-replays.ts --per-mode=50 --unique-maps --alpha2s --workers=8
 ```
