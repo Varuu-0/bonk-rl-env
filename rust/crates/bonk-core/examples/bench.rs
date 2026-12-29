@@ -10,12 +10,13 @@
 //!   --passes=<N>        passes per (scenario, thread) to compute median ±% (default: 3)
 //!   --threads=1,4,8     comma-separated thread tiers (default: 1,4,8)
 //!   --random-movement   use realistic 1–24 tick random press+hold chords
+//!   --json=<path>       write structured JSON results to <path>
 //!   --no-color          disable ANSI colors (also respects NO_COLOR and non-TTY stdout)
 
-use std::collections::HashMap;
 use std::env;
 use std::io::{self, IsTerminal, Write};
 use std::process::Command;
+use std::sync::{Arc, Barrier};
 use std::thread;
 use std::time::Instant;
 
@@ -124,7 +125,89 @@ struct BenchResult {
     stats: Vec<TierStat>,
 }
 
+fn json_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn write_json_report(
+    path: &str,
+    commit: &str,
+    logical_threads: usize,
+    steps_per_pass: usize,
+    passes: usize,
+    random_movement: bool,
+    thread_tiers: &[usize],
+    results: &[BenchResult],
+    wall_secs: f64,
+    total_steps: u64,
+) -> io::Result<()> {
+    if let Some(parent) = std::path::Path::new(path).parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+    let tiers_json = thread_tiers
+        .iter()
+        .map(|t| t.to_string())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut out = String::new();
+    out.push_str("{\n");
+    out.push_str(&format!("  \"commit\": \"{}\",\n", json_escape(commit)));
+    out.push_str(&format!("  \"os\": \"{}\",\n", json_escape(env::consts::OS)));
+    out.push_str(&format!("  \"arch\": \"{}\",\n", json_escape(env::consts::ARCH)));
+    out.push_str(&format!("  \"logical_threads\": {logical_threads},\n"));
+    out.push_str(&format!("  \"steps_per_pass\": {steps_per_pass},\n"));
+    out.push_str(&format!("  \"passes\": {passes},\n"));
+    out.push_str(&format!("  \"random_movement\": {random_movement},\n"));
+    out.push_str(&format!("  \"total_steps\": {total_steps},\n"));
+    out.push_str(&format!("  \"wall_secs\": {wall_secs:.4},\n"));
+    out.push_str(&format!("  \"thread_tiers\": [{tiers_json}],\n"));
+    out.push_str("  \"results\": [\n");
+    for (ri, r) in results.iter().enumerate() {
+        let first_sps = r.stats[0].median_sps;
+        let us_per_step = if first_sps > 0.0 { 1_000_000.0 / first_sps } else { 0.0 };
+        out.push_str("    {\n");
+        out.push_str(&format!("      \"name\": \"{}\",\n", json_escape(r.name)));
+        out.push_str(&format!("      \"mode\": \"{}\",\n", json_escape(r.mode_tag)));
+        out.push_str(&format!("      \"map_desc\": \"{}\",\n", json_escape(r.map_desc)));
+        out.push_str(&format!("      \"us_per_step\": {us_per_step:.4},\n"));
+        out.push_str("      \"tiers\": [\n");
+        for (ti, (&t, st)) in thread_tiers.iter().zip(r.stats.iter()).enumerate() {
+            let comma = if ti + 1 < r.stats.len() { "," } else { "" };
+            out.push_str(&format!(
+                "        {{ \"threads\": {t}, \"median_sps\": {:.2}, \"spread_pct\": {:.2} }}{comma}\n",
+                st.median_sps, st.spread_pct
+            ));
+        }
+        out.push_str("      ]\n");
+        let comma = if ri + 1 < results.len() { "," } else { "" };
+        out.push_str(&format!("    }}{comma}\n"));
+    }
+    out.push_str("  ]\n");
+    out.push_str("}\n");
+    std::fs::write(path, out)
+}
+
 fn git_short_commit() -> String {
+    if let Ok(sha) = env::var("GITHUB_SHA") {
+        let trimmed = sha.trim();
+        if trimmed.len() >= 7 {
+            return trimmed[..7].to_string();
+        }
+    }
     let out = Command::new("git")
         .args(["rev-parse", "--short", "HEAD"])
         .output();
@@ -189,6 +272,7 @@ fn run_classic_worker(
     steps: usize,
     base_seed: u64,
     random_movement: bool,
+    sync: Option<(&Barrier, &Barrier)>,
 ) -> f64 {
     let players = if teams {
         vec![
@@ -231,6 +315,9 @@ fn run_classic_worker(
         }
     }
 
+    if let Some((start, _)) = sync {
+        start.wait();
+    }
     let t0 = Instant::now();
     for t in 0..steps {
         next_actions(random_movement, &mut rng, &mut acts, &mut hold, max_mask, t);
@@ -241,10 +328,18 @@ fn run_classic_worker(
         }
     }
     let dt = t0.elapsed().as_secs_f64();
+    if let Some((_, end)) = sync {
+        end.wait();
+    }
     steps as f64 / dt
 }
 
-fn run_football_worker(steps: usize, seed: u32, random_movement: bool) -> f64 {
+fn run_football_worker(
+    steps: usize,
+    seed: u32,
+    random_movement: bool,
+    sync: Option<(&Barrier, &Barrier)>,
+) -> f64 {
     let players = vec![
         Some(FootballPlayer { id: 0, team: 2 }),
         Some(FootballPlayer { id: 1, team: 3 }),
@@ -254,25 +349,29 @@ fn run_football_worker(steps: usize, seed: u32, random_movement: bool) -> f64 {
     let mut rng = Rng::new(seed ^ 0x9e37_79b9);
     let mut acts = [0u8; 2];
     let mut hold = [0i32; 2];
-    let mut inputs = HashMap::with_capacity(2);
+    let mut inputs = [FootballInput::default(); 2];
 
     for t in 0..200 {
         next_actions(random_movement, &mut rng, &mut acts, &mut hold, 63, t);
-        inputs.clear();
-        inputs.insert(0usize, FootballInput::from_bits(acts[0]));
-        inputs.insert(1usize, FootballInput::from_bits(acts[1]));
-        state = phys.step(&state, &inputs).expect("warmup step");
+        inputs[0] = FootballInput::from_bits(acts[0]);
+        inputs[1] = FootballInput::from_bits(acts[1]);
+        phys.step_in_place(&mut state, &inputs).expect("warmup step");
     }
 
+    if let Some((start, _)) = sync {
+        start.wait();
+    }
     let t0 = Instant::now();
     for t in 0..steps {
         next_actions(random_movement, &mut rng, &mut acts, &mut hold, 63, t);
-        inputs.clear();
-        inputs.insert(0usize, FootballInput::from_bits(acts[0]));
-        inputs.insert(1usize, FootballInput::from_bits(acts[1]));
-        state = phys.step(&state, &inputs).expect("step");
+        inputs[0] = FootballInput::from_bits(acts[0]);
+        inputs[1] = FootballInput::from_bits(acts[1]);
+        phys.step_in_place(&mut state, &inputs).expect("step");
     }
     let dt = t0.elapsed().as_secs_f64();
+    if let Some((_, end)) = sync {
+        end.wait();
+    }
     steps as f64 / dt
 }
 
@@ -287,8 +386,7 @@ fn bench_once(
     let rem = total_steps - base * threads;
     let pass_seed = 4242 + pass_idx as u64 * 7919;
 
-    let t0 = Instant::now();
-    match scenario.kind {
+    let elapsed = match scenario.kind {
         BenchKind::Classic {
             arena_json,
             mode,
@@ -296,39 +394,69 @@ fn bench_once(
         } => {
             let parsed = arena_json::parse_session_arena_json(arena_json).expect("parse embedded arena");
             if threads == 1 {
-                return run_classic_worker(parsed, mode, teams, total_steps, pass_seed, random_movement);
+                return run_classic_worker(parsed, mode, teams, total_steps, pass_seed, random_movement, None);
             }
+            let start = Arc::new(Barrier::new(threads + 1));
+            let end = Arc::new(Barrier::new(threads + 1));
             let handles: Vec<_> = (0..threads)
                 .map(|i| {
                     let a = parsed.clone();
                     let s = base + usize::from(i == threads - 1) * rem;
+                    let start = Arc::clone(&start);
+                    let end = Arc::clone(&end);
                     thread::spawn(move || {
-                        run_classic_worker(a, mode, teams, s, pass_seed + i as u64 * 997, random_movement)
+                        run_classic_worker(
+                            a,
+                            mode,
+                            teams,
+                            s,
+                            pass_seed + i as u64 * 997,
+                            random_movement,
+                            Some((&start, &end)),
+                        )
                     })
                 })
                 .collect();
+            start.wait();
+            let t0 = Instant::now();
+            end.wait();
+            let dt = t0.elapsed().as_secs_f64();
             for h in handles {
                 h.join().expect("worker panicked");
             }
+            dt
         }
         BenchKind::Football => {
             if threads == 1 {
-                return run_football_worker(total_steps, pass_seed as u32, random_movement);
+                return run_football_worker(total_steps, pass_seed as u32, random_movement, None);
             }
+            let start = Arc::new(Barrier::new(threads + 1));
+            let end = Arc::new(Barrier::new(threads + 1));
             let handles: Vec<_> = (0..threads)
                 .map(|i| {
                     let s = base + usize::from(i == threads - 1) * rem;
+                    let start = Arc::clone(&start);
+                    let end = Arc::clone(&end);
                     thread::spawn(move || {
-                        run_football_worker(s, (pass_seed as u32) + i as u32 * 997, random_movement)
+                        run_football_worker(
+                            s,
+                            (pass_seed as u32) + i as u32 * 997,
+                            random_movement,
+                            Some((&start, &end)),
+                        )
                     })
                 })
                 .collect();
+            start.wait();
+            let t0 = Instant::now();
+            end.wait();
+            let dt = t0.elapsed().as_secs_f64();
             for h in handles {
                 h.join().expect("worker panicked");
             }
+            dt
         }
-    }
-    let elapsed = t0.elapsed().as_secs_f64();
+    };
     total_steps as f64 / elapsed
 }
 
@@ -505,6 +633,7 @@ fn main() {
     let mut thread_tiers: Vec<usize> = vec![1, 4, 8];
     let mut random_movement = false;
     let mut use_color = is_tty && env::var_os("NO_COLOR").is_none();
+    let mut json_path: Option<String> = None;
 
     for arg in &args[1..] {
         if let Some(v) = arg.strip_prefix("--steps=") {
@@ -519,6 +648,9 @@ fn main() {
                 .collect();
             assert!(!parsed.is_empty(), "--threads must list at least one thread count");
             thread_tiers = parsed;
+        } else if let Some(v) = arg.strip_prefix("--json=") {
+            assert!(!v.trim().is_empty(), "--json requires a file path");
+            json_path = Some(v.trim().to_string());
         } else if arg == "--random-movement" {
             random_movement = true;
         } else if arg == "--no-color" {
@@ -530,6 +662,7 @@ fn main() {
             println!("  --passes=<N>        median passes per tier (default: {DEFAULT_PASSES})");
             println!("  --threads=1,4,8     comma-separated thread counts (default: 1,4,8)");
             println!("  --random-movement   use 1-24 tick random press+hold chords");
+            println!("  --json=<path>       write structured JSON results to <path>");
             println!("  --no-color          disable ANSI colors");
             return;
         }
@@ -856,4 +989,21 @@ fn main() {
     );
     println!("{}╰{}╯{}", p.green, line("─", inner_width), p.reset);
     println!();
+
+    if let Some(ref out_path) = json_path {
+        write_json_report(
+            out_path,
+            &commit,
+            logical,
+            steps_per_run,
+            passes,
+            random_movement,
+            &thread_tiers,
+            &results,
+            wall,
+            total_steps,
+        )
+        .expect("failed to write JSON benchmark report");
+        println!("  Wrote JSON benchmark report to {out_path}");
+    }
 }
