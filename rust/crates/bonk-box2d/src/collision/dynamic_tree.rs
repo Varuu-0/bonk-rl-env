@@ -4,15 +4,16 @@ use crate::collision::aabb::{RayCastInput, AABB};
 use crate::math::{dot_vv, Vec2};
 use crate::settings::{AABB_EXTENSION, AABB_MULTIPLIER, NULL_IDX};
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 struct TreeNode {
     aabb: AABB,
+    cx: f64,
+    cy: f64,
     user_data: u32,
     body_id: u32,
     parent: u32,
     child1: u32,
     child2: u32,
-    next_free: u32,
     all_static: bool,
 }
 
@@ -20,12 +21,13 @@ impl Default for TreeNode {
     fn default() -> Self {
         Self {
             aabb: AABB::default(),
+            cx: 0.0,
+            cy: 0.0,
             user_data: NULL_IDX,
             body_id: NULL_IDX,
             parent: NULL_IDX,
             child1: NULL_IDX,
             child2: NULL_IDX,
-            next_free: NULL_IDX,
             all_static: false,
         }
     }
@@ -69,20 +71,22 @@ impl DynamicTree {
         self.insertion_count = 0;
     }
 
-    fn allocate_node(&mut self) -> u32 {
+    #[inline]
+    fn allocate_node_init(&mut self, node_val: TreeNode) -> u32 {
         if self.free_list != NULL_IDX {
             let node = self.free_list;
-            self.free_list = self.nodes[node as usize].next_free;
-            self.nodes[node as usize] = TreeNode::default();
+            self.free_list = self.nodes[node as usize].parent;
+            self.nodes[node as usize] = node_val;
             return node;
         }
         let id = self.nodes.len() as u32;
-        self.nodes.push(TreeNode::default());
+        self.nodes.push(node_val);
         id
     }
 
+    #[inline]
     fn free_node(&mut self, node: u32) {
-        self.nodes[node as usize].next_free = self.free_list;
+        self.nodes[node as usize].parent = self.free_list;
         self.nodes[node as usize].user_data = NULL_IDX;
         self.free_list = node;
     }
@@ -98,14 +102,19 @@ impl DynamicTree {
         body_id: u32,
         is_static: bool,
     ) -> u32 {
-        let proxy = self.allocate_node();
-        self.nodes[proxy as usize].aabb = AABB::new(
-            Vec2::new(aabb.lower_bound.x - AABB_EXTENSION, aabb.lower_bound.y - AABB_EXTENSION),
-            Vec2::new(aabb.upper_bound.x + AABB_EXTENSION, aabb.upper_bound.y + AABB_EXTENSION),
-        );
-        self.nodes[proxy as usize].user_data = user_data;
-        self.nodes[proxy as usize].body_id = body_id;
-        self.nodes[proxy as usize].all_static = is_static;
+        let lb = Vec2::new(aabb.lower_bound.x - AABB_EXTENSION, aabb.lower_bound.y - AABB_EXTENSION);
+        let ub = Vec2::new(aabb.upper_bound.x + AABB_EXTENSION, aabb.upper_bound.y + AABB_EXTENSION);
+        let proxy = self.allocate_node_init(TreeNode {
+            aabb: AABB::new(lb, ub),
+            cx: (lb.x + ub.x) / 2.0,
+            cy: (lb.y + ub.y) / 2.0,
+            user_data,
+            body_id,
+            parent: NULL_IDX,
+            child1: NULL_IDX,
+            child2: NULL_IDX,
+            all_static: is_static,
+        });
         self.insert_leaf(proxy);
         proxy
     }
@@ -124,10 +133,12 @@ impl DynamicTree {
         // expands the fat AABB symmetrically on both sides by `extendX`/`extendY`.
         let extend_x = AABB_EXTENSION + AABB_MULTIPLIER * displacement.x.abs();
         let extend_y = AABB_EXTENSION + AABB_MULTIPLIER * displacement.y.abs();
-        self.nodes[proxy as usize].aabb = AABB::new(
-            Vec2::new(aabb.lower_bound.x - extend_x, aabb.lower_bound.y - extend_y),
-            Vec2::new(aabb.upper_bound.x + extend_x, aabb.upper_bound.y + extend_y),
-        );
+        let lb = Vec2::new(aabb.lower_bound.x - extend_x, aabb.lower_bound.y - extend_y);
+        let ub = Vec2::new(aabb.upper_bound.x + extend_x, aabb.upper_bound.y + extend_y);
+        let n = &mut self.nodes[proxy as usize];
+        n.aabb = AABB::new(lb, ub);
+        n.cx = (lb.x + ub.x) / 2.0;
+        n.cy = (lb.y + ub.y) / 2.0;
         self.insert_leaf(proxy);
         true
     }
@@ -160,40 +171,51 @@ impl DynamicTree {
             return;
         }
 
-        let center = self.nodes[leaf as usize].aabb.get_center();
+        let (leaf_cx, leaf_cy, leaf_body, leaf_static, leaf_aabb) = {
+            let l = &self.nodes[leaf as usize];
+            (l.cx, l.cy, l.body_id, l.all_static, l.aabb)
+        };
         let mut sibling = self.root;
         if !self.nodes[sibling as usize].is_leaf() {
             loop {
-                let child1 = self.nodes[sibling as usize].child1;
-                let child2 = self.nodes[sibling as usize].child2;
-                let c1 = self.nodes[child1 as usize].aabb.get_center();
-                let c2 = self.nodes[child2 as usize].aabb.get_center();
-                let norm1 = (c1.x - center.x).abs() + (c1.y - center.y).abs();
-                let norm2 = (c2.x - center.x).abs() + (c2.y - center.y).abs();
-                sibling = if norm1 < norm2 { child1 } else { child2 };
+                let s = &self.nodes[sibling as usize];
+                let child1 = s.child1;
+                let child2 = s.child2;
+                let c1 = &self.nodes[child1 as usize];
+                let c2 = &self.nodes[child2 as usize];
+                let norm1 = (c1.cx - leaf_cx).abs() + (c1.cy - leaf_cy).abs();
+                let norm2 = (c2.cx - leaf_cx).abs() + (c2.cy - leaf_cy).abs();
+                let next = if norm1 < norm2 { child1 } else { child2 };
+                sibling = next;
                 if self.nodes[sibling as usize].is_leaf() {
                     break;
                 }
             }
         }
 
-        let parent = self.nodes[sibling as usize].parent;
-        let leaf_body = self.nodes[leaf as usize].body_id;
-        let leaf_static = self.nodes[leaf as usize].all_static;
-        let sibling_body = self.nodes[sibling as usize].body_id;
-        let sibling_static = self.nodes[sibling as usize].all_static;
-        let node2 = self.allocate_node();
-        self.nodes[node2 as usize].parent = parent;
-        self.nodes[node2 as usize].user_data = NULL_IDX;
-        self.nodes[node2 as usize].body_id = if leaf_body != NULL_IDX && sibling_body == leaf_body {
-            leaf_body
-        } else {
-            NULL_IDX
+        let (parent, sibling_body, sibling_static, sibling_aabb) = {
+            let s = &self.nodes[sibling as usize];
+            (s.parent, s.body_id, s.all_static, s.aabb)
         };
-        self.nodes[node2 as usize].all_static = leaf_static && sibling_static;
-        let sibling_aabb = self.nodes[sibling as usize].aabb;
-        let leaf_aabb = self.nodes[leaf as usize].aabb;
-        self.nodes[node2 as usize].aabb.combine(&leaf_aabb, &sibling_aabb);
+        let mut node2_aabb = AABB::default();
+        node2_aabb.combine(&leaf_aabb, &sibling_aabb);
+        let node2 = self.allocate_node_init(TreeNode {
+            aabb: node2_aabb,
+            cx: (node2_aabb.lower_bound.x + node2_aabb.upper_bound.x) / 2.0,
+            cy: (node2_aabb.lower_bound.y + node2_aabb.upper_bound.y) / 2.0,
+            user_data: NULL_IDX,
+            body_id: if leaf_body != NULL_IDX && sibling_body == leaf_body {
+                leaf_body
+            } else {
+                NULL_IDX
+            },
+            parent,
+            child1: sibling,
+            child2: leaf,
+            all_static: leaf_static && sibling_static,
+        });
+        self.nodes[sibling as usize].parent = node2;
+        self.nodes[leaf as usize].parent = node2;
 
         if parent != NULL_IDX {
             if self.nodes[parent as usize].child1 == sibling {
@@ -201,10 +223,6 @@ impl DynamicTree {
             } else {
                 self.nodes[parent as usize].child2 = node2;
             }
-            self.nodes[node2 as usize].child1 = sibling;
-            self.nodes[node2 as usize].child2 = leaf;
-            self.nodes[sibling as usize].parent = node2;
-            self.nodes[leaf as usize].parent = node2;
 
             let mut cur = parent;
             let mut need_aabb = true;
@@ -220,14 +238,17 @@ impl DynamicTree {
                     changed = true;
                 }
                 if need_aabb {
-                    if self.nodes[cur as usize].aabb.contains(&self.nodes[node2 as usize].aabb) {
+                    if self.nodes[cur as usize].aabb.contains(&node2_aabb) {
                         need_aabb = false;
                     } else {
                         let c1 = self.nodes[cur as usize].child1;
                         let c2 = self.nodes[cur as usize].child2;
                         let a1 = self.nodes[c1 as usize].aabb;
                         let a2 = self.nodes[c2 as usize].aabb;
-                        self.nodes[cur as usize].aabb.combine(&a1, &a2);
+                        let cn = &mut self.nodes[cur as usize];
+                        cn.aabb.combine(&a1, &a2);
+                        cn.cx = (cn.aabb.lower_bound.x + cn.aabb.upper_bound.x) / 2.0;
+                        cn.cy = (cn.aabb.lower_bound.y + cn.aabb.upper_bound.y) / 2.0;
                         changed = true;
                     }
                 }
@@ -237,10 +258,6 @@ impl DynamicTree {
                 cur = self.nodes[cur as usize].parent;
             }
         } else {
-            self.nodes[node2 as usize].child1 = sibling;
-            self.nodes[node2 as usize].child2 = leaf;
-            self.nodes[sibling as usize].parent = node2;
-            self.nodes[leaf as usize].parent = node2;
             self.root = node2;
         }
     }
@@ -274,8 +291,11 @@ impl DynamicTree {
                 let c2 = self.nodes[cur as usize].child2;
                 let a1 = self.nodes[c1 as usize].aabb;
                 let a2 = self.nodes[c2 as usize].aabb;
-                self.nodes[cur as usize].aabb.combine(&a1, &a2);
-                if old_aabb.contains(&self.nodes[cur as usize].aabb) {
+                let cn = &mut self.nodes[cur as usize];
+                cn.aabb.combine(&a1, &a2);
+                cn.cx = (cn.aabb.lower_bound.x + cn.aabb.upper_bound.x) / 2.0;
+                cn.cy = (cn.aabb.lower_bound.y + cn.aabb.upper_bound.y) / 2.0;
+                if old_aabb.contains(&cn.aabb) {
                     break;
                 }
                 cur = self.nodes[cur as usize].parent;
@@ -412,6 +432,8 @@ pub struct DynamicTreeBroadPhase {
     proxy_count: usize,
     move_buffer: Vec<u32>,
     pair_buffer: Vec<(u32, u32)>,
+    leaf_proxies: Vec<u32>,
+    other_leaves: Vec<(AABB, u32)>,
 }
 
 impl Default for DynamicTreeBroadPhase {
@@ -427,6 +449,8 @@ impl DynamicTreeBroadPhase {
             proxy_count: 0,
             move_buffer: Vec::with_capacity(32),
             pair_buffer: Vec::with_capacity(64),
+            leaf_proxies: Vec::with_capacity(64),
+            other_leaves: Vec::with_capacity(32),
         }
     }
 
@@ -435,6 +459,8 @@ impl DynamicTreeBroadPhase {
         self.proxy_count = 0;
         self.move_buffer.clear();
         self.pair_buffer.clear();
+        self.leaf_proxies.clear();
+        self.other_leaves.clear();
     }
 
     pub fn create_proxy(&mut self, aabb: &AABB, user_data: u32) -> u32 {
@@ -451,6 +477,7 @@ impl DynamicTreeBroadPhase {
         let proxy = self.tree.create_proxy_with_body(aabb, user_data, body_id, is_static);
         self.proxy_count += 1;
         self.move_buffer.push(proxy);
+        self.leaf_proxies.push(proxy);
         proxy
     }
 
@@ -469,11 +496,13 @@ impl DynamicTreeBroadPhase {
     ) -> u32 {
         let proxy = self.tree.create_proxy_with_body(aabb, user_data, body_id, is_static);
         self.proxy_count += 1;
+        self.leaf_proxies.push(proxy);
         proxy
     }
 
     pub fn destroy_proxy(&mut self, proxy: u32) {
         self.move_buffer.retain(|&p| p != proxy);
+        self.leaf_proxies.retain(|&p| p != proxy);
         self.proxy_count -= 1;
         self.tree.destroy_proxy(proxy);
     }
@@ -519,12 +548,96 @@ impl DynamicTreeBroadPhase {
     /// exact `move_buffer × tree.query` order and skips consecutive duplicates only.
     pub fn update_pairs<F: FnMut(u32, u32)>(&mut self, mut callback: F) {
         self.pair_buffer.clear();
+
+        // Bit-exact fast path when one multi-fixture body dominates `move_buffer`:
+        // collect the few leaves belonging to other bodies in a flat L1 slice.
+        // For each fixture on the dominant body:
+        //   - 0 overlaps -> skip DFS completely
+        //   - 1 overlap  -> emit `(a, hit)` directly (order is mathematically unique)
+        //   - 2+ overlaps -> fall through to `tree.query_filtered` for exact DFS order
+        let mut dom_body = NULL_IDX;
+        let mut dom_use_flat = false;
+        if self.move_buffer.len() >= 16 {
+            // Boyer-Moore majority vote finds the dominant body in O(M) with O(1) state.
+            let mut cand = NULL_IDX;
+            let mut votes = 0usize;
+            for &qp in &self.move_buffer {
+                let bid = self.tree.get_body_id(qp);
+                if bid == NULL_IDX {
+                    continue;
+                }
+                if votes == 0 {
+                    cand = bid;
+                    votes = 1;
+                } else if bid == cand {
+                    votes += 1;
+                } else {
+                    votes -= 1;
+                }
+            }
+            if cand != NULL_IDX {
+                let mut cand_count = 0usize;
+                let mut cand_static = true;
+                for &qp in &self.move_buffer {
+                    if self.tree.get_body_id(qp) == cand {
+                        cand_count += 1;
+                        if !self.tree.is_all_static(qp) {
+                            cand_static = false;
+                        }
+                    }
+                }
+                if cand_count >= 16 {
+                    self.other_leaves.clear();
+                    let mut too_many = false;
+                    for &lp in &self.leaf_proxies {
+                        if self.tree.get_body_id(lp) == cand {
+                            continue;
+                        }
+                        if cand_static && self.tree.is_all_static(lp) {
+                            continue;
+                        }
+                        if self.other_leaves.len() >= 24 {
+                            too_many = true;
+                            break;
+                        }
+                        self.other_leaves
+                            .push((self.tree.get_fat_aabb(lp), self.tree.get_user_data(lp)));
+                    }
+                    if !too_many {
+                        dom_body = cand;
+                        dom_use_flat = true;
+                    }
+                }
+            }
+        }
+
         for i in 0..self.move_buffer.len() {
             let query_proxy = self.move_buffer[i];
             let fat_aabb = self.tree.get_fat_aabb(query_proxy);
             let query_body = self.tree.get_body_id(query_proxy);
             let query_static = self.tree.is_all_static(query_proxy);
             let a = self.tree.get_user_data(query_proxy);
+            if dom_use_flat && query_body == dom_body {
+                let mut hits = 0usize;
+                let mut hit_user = 0u32;
+                for &(ref other_aabb, other_user) in &self.other_leaves {
+                    if a != other_user && fat_aabb.test_overlap(other_aabb) {
+                        hits += 1;
+                        if hits == 1 {
+                            hit_user = other_user;
+                        } else {
+                            break;
+                        }
+                    }
+                }
+                if hits == 0 {
+                    continue;
+                }
+                if hits == 1 {
+                    self.pair_buffer.push((a, hit_user));
+                    continue;
+                }
+            }
             let pairs = &mut self.pair_buffer;
             self.tree.query_filtered(&fat_aabb, query_body, query_static, |proxy_user_data| {
                 if a != proxy_user_data {

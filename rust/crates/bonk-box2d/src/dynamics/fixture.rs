@@ -117,6 +117,16 @@ impl Fixture {
 
     #[inline]
     pub fn synchronize_aabb(&mut self, shape: &Shape, xf1: &Transform, xf2: &Transform) -> Vec2 {
+        if xf1.position.x == xf2.position.x
+            && xf1.position.y == xf2.position.y
+            && xf1.r.col1.x == xf2.r.col1.x
+            && xf1.r.col1.y == xf2.r.col1.y
+            && xf1.r.col2.x == xf2.r.col2.x
+            && xf1.r.col2.y == xf2.r.col2.y
+        {
+            shape.compute_aabb(&mut self.aabb, xf1);
+            return Vec2::ZERO;
+        }
         let mut aabb1 = AABB::default();
         let mut aabb2 = AABB::default();
         shape.compute_aabb(&mut aabb1, xf1);
