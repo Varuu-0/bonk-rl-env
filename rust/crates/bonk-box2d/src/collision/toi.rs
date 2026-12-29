@@ -53,24 +53,18 @@ struct SeparationFunction<'a> {
 }
 
 impl<'a> SeparationFunction<'a> {
-    fn initialize(
+    fn initialize_xf(
         cache: &SimplexCache,
         proxy_a: ShapeProxy<'a>,
-        sweep_a: &Sweep,
+        xf_a: &Transform,
         proxy_b: ShapeProxy<'a>,
-        sweep_b: &Sweep,
-        t1: f64,
+        xf_b: &Transform,
     ) -> (Self, f64) {
-        let mut xf_a = Transform::default();
-        let mut xf_b = Transform::default();
-        sweep_a.get_transform(&mut xf_a, t1);
-        sweep_b.get_transform(&mut xf_b, t1);
-
         if cache.count == 1 {
             let local_point_a = proxy_a.get_vertex(cache.index_a[0]);
             let local_point_b = proxy_b.get_vertex(cache.index_b[0]);
-            let point_a = mul_x(&xf_a, local_point_a);
-            let point_b = mul_x(&xf_b, local_point_b);
+            let point_a = mul_x(xf_a, local_point_a);
+            let point_b = mul_x(xf_b, local_point_b);
             let mut axis = Vec2::new(point_b.x - point_a.x, point_b.y - point_a.y);
             let s = axis.normalize();
             (
@@ -98,8 +92,8 @@ impl<'a> SeparationFunction<'a> {
             );
             axis.normalize();
             let normal = mul_mv(&xf_a.r, axis);
-            let point_a = mul_x(&xf_a, local_point);
-            let point_b = mul_x(&xf_b, local_point_b);
+            let point_a = mul_x(xf_a, local_point);
+            let point_b = mul_x(xf_b, local_point_b);
             let mut s = dot_vv(Vec2::new(point_b.x - point_a.x, point_b.y - point_a.y), normal);
             if s < 0.0 {
                 axis = axis.neg();
@@ -131,8 +125,8 @@ impl<'a> SeparationFunction<'a> {
             );
             axis.normalize();
             let normal = mul_mv(&xf_b.r, axis);
-            let point_b = mul_x(&xf_b, local_point);
-            let point_a = mul_x(&xf_a, local_point_a);
+            let point_b = mul_x(xf_b, local_point);
+            let point_a = mul_x(xf_a, local_point_a);
             let mut s = dot_vv(Vec2::new(point_a.x - point_b.x, point_a.y - point_b.y), normal);
             if s < 0.0 {
                 axis = axis.neg();
@@ -151,12 +145,8 @@ impl<'a> SeparationFunction<'a> {
         }
     }
 
-    fn find_min_separation(&self, sweep_a: &Sweep, sweep_b: &Sweep, t: f64) -> (f64, usize, usize) {
-        let mut xf_a = Transform::default();
-        let mut xf_b = Transform::default();
-        sweep_a.get_transform(&mut xf_a, t);
-        sweep_b.get_transform(&mut xf_b, t);
-
+    #[inline]
+    fn find_min_separation_xf(&self, xf_a: &Transform, xf_b: &Transform) -> (f64, usize, usize) {
         match self.sep_type {
             SeparationType::Points => {
                 let axis_a = Vec2::new(
@@ -169,35 +159,48 @@ impl<'a> SeparationFunction<'a> {
                 );
                 let idx_a = self.proxy_a.get_support(axis_a);
                 let idx_b = self.proxy_b.get_support(axis_b);
-                let pa = mul_x(&xf_a, self.proxy_a.get_vertex(idx_a));
-                let pb = mul_x(&xf_b, self.proxy_b.get_vertex(idx_b));
+                let pa = mul_x(xf_a, self.proxy_a.get_vertex(idx_a));
+                let pb = mul_x(xf_b, self.proxy_b.get_vertex(idx_b));
                 let sep = dot_vv(Vec2::new(pb.x - pa.x, pb.y - pa.y), self.axis);
                 (sep, idx_a, idx_b)
             }
             SeparationType::FaceA => {
                 let normal = mul_mv(&xf_a.r, self.axis);
-                let pa = mul_x(&xf_a, self.local_point);
+                let pa = mul_x(xf_a, self.local_point);
                 let axis_b = Vec2::new(-dot_vv(normal, xf_b.r.col1), -dot_vv(normal, xf_b.r.col2));
                 let idx_b = self.proxy_b.get_support(axis_b);
-                let pb = mul_x(&xf_b, self.proxy_b.get_vertex(idx_b));
+                let pb = mul_x(xf_b, self.proxy_b.get_vertex(idx_b));
                 let sep = dot_vv(Vec2::new(pb.x - pa.x, pb.y - pa.y), normal);
                 (sep, 0, idx_b)
             }
             SeparationType::FaceB => {
                 let normal = mul_mv(&xf_b.r, self.axis);
-                let pb = mul_x(&xf_b, self.local_point);
+                let pb = mul_x(xf_b, self.local_point);
                 let axis_a = Vec2::new(-dot_vv(normal, xf_a.r.col1), -dot_vv(normal, xf_a.r.col2));
                 let idx_a = self.proxy_a.get_support(axis_a);
-                let pa = mul_x(&xf_a, self.proxy_a.get_vertex(idx_a));
+                let pa = mul_x(xf_a, self.proxy_a.get_vertex(idx_a));
                 let sep = dot_vv(Vec2::new(pa.x - pb.x, pa.y - pb.y), normal);
                 (sep, idx_a, 0)
             }
         }
     }
 
-    fn evaluate(&self, sweep_a: &Sweep, sweep_b: &Sweep, t: f64) -> f64 {
-        let (sep, _, _) = self.find_min_separation(sweep_a, sweep_b, t);
+    #[inline]
+    fn evaluate_xf(&self, xf_a: &Transform, xf_b: &Transform) -> f64 {
+        let (sep, _, _) = self.find_min_separation_xf(xf_a, xf_b);
         sep
+    }
+}
+
+#[inline]
+fn eval_sweep_transform(sweep: &Sweep, xf: &mut Transform, alpha: f64, rot_fixed: bool) {
+    if rot_fixed {
+        xf.position.x = (1.0 - alpha) * sweep.c0.x + alpha * sweep.c.x;
+        xf.position.y = (1.0 - alpha) * sweep.c0.y + alpha * sweep.c.y;
+        xf.position.x -= xf.r.col1.x * sweep.local_center.x + xf.r.col2.x * sweep.local_center.y;
+        xf.position.y -= xf.r.col1.y * sweep.local_center.x + xf.r.col2.y * sweep.local_center.y;
+    } else {
+        sweep.get_transform(xf, alpha);
     }
 }
 
@@ -222,10 +225,20 @@ pub fn time_of_impact_ref(
     let mut dist_out = DistanceOutput::default();
     let mut xf_a = Transform::default();
     let mut xf_b = Transform::default();
+    let rot_a_fixed = sweep_a.a0 == sweep_a.a;
+    let rot_b_fixed = sweep_b.a0 == sweep_b.a;
+    if rot_a_fixed {
+        xf_a.r.set_angle(sweep_a.a0);
+    }
+    if rot_b_fixed {
+        xf_b.r.set_angle(sweep_b.a0);
+    }
+    let mut eval_xf_a = xf_a;
+    let mut eval_xf_b = xf_b;
 
     loop {
-        sweep_a.get_transform(&mut xf_a, alpha);
-        sweep_b.get_transform(&mut xf_b, alpha);
+        eval_sweep_transform(&sweep_a, &mut xf_a, alpha, rot_a_fixed);
+        eval_sweep_transform(&sweep_b, &mut xf_b, alpha, rot_b_fixed);
         crate::collision::distance::distance_ref(
             &mut dist_out,
             &mut cache,
@@ -243,8 +256,8 @@ pub fn time_of_impact_ref(
         }
 
         let (fcn, _) =
-            SeparationFunction::initialize(&cache, proxy_a, &sweep_a, proxy_b, &sweep_b, alpha);
-        let separation = fcn.evaluate(&sweep_a, &sweep_b, alpha);
+            SeparationFunction::initialize_xf(&cache, proxy_a, &xf_a, proxy_b, &xf_b);
+        let separation = fcn.evaluate_xf(&xf_a, &xf_b);
         if separation <= 0.0 {
             alpha = 1.0;
             output.state = TOIState::Overlapped;
@@ -273,7 +286,9 @@ pub fn time_of_impact_ref(
             let mut x1 = alpha;
             let mut x2 = 1.0f64;
             let mut f1 = separation;
-            let mut f2 = fcn.evaluate(&sweep_a, &sweep_b, x2);
+            eval_sweep_transform(&sweep_a, &mut eval_xf_a, x2, rot_a_fixed);
+            eval_sweep_transform(&sweep_b, &mut eval_xf_b, x2, rot_b_fixed);
+            let mut f2 = fcn.evaluate_xf(&eval_xf_a, &eval_xf_b);
             if f2 >= target {
                 alpha = 1.0;
                 output.state = TOIState::Separated;
@@ -286,7 +301,9 @@ pub fn time_of_impact_ref(
                 } else {
                     0.5 * (x1 + x2)
                 };
-                let f = fcn.evaluate(&sweep_a, &sweep_b, x);
+                eval_sweep_transform(&sweep_a, &mut eval_xf_a, x, rot_a_fixed);
+                eval_sweep_transform(&sweep_b, &mut eval_xf_b, x, rot_b_fixed);
+                let f = fcn.evaluate_xf(&eval_xf_a, &eval_xf_b);
                 if (f - target).abs() < 0.025 * tolerance {
                     new_alpha = x;
                     break;

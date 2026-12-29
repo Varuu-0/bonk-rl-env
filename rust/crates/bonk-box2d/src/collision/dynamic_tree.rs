@@ -7,8 +7,6 @@ use crate::settings::{AABB_EXTENSION, AABB_MULTIPLIER, NULL_IDX};
 #[derive(Clone, Copy, Debug)]
 struct TreeNode {
     aabb: AABB,
-    cx: f64,
-    cy: f64,
     user_data: u32,
     body_id: u32,
     parent: u32,
@@ -21,8 +19,6 @@ impl Default for TreeNode {
     fn default() -> Self {
         Self {
             aabb: AABB::default(),
-            cx: 0.0,
-            cy: 0.0,
             user_data: NULL_IDX,
             body_id: NULL_IDX,
             parent: NULL_IDX,
@@ -106,8 +102,6 @@ impl DynamicTree {
         let ub = Vec2::new(aabb.upper_bound.x + AABB_EXTENSION, aabb.upper_bound.y + AABB_EXTENSION);
         let proxy = self.allocate_node_init(TreeNode {
             aabb: AABB::new(lb, ub),
-            cx: (lb.x + ub.x) / 2.0,
-            cy: (lb.y + ub.y) / 2.0,
             user_data,
             body_id,
             parent: NULL_IDX,
@@ -137,8 +131,6 @@ impl DynamicTree {
         let ub = Vec2::new(aabb.upper_bound.x + extend_x, aabb.upper_bound.y + extend_y);
         let n = &mut self.nodes[proxy as usize];
         n.aabb = AABB::new(lb, ub);
-        n.cx = (lb.x + ub.x) / 2.0;
-        n.cy = (lb.y + ub.y) / 2.0;
         self.insert_leaf(proxy);
         true
     }
@@ -171,20 +163,25 @@ impl DynamicTree {
             return;
         }
 
-        let (leaf_cx, leaf_cy, leaf_body, leaf_static, leaf_aabb) = {
+        let (leaf_body, leaf_static, leaf_aabb) = {
             let l = &self.nodes[leaf as usize];
-            (l.cx, l.cy, l.body_id, l.all_static, l.aabb)
+            (l.body_id, l.all_static, l.aabb)
         };
+        let leaf_sx = leaf_aabb.lower_bound.x + leaf_aabb.upper_bound.x;
+        let leaf_sy = leaf_aabb.lower_bound.y + leaf_aabb.upper_bound.y;
         let mut sibling = self.root;
         if !self.nodes[sibling as usize].is_leaf() {
             loop {
                 let s = &self.nodes[sibling as usize];
                 let child1 = s.child1;
                 let child2 = s.child2;
-                let c1 = &self.nodes[child1 as usize];
-                let c2 = &self.nodes[child2 as usize];
-                let norm1 = (c1.cx - leaf_cx).abs() + (c1.cy - leaf_cy).abs();
-                let norm2 = (c2.cx - leaf_cx).abs() + (c2.cy - leaf_cy).abs();
+                let c1 = &self.nodes[child1 as usize].aabb;
+                let c2 = &self.nodes[child2 as usize].aabb;
+                // Dividing by 2.0 is exact in IEEE-754 binary FP, so it cancels in norm1 < norm2.
+                let norm1 = ((c1.lower_bound.x + c1.upper_bound.x) - leaf_sx).abs()
+                    + ((c1.lower_bound.y + c1.upper_bound.y) - leaf_sy).abs();
+                let norm2 = ((c2.lower_bound.x + c2.upper_bound.x) - leaf_sx).abs()
+                    + ((c2.lower_bound.y + c2.upper_bound.y) - leaf_sy).abs();
                 let next = if norm1 < norm2 { child1 } else { child2 };
                 sibling = next;
                 if self.nodes[sibling as usize].is_leaf() {
@@ -201,8 +198,6 @@ impl DynamicTree {
         node2_aabb.combine(&leaf_aabb, &sibling_aabb);
         let node2 = self.allocate_node_init(TreeNode {
             aabb: node2_aabb,
-            cx: (node2_aabb.lower_bound.x + node2_aabb.upper_bound.x) / 2.0,
-            cy: (node2_aabb.lower_bound.y + node2_aabb.upper_bound.y) / 2.0,
             user_data: NULL_IDX,
             body_id: if leaf_body != NULL_IDX && sibling_body == leaf_body {
                 leaf_body
@@ -247,8 +242,6 @@ impl DynamicTree {
                         let a2 = self.nodes[c2 as usize].aabb;
                         let cn = &mut self.nodes[cur as usize];
                         cn.aabb.combine(&a1, &a2);
-                        cn.cx = (cn.aabb.lower_bound.x + cn.aabb.upper_bound.x) / 2.0;
-                        cn.cy = (cn.aabb.lower_bound.y + cn.aabb.upper_bound.y) / 2.0;
                         changed = true;
                     }
                 }
@@ -293,8 +286,6 @@ impl DynamicTree {
                 let a2 = self.nodes[c2 as usize].aabb;
                 let cn = &mut self.nodes[cur as usize];
                 cn.aabb.combine(&a1, &a2);
-                cn.cx = (cn.aabb.lower_bound.x + cn.aabb.upper_bound.x) / 2.0;
-                cn.cy = (cn.aabb.lower_bound.y + cn.aabb.upper_bound.y) / 2.0;
                 if old_aabb.contains(&cn.aabb) {
                     break;
                 }
@@ -543,11 +534,10 @@ impl DynamicTreeBroadPhase {
         self.tree.ray_cast(input, callback);
     }
 
-    /// Collects new overlapping pairs matching `b2DynamicTreeBroadPhase.prototype.UpdatePairs`.
-    /// Note: Box2DWeb 2.1alpha intentionally does NOT sort `m_pairBuffer`; it preserves
-    /// exact `move_buffer × tree.query` order and skips consecutive duplicates only.
-    pub fn update_pairs<F: FnMut(u32, u32)>(&mut self, mut callback: F) {
-        self.pair_buffer.clear();
+    /// Collects new overlapping pairs directly into `out` (with consecutive duplicates
+    /// preserved for the caller to skip) to avoid double-buffering in `World::find_new_contacts`.
+    pub fn update_pairs_into(&mut self, out: &mut Vec<(u32, u32)>) {
+        out.clear();
 
         // Bit-exact fast path when one multi-fixture body dominates `move_buffer`:
         // collect the few leaves belonging to other bodies in a flat L1 slice.
@@ -634,34 +624,41 @@ impl DynamicTreeBroadPhase {
                     continue;
                 }
                 if hits == 1 {
-                    self.pair_buffer.push((a, hit_user));
+                    out.push((a, hit_user));
                     continue;
                 }
             }
-            let pairs = &mut self.pair_buffer;
             self.tree.query_filtered(&fat_aabb, query_body, query_static, |proxy_user_data| {
                 if a != proxy_user_data {
                     // Box2DWeb compares `b2DynamicTreeNode` objects (`proxy < queryProxy`), which is
                     // always `false` in JS (`"[object Object]" < "[object Object]"`), so `proxyA` is
                     // always `queryProxy` and `proxyB` is always `proxy` (`box2d.ts:1777-1778`).
-                    pairs.push((a, proxy_user_data));
+                    out.push((a, proxy_user_data));
                 }
                 true
             });
         }
         self.move_buffer.clear();
+    }
 
+    /// Collects new overlapping pairs matching `b2DynamicTreeBroadPhase.prototype.UpdatePairs`.
+    /// Note: Box2DWeb 2.1alpha intentionally does NOT sort `m_pairBuffer`; it preserves
+    /// exact `move_buffer × tree.query` order and skips consecutive duplicates only.
+    pub fn update_pairs<F: FnMut(u32, u32)>(&mut self, mut callback: F) {
+        let mut buf = std::mem::take(&mut self.pair_buffer);
+        self.update_pairs_into(&mut buf);
         let mut i = 0;
-        while i < self.pair_buffer.len() {
-            let (a, b) = self.pair_buffer[i];
+        while i < buf.len() {
+            let (a, b) = buf[i];
             callback(a, b);
             i += 1;
-            while i < self.pair_buffer.len() {
-                if self.pair_buffer[i] != (a, b) {
+            while i < buf.len() {
+                if buf[i] != (a, b) {
                     break;
                 }
                 i += 1;
             }
         }
+        self.pair_buffer = buf;
     }
 }

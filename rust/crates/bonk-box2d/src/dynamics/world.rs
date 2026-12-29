@@ -494,6 +494,16 @@ impl World {
             return;
         }
 
+        if !self.should_collide_bodies(ba, bb) {
+            return;
+        }
+        if !self.fixtures[fixture_a as usize]
+            .filter
+            .should_collide(&self.fixtures[fixture_b as usize].filter)
+        {
+            return;
+        }
+
         // Check existing contact between these two fixtures.
         let mut edge_id = self.bodies[bb as usize].contact_list;
         while edge_id != NULL_IDX {
@@ -507,16 +517,6 @@ impl World {
                 }
             }
             edge_id = edge.next;
-        }
-
-        if !self.should_collide_bodies(ba, bb) {
-            return;
-        }
-        if !self.fixtures[fixture_a as usize]
-            .filter
-            .should_collide(&self.fixtures[fixture_b as usize].filter)
-        {
-            return;
         }
 
         let c_id = self.contacts.len() as u32;
@@ -572,13 +572,18 @@ impl World {
 
     pub fn find_new_contacts(&mut self) {
         let mut pending = std::mem::take(&mut self.pending_pairs);
-        pending.clear();
-        self.broad_phase.update_pairs(|a, b| {
-            pending.push((a, b));
-        });
-        for i in 0..pending.len() {
+        self.broad_phase.update_pairs_into(&mut pending);
+        let mut i = 0;
+        while i < pending.len() {
             let (a, b) = pending[i];
             self.add_pair(a, b);
+            i += 1;
+            while i < pending.len() {
+                if pending[i] != (a, b) {
+                    break;
+                }
+                i += 1;
+            }
         }
         self.pending_pairs = pending;
     }
@@ -781,7 +786,16 @@ impl World {
                 b_id = next_b;
                 continue;
             }
-            let xf1 = {
+            let xf1 = if b.sweep.a0 == b.sweep.a {
+                let mut xf = b.xf;
+                xf.position.x = b.sweep.c0.x
+                    - (xf.r.col1.x * b.sweep.local_center.x
+                        + xf.r.col2.x * b.sweep.local_center.y);
+                xf.position.y = b.sweep.c0.y
+                    - (xf.r.col1.y * b.sweep.local_center.x
+                        + xf.r.col2.y * b.sweep.local_center.y);
+                xf
+            } else {
                 let mut xf = b.xf;
                 b.sweep.get_transform(&mut xf, 0.0);
                 xf
@@ -816,6 +830,78 @@ impl World {
         position_iterations: usize,
         listener: &mut dyn ContactListener,
     ) {
+        // Fast path for free-flying bodies (0 contacts, 0 joints): skip solver boilerplate.
+        if self.island_contacts.is_empty() && self.island_joints.is_empty() {
+            for &b_id in &self.island_bodies {
+                let b = &mut self.bodies[b_id as usize];
+                if b.body_type == BodyType::Static {
+                    continue;
+                }
+                if b.body_type == BodyType::Dynamic {
+                    b.linear_velocity.x += dt * (self.gravity.x + b.inv_mass * b.force.x);
+                    b.linear_velocity.y += dt * (self.gravity.y + b.inv_mass * b.force.y);
+                    b.angular_velocity += dt * b.inv_i * b.torque;
+
+                    let ld = b2_clamp(1.0 - dt * b.linear_damping, 0.0, 1.0);
+                    let ad = b2_clamp(1.0 - dt * b.angular_damping, 0.0, 1.0);
+                    b.linear_velocity.x *= ld;
+                    b.linear_velocity.y *= ld;
+                    b.angular_velocity *= ad;
+                }
+
+                let tx = dt * b.linear_velocity.x;
+                let ty = dt * b.linear_velocity.y;
+                if tx * tx + ty * ty > MAX_TRANSLATION_SQUARED {
+                    b.linear_velocity.normalize();
+                    b.linear_velocity.x *= MAX_TRANSLATION * inv_dt;
+                    b.linear_velocity.y *= MAX_TRANSLATION * inv_dt;
+                }
+                let rot = dt * b.angular_velocity;
+                if rot * rot > MAX_ROTATION_SQUARED {
+                    if b.angular_velocity < 0.0 {
+                        b.angular_velocity = -MAX_ROTATION * inv_dt;
+                    } else {
+                        b.angular_velocity = MAX_ROTATION * inv_dt;
+                    }
+                }
+
+                b.sweep.c0 = b.sweep.c;
+                b.sweep.a0 = b.sweep.a;
+                b.sweep.c.x += dt * b.linear_velocity.x;
+                b.sweep.c.y += dt * b.linear_velocity.y;
+                b.sweep.a += dt * b.angular_velocity;
+                b.synchronize_transform();
+            }
+
+            if self.allow_sleep {
+                let mut min_sleep = f64::MAX;
+                let lin_tol_sq = LINEAR_SLEEP_TOLERANCE * LINEAR_SLEEP_TOLERANCE;
+                for &b_id in &self.island_bodies {
+                    let b = &mut self.bodies[b_id as usize];
+                    if b.body_type == BodyType::Static {
+                        continue;
+                    }
+                    if (b.flags & FLAG_ACTIVE) == 0
+                        || !b.is_sleeping_allowed()
+                        || b.angular_velocity.abs() > ANGULAR_SLEEP_TOLERANCE
+                        || b.linear_velocity.length_squared() > lin_tol_sq
+                    {
+                        b.sleep_time = 0.0;
+                        min_sleep = 0.0;
+                    } else {
+                        b.sleep_time += dt;
+                        min_sleep = min_sleep.min(b.sleep_time);
+                    }
+                }
+                if min_sleep >= TIME_TO_SLEEP {
+                    for &b_id in &self.island_bodies {
+                        self.bodies[b_id as usize].set_awake(false);
+                    }
+                }
+            }
+            return;
+        }
+
         // 1. Integrate velocities and apply damping.
         for &b_id in &self.island_bodies {
             let b = &mut self.bodies[b_id as usize];
