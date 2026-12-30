@@ -15,7 +15,7 @@ use crate::classic_world::{
     CompiledMap, DeathCause, PhysicsDisc, PhysicsProjectile,
 };
 use crate::map_state::{
-    create_cap_zones, AuthoredCapZone, CapZoneState, NativeBody, NativeBodyType,
+    create_cap_zones, AuthoredCapZone, CapZoneState, MapRuntimeState, NativeBody, NativeBodyType,
     NativeConstantForce, NativeFixture, NativeForceZone, NativeMapPhysics, NativeShape,
     NativeShapeBox, NativeShapeCircle, NativeShapePolygon, NativeSurface,
 };
@@ -573,7 +573,12 @@ pub struct NativeSession {
     round_seed: u64,
     seed: u64,
     discs: Vec<PhysicsDisc>,
-    map_physics: NativeMapPhysics,
+    /// Full mutable map physics used by non-pooled sessions (TS/N-API/replays).
+    /// `None` on pooled RL sessions, which share immutable geometry via `self.arena`
+    /// and store only compact mutable `map_state`.
+    map_physics: Option<NativeMapPhysics>,
+    /// Compact mutable map state used by pooled RL sessions.
+    map_state: Option<MapRuntimeState>,
     cap_zones: Vec<CapZoneState>,
     projectiles: Vec<Option<PhysicsProjectile>>,
     deaths: Vec<DiscDeath>,
@@ -765,7 +770,12 @@ impl NativeSession {
             balances: HashMap::new(),
         };
 
-        let initial_physics = arena.physics.clone();
+        let is_pooled = world.is_none();
+        let (initial_physics, initial_state) = if is_pooled {
+            (None, Some(MapRuntimeState::from_physics(&arena.physics)))
+        } else {
+            (Some(arena.physics.clone()), None)
+        };
         let mut session = Self {
             arena,
             players: options.players,
@@ -787,6 +797,7 @@ impl NativeSession {
             seed: options.seed,
             discs: Vec::new(),
             map_physics: initial_physics,
+            map_state: initial_state,
             cap_zones: Vec::new(),
             projectiles: Vec::new(),
             deaths: Vec::new(),
@@ -862,13 +873,19 @@ impl NativeSession {
         } else {
             DEFAULT_COUNTDOWN_TICKS
         };
-        self.map_physics = self.arena.physics.clone();
-        self.map_physics.ftu = Some(countdown);
+        if let Some(ref mut st) = self.map_state {
+            st.reset_from_physics(&self.arena.physics);
+            st.ftu = Some(countdown);
+        } else {
+            let mut mp = self.arena.physics.clone();
+            mp.ftu = Some(countdown);
+            self.map_physics = Some(mp);
+        }
         if let Some(ref mut world) = self.world {
             world.invalidate_shape_cache();
         }
         self.joints_dirty = false;
-        self.cap_zones = create_cap_zones(&self.arena.cap_zones, &self.map_physics);
+        self.cap_zones = create_cap_zones(&self.arena.cap_zones, &self.arena.physics);
         self.projectiles.clear();
         self.deaths.clear();
         self.ftu = countdown;
@@ -920,7 +937,7 @@ impl NativeSession {
             scores: self.scores.clone(),
             players: self.roster.clone(),
             discs: self.sparse_discs(),
-            physics: self.map_physics.clone(),
+            physics: self.snapshot_physics(),
             cap_zones: self.cap_zones.clone(),
             projectiles,
             disc_deaths: self.deaths.clone(),
@@ -1076,7 +1093,12 @@ impl NativeSession {
             sparse_discs[d.id] = Some((*d).clone());
         }
 
-        self.map_physics.ftu = Some(entry_ftu);
+        let mp = self.map_physics.as_mut().ok_or_else(|| {
+            SessionError::InvalidInput(
+                "pooled NativeSession has no owned ClassicWorld; use step_compact_with_world".into(),
+            )
+        })?;
+        mp.ftu = Some(entry_ftu);
         let step_options = ClassicWorldOptions {
             mode: self.mode,
             fly: self.arena.settings.fly,
@@ -1106,14 +1128,14 @@ impl NativeSession {
                 )
             })?
             .step(
-                &self.map_physics,
+                mp,
             &sparse_discs,
             &normalized,
             input_projectiles,
             &self.cap_zones,
             &step_options,
         );
-        self.map_physics = world_res.physics;
+        self.map_physics = Some(world_res.physics);
         self.cap_zones = world_res.cap_zones;
         self.projectiles = if self.mode.is_arrow() {
             world_res.projectiles
@@ -1180,6 +1202,33 @@ impl NativeSession {
 
     pub fn match_complete(&self) -> bool {
         self.match_complete
+    }
+
+    /// Resets this session back to tick 0 with `seed` in place, reusing all existing
+    /// buffers (`discs`, `map_state`, `cap_zones`, `projectiles`, `scores`, roster) with
+    /// zero session reallocation and exact 0-bit parity with constructing a fresh session.
+    pub fn reset_in_place(&mut self, seed: u64) -> Result<(), SessionError> {
+        if self.disposed {
+            return Err(SessionError::Disposed);
+        }
+        let s = seed & (u32::MAX as u64);
+        self.seed = s;
+        self.round_seed = s;
+        self.rc = 0;
+        self.tick = 0;
+        self.last_scorer = -1;
+        self.round_result = None;
+        self.last_round_result = None;
+        self.match_complete = false;
+        self.events = SessionEvents::default();
+        for score in &mut self.scores {
+            if score.is_some() {
+                *score = Some(0);
+            }
+        }
+        self.compact_deaths.clear();
+        self.plan_round(true)?;
+        Ok(())
     }
 
     /// Removes disconnected players immediately from the live disc table, active roster, and
@@ -1339,24 +1388,43 @@ impl NativeSession {
             }
         }
 
-        self.map_physics.ftu = Some(entry_ftu);
-        world.step_in_place_raw_shared(
-            &mut self.map_physics,
-            &mut self.discs,
-            actions,
-            &mut self.projectiles,
-            &mut self.cap_zones,
-            &self.teams_vec,
-            &self.balances_vec,
-            &self.compact_options,
-            &mut self.compact_deaths,
-            self.joints_dirty,
-            if self.joints_dirty {
-                None
-            } else {
-                self.compiled_map.as_ref()
-            },
-        );
+        let compiled_opt = if self.joints_dirty {
+            None
+        } else {
+            self.compiled_map.as_ref()
+        };
+        if let Some(ref mut st) = self.map_state {
+            st.ftu = Some(entry_ftu);
+            world.step_in_place_raw_split(
+                &self.arena.physics,
+                st,
+                &mut self.discs,
+                actions,
+                &mut self.projectiles,
+                &mut self.cap_zones,
+                &self.teams_vec,
+                &self.balances_vec,
+                &self.compact_options,
+                &mut self.compact_deaths,
+                self.joints_dirty,
+                compiled_opt,
+            );
+        } else if let Some(ref mut mp) = self.map_physics {
+            mp.ftu = Some(entry_ftu);
+            world.step_in_place_raw_shared(
+                mp,
+                &mut self.discs,
+                actions,
+                &mut self.projectiles,
+                &mut self.cap_zones,
+                &self.teams_vec,
+                &self.balances_vec,
+                &self.compact_options,
+                &mut self.compact_deaths,
+                self.joints_dirty,
+                compiled_opt,
+            );
+        }
         if !world.last_broken_joints_empty() {
             self.joints_dirty = true;
         }
@@ -1404,7 +1472,7 @@ impl NativeSession {
             round_seed: self.round_seed,
             seed: self.seed,
             discs: self.discs.clone(),
-            map_physics: self.map_physics.clone(),
+            map_physics: self.snapshot_physics(),
             cap_zones: self.cap_zones.clone(),
             projectiles: self.projectiles.clone(),
             deaths: self.deaths.clone(),
@@ -1429,7 +1497,12 @@ impl NativeSession {
         self.round_seed = cp.round_seed;
         self.seed = cp.seed;
         self.discs = cp.discs.clone();
-        self.map_physics = cp.map_physics.clone();
+        if self.map_state.is_some() {
+            self.map_state = Some(MapRuntimeState::from_physics(&cp.map_physics));
+            self.map_physics = None;
+        } else {
+            self.map_physics = Some(cp.map_physics.clone());
+        }
         self.cap_zones = cp.cap_zones.clone();
         self.projectiles = cp.projectiles.clone();
         self.deaths = cp.deaths.clone();
@@ -1445,6 +1518,16 @@ impl NativeSession {
         self.match_complete = cp.match_complete;
         self.events = cp.events.clone();
         Ok(())
+    }
+
+    fn snapshot_physics(&self) -> NativeMapPhysics {
+        if let Some(ref st) = self.map_state {
+            st.materialize(&self.arena.physics)
+        } else if let Some(ref mp) = self.map_physics {
+            mp.clone()
+        } else {
+            self.arena.physics.clone()
+        }
     }
 
     pub fn players(&self) -> &[SessionPlayer] {

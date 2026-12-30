@@ -5,7 +5,10 @@
 //! shapes, grapple swing/query/break, arrows, VTOL wings, jump raycast, and deaths.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+
+static NEXT_COMPILED_MAP_ID: AtomicU64 = AtomicU64::new(1);
 
 use bonk_box2d::{
     BodyDef, BodyType, CircleShape, ContactImpulse, ContactListener, DistanceJointDef, FilterData,
@@ -14,7 +17,8 @@ use bonk_box2d::{
 };
 
 use crate::map_state::{
-    CapZoneState, NativeBody, NativeBodyType, NativeJoint, NativeMapPhysics, NativeShape,
+    BodyRuntimeState, CapZoneState, MapRuntimeState, NativeBody, NativeBodyType, NativeJoint,
+    NativeMapPhysics, NativeShape,
 };
 use crate::safe_trig::{safe_atan2, safe_cos, safe_sin};
 
@@ -371,6 +375,7 @@ struct CompiledBody {
 /// Read-only compiled map geometry & mass cache shareable across many `NativeSession`s via `Arc`.
 #[derive(Clone, Debug)]
 pub struct CompiledMap {
+    id: u64,
     shapes: Vec<Shape>,
     shape_ids: Vec<u32>,
     compiled_bodies: Vec<CompiledBody>,
@@ -396,7 +401,7 @@ struct ClassicScratch {
     compiled_fixtures: Vec<CompiledFixture>,
     body_has_non_gear_joint: Vec<bool>,
     body_has_prismatic: Vec<bool>,
-    cached_shared_map: usize,
+    cached_shared_map: u64,
     cull_targets: Vec<(AABB, u16, u16, bool, usize, bool)>,
     cull_target_hits: Vec<usize>,
     cull_kept_fx: Vec<usize>,
@@ -446,7 +451,8 @@ struct ClassicScratch {
 
 struct FastStepListener<'a> {
     options: &'a ClassicWorldOptions,
-    physics: &'a NativeMapPhysics,
+    physics_bodies: &'a [Option<NativeBody>],
+    body_states: Option<&'a [BodyRuntimeState]>,
     cap_zones: &'a [CapZoneState],
     disc_teams: &'a [i32],
     disc_lhid: &'a mut [Option<(i32, i32)>],
@@ -585,14 +591,18 @@ impl<'a> ContactListener for FastStepListener<'a> {
                 }
             }
             if b_kind == KIND_PHYS {
-                if let Some(Some(input_body)) = self.physics.bodies.get(b_id) {
+                if let Some(Some(input_body)) = self.physics_bodies.get(b_id) {
                     let z = input_body.fz;
                     if z.on {
+                        let (body_p, body_a) = match self.body_states.and_then(|s| s.get(b_id)) {
+                            Some(st) => (st.p, st.a),
+                            None => (input_body.p, input_body.a),
+                        };
                         enabled = false;
                         let mut power = Vec2::new(z.x, z.y);
                         if z.t == 1 {
-                            let cos = safe_cos(input_body.a);
-                            let sin = safe_sin(input_body.a);
+                            let cos = safe_cos(body_a);
+                            let sin = safe_sin(body_a);
                             power = Vec2::new(
                                 power.x * cos - power.y * sin,
                                 power.x * sin + power.y * cos,
@@ -601,8 +611,8 @@ impl<'a> ContactListener for FastStepListener<'a> {
                             let coeff = if z.t == 2 { -z.cf } else { z.cf };
                             if let Some(&other_pos) = self.body_positions.get(other_body_idx as usize) {
                                 let mut v = Vec2::new(
-                                    input_body.p[0] - other_pos.x,
-                                    input_body.p[1] - other_pos.y,
+                                    body_p[0] - other_pos.x,
+                                    body_p[1] - other_pos.y,
                                 );
                                 v.normalize();
                                 v.multiply(coeff);
@@ -684,8 +694,15 @@ impl ClassicWorld {
     /// many pooled `NativeSession`s can share a single read-only `Arc<CompiledMap>`.
     pub fn compile_map(physics: &NativeMapPhysics) -> Arc<CompiledMap> {
         let mut tmp = Self::new();
-        tmp.fill_shapes_cache(physics);
+        tmp.fill_shapes_cache(
+            &physics.shapes,
+            &physics.fixtures,
+            &physics.bodies,
+            &physics.joints,
+            &physics.ss,
+        );
         Arc::new(CompiledMap {
+            id: NEXT_COMPILED_MAP_ID.fetch_add(1, Ordering::Relaxed),
             shapes: tmp.world.shapes,
             shape_ids: tmp.scratch.shape_ids,
             compiled_bodies: tmp.scratch.compiled_bodies,
@@ -734,13 +751,20 @@ impl ClassicWorld {
         self.scratch.shapes_populated = true;
     }
 
-    fn fill_shapes_cache(&mut self, physics: &NativeMapPhysics) {
+    fn fill_shapes_cache(
+        &mut self,
+        shapes: &[Option<NativeShape>],
+        fixtures: &[Option<crate::map_state::NativeFixture>],
+        bodies: &[Option<NativeBody>],
+        joints: &[Option<NativeJoint>],
+        ss: &[(usize, f64)],
+    ) {
         let mut has_shrink = false;
         self.scratch.shape_ids.clear();
-        self.scratch.shape_ids.reserve(physics.shapes.len());
+        self.scratch.shape_ids.reserve(shapes.len());
         self.world.shapes.clear();
-        self.world.shapes.reserve(physics.shapes.len());
-        for (idx, maybe_shape) in physics.shapes.iter().enumerate() {
+        self.world.shapes.reserve(shapes.len());
+        for (idx, maybe_shape) in shapes.iter().enumerate() {
             let Some(shape) = maybe_shape else {
                 self.scratch.shape_ids.push(NULL_IDX);
                 continue;
@@ -750,7 +774,7 @@ impl ClassicWorld {
             }
             match shape {
                 NativeShape::Box(b) => {
-                    let hw = Self::shape_extent(shape, idx, &physics.ss).unwrap() * 0.5;
+                    let hw = Self::shape_extent(shape, idx, ss).unwrap() * 0.5;
                     let hh = b.h * 0.5;
                     let cos = safe_cos(b.a);
                     let sin = safe_sin(b.a);
@@ -767,7 +791,7 @@ impl ClassicWorld {
                     self.scratch.shape_ids.push(id);
                 }
                 NativeShape::Circle(c) => {
-                    let r = Self::shape_extent(shape, idx, &physics.ss).unwrap();
+                    let r = Self::shape_extent(shape, idx, ss).unwrap();
                     let mut circle = CircleShape::new(r);
                     circle.set_local_position(Vec2::new(c.c[0], c.c[1]));
                     let id = self.world.push_shape(Shape::Circle(circle));
@@ -845,12 +869,12 @@ impl ClassicWorld {
         self.scratch.shapes_populated = true;
 
         // Precompute non-gear and prismatic joint flags once per map in O(joints).
-        let body_count = physics.bodies.len();
+        let body_count = bodies.len();
         self.scratch.body_has_non_gear_joint.clear();
         self.scratch.body_has_non_gear_joint.resize(body_count, false);
         self.scratch.body_has_prismatic.clear();
         self.scratch.body_has_prismatic.resize(body_count, false);
-        for j in physics.joints.iter().flatten() {
+        for j in joints.iter().flatten() {
             if matches!(j, NativeJoint::Gear { .. }) {
                 continue;
             }
@@ -879,9 +903,9 @@ impl ClassicWorld {
         self.scratch.compiled_bodies.clear();
         self.scratch.compiled_fixtures.clear();
         let mut md = bonk_box2d::collision::MassData::default();
-        for (idx, maybe_body) in physics.bodies.iter().enumerate() {
+        for (idx, maybe_body) in bodies.iter().enumerate() {
             let Some(body_state) = maybe_body else { continue };
-            let b_type = Self::resolved_body_type(body_state, physics);
+            let b_type = Self::resolved_body_type(body_state, fixtures);
             let has_non_gear_joint = self.scratch.body_has_non_gear_joint[idx];
             let category_bits: u16 = if (0..=14).contains(&body_state.s.f_c) {
                 (1u16 << body_state.s.f_c) << 1
@@ -911,11 +935,11 @@ impl ClassicWorld {
 
             let fx_start = self.scratch.compiled_fixtures.len();
             for &fx_idx in &body_state.fx {
-                let Some(Some(fx_state)) = physics.fixtures.get(fx_idx) else { continue };
+                let Some(Some(fx_state)) = fixtures.get(fx_idx) else { continue };
                 if fx_state.np {
                     continue;
                 }
-                if let Some(Some(NativeShape::Chain(_))) = physics.shapes.get(fx_state.sh) {
+                if let Some(Some(NativeShape::Chain(_))) = shapes.get(fx_state.sh) {
                     continue;
                 }
                 let Some(&shape_id) = self.scratch.shape_ids.get(fx_state.sh) else { continue };
@@ -1070,29 +1094,143 @@ impl ClassicWorld {
         force_shape_rebuild: bool,
         shared_map: Option<&Arc<CompiledMap>>,
     ) {
+        let NativeMapPhysics {
+            ftu,
+            ppm,
+            shapes,
+            fixtures,
+            bodies,
+            joints,
+            bro: _,
+            ss,
+        } = physics;
+        self.step_in_place_core(
+            *ppm,
+            shapes,
+            fixtures,
+            bodies,
+            None,
+            ftu,
+            ss,
+            joints,
+            discs,
+            actions,
+            projectiles,
+            cap_zones,
+            teams,
+            balances,
+            options,
+            out_deaths,
+            force_shape_rebuild,
+            shared_map,
+        );
+        // Extract map body poses back into `physics.bodies` for the non-split path.
+        for (idx, &handle) in self.scratch.body_handles.iter().enumerate() {
+            if handle == NULL_IDX {
+                continue;
+            }
+            if let Some(Some(out_b)) = bodies.get_mut(idx) {
+                let b = &self.world.bodies[handle as usize];
+                let p = b.get_position();
+                out_b.p = [p.x, p.y];
+                out_b.a = b.get_angle();
+                out_b.av = b.angular_velocity;
+                out_b.lv = [b.linear_velocity.x, b.linear_velocity.y];
+            }
+        }
+    }
+
+    /// Same as `step_in_place_raw_shared`, but reads immutable geometry from a shared
+    /// `&NativeMapPhysics` (e.g. `Arc<DynamicArena>`) and mutates only the compact per-env
+    /// `MapRuntimeState` (`ftu`, body kinematics, shrinking extents, optional joints).
+    #[allow(clippy::too_many_arguments)]
+    pub fn step_in_place_raw_split(
+        &mut self,
+        base: &NativeMapPhysics,
+        runtime: &mut MapRuntimeState,
+        discs: &mut Vec<PhysicsDisc>,
+        actions: &[u8],
+        projectiles: &mut Vec<Option<PhysicsProjectile>>,
+        cap_zones: &mut Vec<CapZoneState>,
+        teams: &[i32],
+        balances: &[f64],
+        options: &ClassicWorldOptions,
+        out_deaths: &mut Vec<ClassicDeath>,
+        force_shape_rebuild: bool,
+        shared_map: Option<&Arc<CompiledMap>>,
+    ) {
+        let mut empty_joints: [Option<NativeJoint>; 0] = [];
+        let joints_mut: &mut [Option<NativeJoint>] = match runtime.joints.as_mut() {
+            Some(j) => j.as_mut_slice(),
+            None => &mut empty_joints,
+        };
+        self.step_in_place_core(
+            base.ppm,
+            &base.shapes,
+            &base.fixtures,
+            &base.bodies,
+            Some(&mut runtime.bodies),
+            &mut runtime.ftu,
+            &mut runtime.ss,
+            joints_mut,
+            discs,
+            actions,
+            projectiles,
+            cap_zones,
+            teams,
+            balances,
+            options,
+            out_deaths,
+            force_shape_rebuild,
+            shared_map,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn step_in_place_core(
+        &mut self,
+        ppm: f64,
+        shapes: &[Option<NativeShape>],
+        fixtures: &[Option<crate::map_state::NativeFixture>],
+        bodies: &[Option<NativeBody>],
+        mut body_states: Option<&mut [BodyRuntimeState]>,
+        ftu_mut: &mut Option<i32>,
+        ss_mut: &mut Vec<(usize, f64)>,
+        joints_mut: &mut [Option<NativeJoint>],
+        discs: &mut Vec<PhysicsDisc>,
+        actions: &[u8],
+        projectiles: &mut Vec<Option<PhysicsProjectile>>,
+        cap_zones: &mut Vec<CapZoneState>,
+        teams: &[i32],
+        balances: &[f64],
+        options: &ClassicWorldOptions,
+        out_deaths: &mut Vec<ClassicDeath>,
+        force_shape_rebuild: bool,
+        shared_map: Option<&Arc<CompiledMap>>,
+    ) {
         self.scratch.broken_joints.clear();
-        let entry_ftu = physics.ftu;
+        let entry_ftu = *ftu_mut;
         let simulate = entry_ftu.map(|v| v == -1).unwrap_or(true);
         let apply_cf = entry_ftu == Some(-1);
 
-        // Compute shrinking shapes into reusable scratch before updating `physics.ss`.
+        // Compute shrinking shapes into reusable scratch before updating `ss_mut`.
         self.scratch.next_ss.clear();
         let mut has_radial_fz = false;
         let mut has_active_fz = false;
         if let Some(ftu) = entry_ftu {
             if ftu <= 1 {
-                for (idx, maybe_shape) in physics.shapes.iter().enumerate() {
+                for (idx, maybe_shape) in shapes.iter().enumerate() {
                     let Some(shape) = maybe_shape else { continue };
                     if !shape.sk() {
                         continue;
                     }
                     match shape {
                         NativeShape::Box(_) => {
-                            let cur = Self::shape_extent(shape, idx, &physics.ss).unwrap();
+                            let cur = Self::shape_extent(shape, idx, ss_mut).unwrap();
                             self.scratch.next_ss.push((idx, (cur - 0.03).max(1.0)));
                         }
                         NativeShape::Circle(_) => {
-                            let cur = Self::shape_extent(shape, idx, &physics.ss).unwrap();
+                            let cur = Self::shape_extent(shape, idx, ss_mut).unwrap();
                             self.scratch.next_ss.push((idx, (cur - 0.015).max(0.5)));
                         }
                         _ => {}
@@ -1100,7 +1238,7 @@ impl ClassicWorld {
                 }
             }
         }
-        for b in physics.bodies.iter().flatten() {
+        for b in bodies.iter().flatten() {
             if b.fz.on {
                 has_active_fz = true;
                 if b.fz.t == 2 || b.fz.t == 3 {
@@ -1171,10 +1309,9 @@ impl ClassicWorld {
         // and cached entity shapes (unit disc, VTOL wings, arrow box).
         let use_shared = match shared_map {
             Some(map) if !force_shape_rebuild && !map.shapes_has_shrink => {
-                let ptr = Arc::as_ptr(map) as usize;
-                if self.scratch.cached_shared_map != ptr || !self.scratch.shapes_populated {
+                if self.scratch.cached_shared_map != map.id || !self.scratch.shapes_populated {
                     self.load_compiled_map(map);
-                    self.scratch.cached_shared_map = ptr;
+                    self.scratch.cached_shared_map = map.id;
                 }
                 true
             }
@@ -1194,7 +1331,7 @@ impl ClassicWorld {
             .reset_keeping_shapes(Vec2::new(0.0, 20.0), keep_shapes);
         if needs_shape_rebuild {
             self.scratch.cached_shared_map = 0;
-            self.fill_shapes_cache(physics);
+            self.fill_shapes_cache(shapes, fixtures, bodies, joints_mut, ss_mut);
         }
         self.world.warm_starting = false;
         let ground = self.world.create_body(&BodyDef {
@@ -1204,11 +1341,11 @@ impl ClassicWorld {
         });
 
         self.scratch.body_handles.clear();
-        self.scratch.body_handles.resize(physics.bodies.len(), NULL_IDX);
+        self.scratch.body_handles.resize(bodies.len(), NULL_IDX);
         self.scratch.fx_handles.clear();
-        self.scratch.fx_handles.resize(physics.fixtures.len(), NULL_IDX);
+        self.scratch.fx_handles.resize(fixtures.len(), NULL_IDX);
         self.scratch.joint_handles.clear();
-        self.scratch.joint_handles.resize(physics.joints.len(), NULL_IDX);
+        self.scratch.joint_handles.resize(joints_mut.len(), NULL_IDX);
 
         self.scratch.disc_handles.clear();
         self.scratch.disc_handles.resize(id_len, NULL_IDX);
@@ -1441,14 +1578,18 @@ impl ClassicWorld {
                     if cb.fx_len <= best_fx_len {
                         continue;
                     }
-                    let Some(bs) = physics.bodies[cb.idx].as_ref() else { continue };
+                    let Some(bs_base) = bodies[cb.idx].as_ref() else { continue };
+                    let (bp, ba, bav) = match body_states.as_deref().and_then(|s| s.get(cb.idx)) {
+                        Some(st) => (st.p, st.a, st.av),
+                        None => (bs_base.p, bs_base.a, bs_base.av),
+                    };
                     let is_static_cached = cb.body_type == BodyType::Static
-                        && bs.p[0] == cb.cached_pos[0]
-                        && bs.p[1] == cb.cached_pos[1]
-                        && bs.a == cb.cached_angle;
+                        && bp[0] == cb.cached_pos[0]
+                        && bp[1] == cb.cached_pos[1]
+                        && ba == cb.cached_angle;
                     let is_rot_locked_zero = (cb.fixed_rotation || cb.has_prismatic)
-                        && bs.a.abs() < 1e-6
-                        && bs.av.abs() < 1e-4;
+                        && ba.abs() < 1e-6
+                        && bav.abs() < 1e-4;
                     if is_static_cached || is_rot_locked_zero {
                         best_fx_len = cb.fx_len;
                         best_cb_i = cb_i;
@@ -1456,7 +1597,11 @@ impl ClassicWorld {
                 }
                 if best_cb_i != usize::MAX {
                     let dom_cb = self.scratch.compiled_bodies[best_cb_i];
-                    let dom_bs = physics.bodies[dom_cb.idx].as_ref().unwrap();
+                    let dom_base = bodies[dom_cb.idx].as_ref().unwrap();
+                    let (dom_p, dom_a, dom_lv) = match body_states.as_deref().and_then(|s| s.get(dom_cb.idx)) {
+                        Some(st) => (st.p, st.a, st.lv),
+                        None => (dom_base.p, dom_base.a, dom_base.lv),
+                    };
                     let dom_is_static = dom_cb.body_type == BodyType::Static;
                     let dt = 1.0 / (options.delta_ms * options.step_scale as f64);
                     // Tight directional velocity-aware swept padding (capped at Box2D MAX_TRANSLATION = 2.0).
@@ -1471,16 +1616,16 @@ impl ClassicWorld {
                     let (dom_px0, dom_px1) = if dom_is_static {
                         (0.12, 0.12)
                     } else {
-                        vel_pad(dom_bs.lv[0], 0.25)
+                        vel_pad(dom_lv[0], 0.25)
                     };
                     let (dom_py0, dom_py1) = if dom_is_static {
                         (0.12, 0.12)
                     } else {
-                        vel_pad(dom_bs.lv[1], 0.25)
+                        vel_pad(dom_lv[1], 0.25)
                     };
-                    let dom_use_cached = dom_bs.p[0] == dom_cb.cached_pos[0]
-                        && dom_bs.p[1] == dom_cb.cached_pos[1]
-                        && dom_bs.a == dom_cb.cached_angle;
+                    let dom_use_cached = dom_p[0] == dom_cb.cached_pos[0]
+                        && dom_p[1] == dom_cb.cached_pos[1]
+                        && dom_a == dom_cb.cached_angle;
 
                     self.scratch.cull_targets.clear();
                     // Add all alive discs with directional velocity-aware swept + jump-ray padding.
@@ -1521,19 +1666,27 @@ impl ClassicWorld {
                         if !collides_dom && !collides_disc {
                             continue;
                         }
-                        let Some(bs) = physics.bodies[cb.idx].as_ref() else { continue };
+                        let Some(bs_base) = bodies[cb.idx].as_ref() else { continue };
+                        let (bp, ba, blv, bav) = match body_states.as_deref().and_then(|s| s.get(cb.idx)) {
+                            Some(st) => (st.p, st.a, st.lv, st.av),
+                            None => (bs_base.p, bs_base.a, bs_base.lv, bs_base.av),
+                        };
                         let cb_is_static = cb.body_type == BodyType::Static;
+                        if !cb_is_static && !cb.fixed_rotation && bav.abs() >= 1e-4 {
+                            all_targets_ok = false;
+                            break;
+                        }
                         let (px0, px1, py0, py1) = if cb_is_static {
                             (0.12, 0.12, 0.12, 0.12)
                         } else {
-                            let (x0, x1) = vel_pad(bs.lv[0], 0.28);
-                            let (y0, y1) = vel_pad(bs.lv[1], 0.28);
+                            let (x0, x1) = vel_pad(blv[0], 0.28);
+                            let (y0, y1) = vel_pad(blv[1], 0.28);
                             (x0, x1, y0, y1)
                         };
-                        let is_cached = bs.p[0] == cb.cached_pos[0]
-                            && bs.p[1] == cb.cached_pos[1]
-                            && bs.a == cb.cached_angle;
-                        let is_zero_a = bs.a.abs() < 1e-6;
+                        let is_cached = bp[0] == cb.cached_pos[0]
+                            && bp[1] == cb.cached_pos[1]
+                            && ba == cb.cached_angle;
+                        let is_zero_a = ba.abs() < 1e-6;
                         if !is_cached && !is_zero_a {
                             all_targets_ok = false;
                             break;
@@ -1543,8 +1696,8 @@ impl ClassicWorld {
                             let faabb = if is_cached {
                                 cf.cached_aabb
                             } else {
-                                let px = bs.p[0];
-                                let py = bs.p[1];
+                                let px = bp[0];
+                                let py = bp[1];
                                 let r = cf.shape_radius;
                                 AABB::new(
                                     Vec2::new(
@@ -1583,8 +1736,8 @@ impl ClassicWorld {
                             let faabb = if dom_use_cached {
                                 cf.cached_aabb
                             } else {
-                                let px = dom_bs.p[0];
-                                let py = dom_bs.p[1];
+                                let px = dom_p[0];
+                                let py = dom_p[1];
                                 let r = cf.shape_radius;
                                 AABB::new(
                                     Vec2::new(
@@ -1629,15 +1782,15 @@ impl ClassicWorld {
                                 self.scratch.cull_kept_fx.push(cf_i);
                             }
                         }
-                        // If any target hit 1 dom fixture AND also overlaps another non-dom target
-                        // (on a different body, not static-static), abort to preserve exact DFS contact-list ordering.
-                        if !options.rl_fast_cull && !abort && !self.scratch.cull_kept_fx.is_empty() {
+                        // Removing culled `dom` fixtures alters `b2DynamicTree` topology, which can
+                        // permute DFS contact-list order for any target with >= 2 total overlapping
+                        // fixtures (dom hits + other non-dom fixtures on different bodies, excluding
+                        // static-static). Abort whenever any target could experience >= 2 contacts.
+                        if !options.rl_fast_cull && !abort {
                             for (ti, &hits) in self.scratch.cull_target_hits.iter().enumerate() {
-                                if hits == 0 {
-                                    continue;
-                                }
                                 let (taabb, tcat, tmask, _, t_body, t_static) =
                                     self.scratch.cull_targets[ti];
+                                let mut total = hits;
                                 for (tj, &(ref oaabb, ocat, omask, _, o_body, o_static)) in
                                     self.scratch.cull_targets.iter().enumerate()
                                 {
@@ -1648,8 +1801,11 @@ impl ClassicWorld {
                                         && (omask & tcat) != 0
                                         && taabb.test_overlap(oaabb)
                                     {
-                                        abort = true;
-                                        break;
+                                        total += 1;
+                                        if total >= 2 {
+                                            abort = true;
+                                            break;
+                                        }
                                     }
                                 }
                                 if abort {
@@ -1668,13 +1824,17 @@ impl ClassicWorld {
         for cb_i in 0..self.scratch.compiled_bodies.len() {
             let cb = self.scratch.compiled_bodies[cb_i];
             let idx = cb.idx;
-            let Some(body_state) = physics.bodies[idx].as_ref() else { continue };
+            let Some(body_state) = bodies[idx].as_ref() else { continue };
+            let (bp, ba, blv, bav) = match body_states.as_deref().and_then(|s| s.get(idx)) {
+                Some(st) => (st.p, st.a, st.lv, st.av),
+                None => (body_state.p, body_state.a, body_state.lv, body_state.av),
+            };
             let b_id = self.world.create_body(&BodyDef {
                 body_type: cb.body_type,
-                position: Vec2::new(body_state.p[0], body_state.p[1]),
-                angle: body_state.a,
-                linear_velocity: Vec2::new(body_state.lv[0], body_state.lv[1]),
-                angular_velocity: body_state.av,
+                position: Vec2::new(bp[0], bp[1]),
+                angle: ba,
+                linear_velocity: Vec2::new(blv[0], blv[1]),
+                angular_velocity: bav,
                 linear_damping: body_state.s.ld,
                 angular_damping: body_state.s.ad,
                 fixed_rotation: cb.fixed_rotation,
@@ -1690,10 +1850,10 @@ impl ClassicWorld {
                 mask_bits: cb.mask_bits,
                 group_index: 0,
             };
-            let use_cached_aabb = body_state.p[0] == cb.cached_pos[0]
-                && body_state.p[1] == cb.cached_pos[1]
-                && body_state.a == cb.cached_angle;
-            let axis_aligned_zero = body_state.a == 0.0;
+            let use_cached_aabb = bp[0] == cb.cached_pos[0]
+                && bp[1] == cb.cached_pos[1]
+                && ba == cb.cached_angle;
+            let axis_aligned_zero = ba == 0.0;
             let track_move = !(cb.skip_broadphase_move && no_projectiles);
 
             if cb_i == cull_dom_cb_i {
@@ -1714,8 +1874,8 @@ impl ClassicWorld {
                             track_move,
                         )
                     } else if axis_aligned_zero {
-                        let px = body_state.p[0];
-                        let py = body_state.p[1];
+                        let px = bp[0];
+                        let py = bp[1];
                         let r = cf.shape_radius;
                         let aabb = AABB::new(
                             Vec2::new(
@@ -1771,8 +1931,8 @@ impl ClassicWorld {
                         )
                     } else if axis_aligned_zero {
                         // Exact IEEE-754 order for identity rotation: (pos + min_v) - radius.
-                        let px = body_state.p[0];
-                        let py = body_state.p[1];
+                        let px = bp[0];
+                        let py = bp[1];
                         let r = cf.shape_radius;
                         let aabb = AABB::new(
                             Vec2::new(
@@ -1818,7 +1978,7 @@ impl ClassicWorld {
             );
             self.world.bodies[b_id as usize]
                 .linear_velocity
-                .set(body_state.lv[0], body_state.lv[1]);
+                .set(blv[0], blv[1]);
 
             if apply_cf {
                 let cf = body_state.cf;
@@ -1837,17 +1997,17 @@ impl ClassicWorld {
         }
 
         // 3. Build joints (non-gear, then gear).
-        if !physics.joints.is_empty() {
-            for idx in 0..physics.joints.len() {
-                let Some(joint) = physics.joints[idx].as_ref() else { continue };
+        if !joints_mut.is_empty() {
+            for idx in 0..joints_mut.len() {
+                let Some(joint) = joints_mut[idx].as_ref() else { continue };
                 if matches!(joint, NativeJoint::Gear { .. }) {
                     continue;
                 }
                 let handle = self.create_map_joint_raw(joint, ground);
                 self.scratch.joint_handles[idx] = handle;
             }
-            for idx in 0..physics.joints.len() {
-                let Some(NativeJoint::Gear { ja, jb, r }) = physics.joints[idx].as_ref() else { continue };
+            for idx in 0..joints_mut.len() {
+                let Some(NativeJoint::Gear { ja, jb, r }) = joints_mut[idx].as_ref() else { continue };
                 let h1 = self.scratch.joint_handles.get(*ja).copied().unwrap_or(NULL_IDX);
                 let h2 = self.scratch.joint_handles.get(*jb).copied().unwrap_or(NULL_IDX);
                 if h1 == NULL_IDX || h2 == NULL_IDX {
@@ -2046,7 +2206,7 @@ impl ClassicWorld {
                         if body_kind(body_tag) != KIND_PHYS {
                             return -1.0;
                         }
-                        if let Some(Some(pb)) = physics.bodies.get(body_id(body_tag)) {
+                        if let Some(Some(pb)) = bodies.get(body_id(body_tag)) {
                             if pb.fz.on {
                                 return -1.0;
                             }
@@ -2087,7 +2247,7 @@ impl ClassicWorld {
                         {
                             return true;
                         }
-                        if let Some(Some(pb)) = physics.bodies.get(body_id(b_tag)) {
+                        if let Some(Some(pb)) = bodies.get(body_id(b_tag)) {
                             if pb.fz.on {
                                 return true;
                             }
@@ -2196,7 +2356,8 @@ impl ClassicWorld {
                 self.scratch.pending_forces.clear();
                 let mut listener = FastStepListener {
                     options,
-                    physics,
+                    physics_bodies: bodies,
+                    body_states: body_states.as_deref(),
                     cap_zones,
                     disc_teams: &self.scratch.disc_teams,
                     disc_lhid: &mut self.scratch.disc_lhid,
@@ -2221,12 +2382,12 @@ impl ClassicWorld {
         }
 
         // Apply ftu & shrinking shapes in-place.
-        if let Some(ftu) = physics.ftu.as_mut() {
+        if let Some(ftu) = ftu_mut.as_mut() {
             if *ftu > -1 {
                 *ftu -= 1;
             }
         }
-        std::mem::swap(&mut physics.ss, &mut self.scratch.next_ss);
+        std::mem::swap(ss_mut, &mut self.scratch.next_ss);
 
         // Apply recorded lhid updates.
         for d in discs.iter_mut() {
@@ -2237,29 +2398,31 @@ impl ClassicWorld {
         }
 
         // 9. Extract map body poses in-place.
-        for (idx, &handle) in self.scratch.body_handles.iter().enumerate() {
-            if handle == NULL_IDX {
-                continue;
-            }
-            if let Some(Some(out_b)) = physics.bodies.get_mut(idx) {
-                let b = &self.world.bodies[handle as usize];
-                let p = b.get_position();
-                out_b.p = [p.x, p.y];
-                out_b.a = b.get_angle();
-                out_b.av = b.angular_velocity;
-                out_b.lv = [b.linear_velocity.x, b.linear_velocity.y];
+        if let Some(states) = body_states.as_deref_mut() {
+            for (idx, &handle) in self.scratch.body_handles.iter().enumerate() {
+                if handle == NULL_IDX {
+                    continue;
+                }
+                if let Some(out_b) = states.get_mut(idx) {
+                    let b = &self.world.bodies[handle as usize];
+                    let p = b.get_position();
+                    out_b.p = [p.x, p.y];
+                    out_b.a = b.get_angle();
+                    out_b.av = b.angular_velocity;
+                    out_b.lv = [b.linear_velocity.x, b.linear_velocity.y];
+                }
             }
         }
 
         // Joint motor writeback & breaking force checks.
-        if !physics.joints.is_empty() {
+        if !joints_mut.is_empty() {
             self.scratch.broken_joints.clear();
-            for idx in 0..physics.joints.len() {
+            for idx in 0..joints_mut.len() {
                 let handle = self.scratch.joint_handles[idx];
                 if handle == NULL_IDX {
                     continue;
                 }
-                let Some(Some(out_j)) = physics.joints.get_mut(idx) else { continue };
+                let Some(Some(out_j)) = joints_mut.get_mut(idx) else { continue };
                 if matches!(out_j, NativeJoint::Gear { .. }) {
                     continue;
                 }
@@ -2271,7 +2434,7 @@ impl ClassicWorld {
                             d.ms = pj.motor_speed;
                         }
                         if d.common.bf > 0.0 && j_ref.get_reaction_force(1.0 / options.delta_ms).length() > d.common.bf {
-                            physics.joints[idx] = None;
+                            joints_mut[idx] = None;
                             self.scratch.broken_joints.push(idx);
                         }
                     }
@@ -2280,25 +2443,25 @@ impl ClassicWorld {
                             *pms = pj.motor_speed;
                         }
                         if d.bf > 0.0 && j_ref.get_reaction_force(1.0 / options.delta_ms).length() > d.bf {
-                            physics.joints[idx] = None;
+                            joints_mut[idx] = None;
                             self.scratch.broken_joints.push(idx);
                         }
                     }
                     NativeJoint::Revolute { d, .. } => {
                         if d.common.bf > 0.0 && j_ref.get_reaction_force(1.0 / options.delta_ms).length() > d.common.bf {
-                            physics.joints[idx] = None;
+                            joints_mut[idx] = None;
                             self.scratch.broken_joints.push(idx);
                         }
                     }
                     NativeJoint::Distance { d, .. } => {
                         if d.common.bf > 0.0 && j_ref.get_reaction_force(1.0 / options.delta_ms).length() > d.common.bf {
-                            physics.joints[idx] = None;
+                            joints_mut[idx] = None;
                             self.scratch.broken_joints.push(idx);
                         }
                     }
                     NativeJoint::LinearSpring { d, .. } => {
                         if d.bf > 0.0 && j_ref.get_reaction_force(1.0 / options.delta_ms).length() > d.bf {
-                            physics.joints[idx] = None;
+                            joints_mut[idx] = None;
                             self.scratch.broken_joints.push(idx);
                         }
                     }
@@ -2306,7 +2469,7 @@ impl ClassicWorld {
                 }
             }
             for &broken in &self.scratch.broken_joints {
-                for j in physics.joints.iter_mut() {
+                for j in joints_mut.iter_mut() {
                     if let Some(NativeJoint::Gear { ja, jb, .. }) = j {
                         if *ja == broken || *jb == broken {
                             *j = None;
@@ -2315,7 +2478,7 @@ impl ClassicWorld {
                 }
             }
             if !self.scratch.broken_joints.is_empty() {
-                self.refresh_joint_fixed_rotation(physics);
+                self.refresh_joint_fixed_rotation(bodies, joints_mut);
             }
         }
 
@@ -2418,10 +2581,10 @@ impl ClassicWorld {
             }
         }
 
-        let centre_x = 365.0 / physics.ppm;
-        let centre_y = 250.0 / physics.ppm;
-        let floor = 500.0 / physics.ppm;
-        let radial_limit = 850.0 / physics.ppm;
+        let centre_x = 365.0 / ppm;
+        let centre_y = 250.0 / ppm;
+        let floor = 500.0 / ppm;
+        let radial_limit = 850.0 / ppm;
         for &idx in &self.scratch.sorted_indices {
             let d_id = discs[idx].id;
             let b_id = self.scratch.disc_handles[d_id];
@@ -2715,11 +2878,15 @@ impl ClassicWorld {
         Some(extent)
     }
 
-    fn refresh_joint_fixed_rotation(&mut self, physics: &NativeMapPhysics) {
-        let body_count = physics.bodies.len();
+    fn refresh_joint_fixed_rotation(
+        &mut self,
+        bodies: &[Option<NativeBody>],
+        joints: &[Option<NativeJoint>],
+    ) {
+        let body_count = bodies.len();
         self.scratch.body_has_non_gear_joint.clear();
         self.scratch.body_has_non_gear_joint.resize(body_count, false);
-        for j in physics.joints.iter().flatten() {
+        for j in joints.iter().flatten() {
             if matches!(j, NativeJoint::Gear { .. }) {
                 continue;
             }
@@ -2732,7 +2899,7 @@ impl ClassicWorld {
             }
         }
         for cb in &mut self.scratch.compiled_bodies {
-            if let Some(Some(body_state)) = physics.bodies.get(cb.idx) {
+            if let Some(Some(body_state)) = bodies.get(cb.idx) {
                 let has_non_gear = self
                     .scratch
                     .body_has_non_gear_joint
@@ -2744,13 +2911,15 @@ impl ClassicWorld {
         }
     }
 
-    fn resolved_body_type(body: &NativeBody, physics: &NativeMapPhysics) -> BodyType {
+    fn resolved_body_type(
+        body: &NativeBody,
+        fixtures: &[Option<crate::map_state::NativeFixture>],
+    ) -> BodyType {
         if body.s.body_type == NativeBodyType::Static {
             return BodyType::Static;
         }
         let has_phys = body.fx.iter().any(|&fi| {
-            physics
-                .fixtures
+            fixtures
                 .get(fi)
                 .and_then(|f| f.as_ref())
                 .map(|f| !f.np)

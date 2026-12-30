@@ -1159,3 +1159,188 @@ fn session_disconnect_and_join_reconnect_lifecycle() {
     }
     assert!(saw_respawn, "expected players 0, 1, and 7 to spawn on next round");
 }
+
+#[test]
+fn pooled_split_map_state_matches_step_with_events_bit_for_bit() {
+    use std::sync::Arc;
+    use bonk_core::classic_world::ClassicWorld;
+
+    let text = std::fs::read_to_string(fixture_path("session_traces.json"))
+        .expect("missing validation/rust/session_traces.json");
+    let root = parse_json(&text);
+    let scenarios = root.as_arr();
+    let mut total_steps = 0usize;
+    let mut shared_world = ClassicWorld::new();
+
+    for sc in scenarios {
+        let name = sc.req("name").as_str();
+        let opts_j = sc.req("options");
+        let arena = parse_arena(opts_j.req("arena"));
+        let players = parse_players(opts_j.req("players"));
+        let seed = opts_j.req("seed").as_u64();
+        let mut opts_a = SessionOptions::new(arena.clone(), players.clone(), seed);
+        opts_a.teams_enabled = opt_bool(opts_j, "teamsEnabled", false);
+        opts_a.rounds_to_win = opt_i32(opts_j, "roundsToWin", 3);
+        opts_a.countdown_ticks = opt_i32(opts_j, "countdownTicks", 90);
+        opts_a.mode = ClassicMode::from_code(opts_j.get("mode").map(|v| v.as_str()).unwrap_or("b"))
+            .expect("valid mode");
+        let opts_b = opts_a.clone();
+
+        let dyn_arena = Arc::new(NativeSession::resolve_arena(&arena).expect("resolve arena"));
+        let compiled = ClassicWorld::compile_map(&dyn_arena.physics);
+        let mut full = NativeSession::new(opts_a).expect("full session");
+        let mut pooled = NativeSession::new_pooled_arc(opts_b, dyn_arena, Some(compiled))
+            .expect("pooled session");
+        let max_id = players.iter().map(|p| p.id as usize).max().unwrap_or(0);
+        let mut action_buf = vec![0u8; max_id + 1];
+        let mut death_buf = Vec::new();
+
+        for s in sc.req("steps").as_arr() {
+            let tick = s.req("tick").as_usize();
+            let inputs = parse_inputs(s.req("inputs"));
+            action_buf.fill(0);
+            for (&id, &bits) in &inputs {
+                action_buf[id] = bits;
+            }
+            let was_complete = full.match_complete();
+            let full_res = full.step_with_events(&inputs).expect("full step");
+            let (p_round_ended, p_winner) = pooled
+                .step_compact_with_world(&action_buf, &mut death_buf, &mut shared_world)
+                .expect("pooled step");
+
+            assert_eq!(pooled.tick(), full_res.state.tick, "{name}:t{tick}.tick");
+            assert_eq!(
+                pooled.match_complete(),
+                full_res.state.match_complete,
+                "{name}:t{tick}.match_complete"
+            );
+            if !was_complete {
+                assert_eq!(
+                    p_round_ended,
+                    full_res.events.round_result.is_some(),
+                    "{name}:t{tick}.round_ended"
+                );
+                assert_eq!(
+                    p_winner,
+                    full_res.events.round_result.and_then(|r| r.winner),
+                    "{name}:t{tick}.winner"
+                );
+            }
+
+            let full_discs: Vec<&PhysicsDisc> = full_res.state.discs.iter().flatten().collect();
+            let pool_discs = pooled.discs_slice();
+            assert_eq!(pool_discs.len(), full_discs.len(), "{name}:t{tick}.discs.len");
+            for (fd, pd) in full_discs.iter().zip(pool_discs.iter()) {
+                assert_eq!(pd.id, fd.id, "{name}:t{tick}.disc.id");
+                assert_bits(&format!("{name}:t{tick}:d{}.x", fd.id), pd.x, fd.x);
+                assert_bits(&format!("{name}:t{tick}:d{}.y", fd.id), pd.y, fd.y);
+                assert_bits(&format!("{name}:t{tick}:d{}.xv", fd.id), pd.xv, fd.xv);
+                assert_bits(&format!("{name}:t{tick}:d{}.yv", fd.id), pd.yv, fd.yv);
+                assert_bits(&format!("{name}:t{tick}:d{}.angle", fd.id), pd.angle, fd.angle);
+                assert_bits(
+                    &format!("{name}:t{tick}:d{}.av", fd.id),
+                    pd.angular_velocity,
+                    fd.angular_velocity,
+                );
+                assert_bits(&format!("{name}:t{tick}:d{}.energy", fd.id), pd.energy, fd.energy);
+                assert_eq!(pd.ds, fd.ds, "{name}:t{tick}:d{}.ds", fd.id);
+                assert_bits(&format!("{name}:t{tick}:d{}.da", fd.id), pd.da, fd.da);
+                assert_eq!(pd.vt, fd.vt, "{name}:t{tick}:d{}.vt", fd.id);
+                assert_eq!(pd.lhid, fd.lhid, "{name}:t{tick}:d{}.lhid", fd.id);
+                assert_eq!(pd.lht, fd.lht, "{name}:t{tick}:d{}.lht", fd.id);
+                assert_eq!(pd.ni, fd.ni, "{name}:t{tick}:d{}.ni", fd.id);
+                assert_eq!(pd.swing, fd.swing, "{name}:t{tick}:d{}.swing", fd.id);
+            }
+            // Verify materialized physics snapshot matches full physics bit-for-bit on last step.
+            if tick == sc.req("steps").as_arr().len() - 1 {
+                let p_snap = pooled.state().physics;
+                assert_eq!(p_snap, full_res.state.physics, "{name}:t{tick}.physics");
+            }
+            total_steps += 1;
+        }
+        full.dispose();
+        pooled.dispose();
+    }
+    println!("  pooled_split_map_state vs step_with_events: {total_steps}/{total_steps} steps — ALL BIT-EXACT");
+}
+
+#[test]
+fn reset_in_place_matches_fresh_session_bit_for_bit() {
+    use std::sync::Arc;
+    use bonk_core::classic_world::ClassicWorld;
+
+    let text = std::fs::read_to_string(fixture_path("session_traces.json"))
+        .expect("missing validation/rust/session_traces.json");
+    let root = parse_json(&text);
+    let mut world = ClassicWorld::new();
+    let mut total_steps = 0usize;
+
+    for sc in root.as_arr() {
+        let name = sc.req("name").as_str();
+        let opts_j = sc.req("options");
+        let arena = parse_arena(opts_j.req("arena"));
+        let players = parse_players(opts_j.req("players"));
+        let seed = opts_j.req("seed").as_u64();
+        let mut opts = SessionOptions::new(arena.clone(), players.clone(), seed);
+        opts.teams_enabled = opt_bool(opts_j, "teamsEnabled", false);
+        opts.rounds_to_win = opt_i32(opts_j, "roundsToWin", 3);
+        opts.countdown_ticks = opt_i32(opts_j, "countdownTicks", 90);
+        opts.mode = ClassicMode::from_code(opts_j.get("mode").map(|v| v.as_str()).unwrap_or("b"))
+            .expect("valid mode");
+
+        let dyn_arena = Arc::new(NativeSession::resolve_arena(&arena).expect("resolve arena"));
+        let compiled = ClassicWorld::compile_map(&dyn_arena.physics);
+        let mut reused = NativeSession::new_pooled_arc(
+            opts.clone(),
+            Arc::clone(&dyn_arena),
+            Some(Arc::clone(&compiled)),
+        )
+        .expect("reused session");
+
+        let max_id = players.iter().map(|p| p.id as usize).max().unwrap_or(0);
+        let mut action_buf = vec![0u8; max_id + 1];
+        let mut death_buf = Vec::new();
+        let steps = sc.req("steps").as_arr();
+
+        // Advance through the whole trace once to dirty discs, scores, map_state, ftu/fte, etc.
+        for s in steps {
+            action_buf.fill(0);
+            for (&id, &bits) in &parse_inputs(s.req("inputs")) {
+                action_buf[id] = bits;
+            }
+            reused
+                .step_compact_with_world(&action_buf, &mut death_buf, &mut world)
+                .expect("warmup step");
+        }
+
+        // Reset in place with a new seed and verify bit-exact match against a brand-new session.
+        let new_seed = seed.wrapping_add(1337) & (u32::MAX as u64);
+        reused.reset_in_place(new_seed).expect("reset_in_place");
+        let mut fresh_opts = opts;
+        fresh_opts.seed = new_seed;
+        let mut fresh =
+            NativeSession::new_pooled_arc(fresh_opts, dyn_arena, Some(compiled)).expect("fresh");
+
+        assert_eq!(reused.state(), fresh.state(), "{name}:reset_in_place.initial_state");
+        for s in steps {
+            let tick = s.req("tick").as_usize();
+            action_buf.fill(0);
+            for (&id, &bits) in &parse_inputs(s.req("inputs")) {
+                action_buf[id] = bits;
+            }
+            let r_out = reused
+                .step_compact_with_world(&action_buf, &mut death_buf, &mut world)
+                .expect("reused step");
+            let mut fresh_deaths = Vec::new();
+            let f_out = fresh
+                .step_compact_with_world(&action_buf, &mut fresh_deaths, &mut world)
+                .expect("fresh step");
+            assert_eq!(r_out, f_out, "{name}:reset:t{tick}.outcome");
+            assert_eq!(death_buf, fresh_deaths, "{name}:reset:t{tick}.deaths");
+            assert_eq!(reused.discs_slice(), fresh.discs_slice(), "{name}:reset:t{tick}.discs");
+            total_steps += 1;
+        }
+        assert_eq!(reused.state(), fresh.state(), "{name}:reset_in_place.final_state");
+    }
+    println!("  reset_in_place vs fresh session: {total_steps}/{total_steps} steps — ALL BIT-EXACT");
+}

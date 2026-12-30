@@ -236,6 +236,111 @@ pub struct NativeMapPhysics {
     pub ss: Vec<(usize, f64)>,
 }
 
+/// Compact per-match mutable kinematics for a single map body (`48 bytes`, `Copy`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BodyRuntimeState {
+    pub p: [f64; 2],
+    pub a: f64,
+    pub lv: [f64; 2],
+    pub av: f64,
+}
+
+impl BodyRuntimeState {
+    #[inline]
+    pub fn from_body(b: &NativeBody) -> Self {
+        Self {
+            p: b.p,
+            a: b.a,
+            lv: b.lv,
+            av: b.av,
+        }
+    }
+}
+
+/// Compact per-match mutable map state used by pooled `NativeSession`s.
+///
+/// Static geometry (`shapes`, `fixtures`, fixture names, body surfaces, `bro`, `ppm`)
+/// stays inside the shared immutable `Arc<DynamicArena>`. This struct owns only the
+/// fields that can change during a match.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MapRuntimeState {
+    pub ftu: Option<i32>,
+    /// Flat per-body poses indexed identically to `NativeMapPhysics::bodies`.
+    pub bodies: Vec<BodyRuntimeState>,
+    /// Shrinking-shape extents (empty on maps with no shrinking shapes).
+    pub ss: Vec<(usize, f64)>,
+    /// Mutable joint list allocated only on maps that contain joints.
+    pub joints: Option<Vec<Option<NativeJoint>>>,
+}
+
+impl MapRuntimeState {
+    pub fn from_physics(physics: &NativeMapPhysics) -> Self {
+        let mut bodies = Vec::with_capacity(physics.bodies.len());
+        for maybe_b in &physics.bodies {
+            bodies.push(match maybe_b {
+                Some(b) => BodyRuntimeState::from_body(b),
+                None => BodyRuntimeState::default(),
+            });
+        }
+        let joints = if physics.joints.is_empty() {
+            None
+        } else {
+            Some(physics.joints.clone())
+        };
+        Self {
+            ftu: physics.ftu,
+            bodies,
+            ss: physics.ss.clone(),
+            joints,
+        }
+    }
+
+    pub fn reset_from_physics(&mut self, physics: &NativeMapPhysics) {
+        self.ftu = physics.ftu;
+        self.bodies.clear();
+        self.bodies.reserve(physics.bodies.len());
+        for maybe_b in &physics.bodies {
+            self.bodies.push(match maybe_b {
+                Some(b) => BodyRuntimeState::from_body(b),
+                None => BodyRuntimeState::default(),
+            });
+        }
+        self.ss.clear();
+        self.ss.extend_from_slice(&physics.ss);
+        if physics.joints.is_empty() {
+            self.joints = None;
+        } else {
+            match self.joints.as_mut() {
+                Some(dst) => {
+                    dst.clear();
+                    dst.extend(physics.joints.iter().cloned());
+                }
+                None => self.joints = Some(physics.joints.clone()),
+            }
+        }
+    }
+
+    /// Reconstructs a full `NativeMapPhysics` snapshot by overlaying mutable state
+    /// onto an immutable base map definition.
+    pub fn materialize(&self, base: &NativeMapPhysics) -> NativeMapPhysics {
+        let mut out = base.clone();
+        out.ftu = self.ftu;
+        out.ss = self.ss.clone();
+        for (idx, maybe_b) in out.bodies.iter_mut().enumerate() {
+            if let (Some(b), Some(st)) = (maybe_b.as_mut(), self.bodies.get(idx)) {
+                b.p = st.p;
+                b.a = st.a;
+                b.lv = st.lv;
+                b.av = st.av;
+            }
+        }
+        if let Some(ref j) = self.joints {
+            out.joints = j.clone();
+        }
+        out
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct AuthoredCapZone {
     pub i: usize,
