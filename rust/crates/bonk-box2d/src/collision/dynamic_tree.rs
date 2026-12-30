@@ -242,6 +242,7 @@ impl DynamicTree {
                         let a2 = self.nodes[c2 as usize].aabb;
                         let cn = &mut self.nodes[cur as usize];
                         cn.aabb.combine(&a1, &a2);
+                        node2_aabb = cn.aabb;
                         changed = true;
                     }
                 }

@@ -204,6 +204,55 @@ fn eval_sweep_transform(sweep: &Sweep, xf: &mut Transform, alpha: f64, rot_fixed
     }
 }
 
+/// Computes a conservative swept world AABB for `proxy` along `sweep` (`alpha in [0, 1]`).
+/// Uses exact rotated bounds when rotation is fixed, and a trig-free radial bound around
+/// the center-of-mass segment when rotating. Includes conservative FP slack.
+#[inline]
+fn swept_proxy_aabb(proxy: ShapeProxy<'_>, sweep: &Sweep, xf: &Transform, rot_fixed: bool) -> (f64, f64, f64, f64) {
+    let r = proxy.m_radius;
+    if rot_fixed {
+        let mut lmin_x = f64::INFINITY;
+        let mut lmin_y = f64::INFINITY;
+        let mut lmax_x = f64::NEG_INFINITY;
+        let mut lmax_y = f64::NEG_INFINITY;
+        for &v in proxy.vertices {
+            let rx = xf.r.col1.x * v.x + xf.r.col2.x * v.y;
+            let ry = xf.r.col1.y * v.x + xf.r.col2.y * v.y;
+            if rx < lmin_x { lmin_x = rx; }
+            if rx > lmax_x { lmax_x = rx; }
+            if ry < lmin_y { lmin_y = ry; }
+            if ry > lmax_y { lmax_y = ry; }
+        }
+        let lcx = xf.r.col1.x * sweep.local_center.x + xf.r.col2.x * sweep.local_center.y;
+        let lcy = xf.r.col1.y * sweep.local_center.x + xf.r.col2.y * sweep.local_center.y;
+        let p0x = sweep.c0.x - lcx;
+        let p0y = sweep.c0.y - lcy;
+        let p1x = sweep.c.x - lcx;
+        let p1y = sweep.c.y - lcy;
+        let min_x = p0x.min(p1x) + lmin_x - r;
+        let max_x = p0x.max(p1x) + lmax_x + r;
+        let min_y = p0y.min(p1y) + lmin_y - r;
+        let max_y = p0y.max(p1y) + lmax_y + r;
+        let pad = 1e-9 * (1.0 + max_x.abs().max(min_x.abs()).max(max_y.abs()).max(min_y.abs()));
+        (min_x - pad, min_y - pad, max_x + pad, max_y + pad)
+    } else {
+        let mut max_r_sq = 0.0f64;
+        for &v in proxy.vertices {
+            let dx = v.x - sweep.local_center.x;
+            let dy = v.y - sweep.local_center.y;
+            let d2 = dx * dx + dy * dy;
+            if d2 > max_r_sq { max_r_sq = d2; }
+        }
+        let ext = max_r_sq.sqrt() + r;
+        let min_x = sweep.c0.x.min(sweep.c.x) - ext;
+        let max_x = sweep.c0.x.max(sweep.c.x) + ext;
+        let min_y = sweep.c0.y.min(sweep.c.y) - ext;
+        let max_y = sweep.c0.y.max(sweep.c.y) + ext;
+        let pad = 1e-9 * (1.0 + max_x.abs().max(min_x.abs()).max(max_y.abs()).max(min_y.abs()));
+        (min_x - pad, min_y - pad, max_x + pad, max_y + pad)
+    }
+}
+
 /// Zero-copy TOI call borrowing shape vertices directly from `&Shape`.
 pub fn time_of_impact_ref(
     output: &mut TOIOutput,
@@ -233,6 +282,15 @@ pub fn time_of_impact_ref(
     if rot_b_fixed {
         xf_b.r.set_angle(sweep_b.a0);
     }
+    // Exact conservative swept-AABB fast-reject before running GJK/separation root finding.
+    let (ax0, ay0, ax1, ay1) = swept_proxy_aabb(proxy_a, &sweep_a, &xf_a, rot_a_fixed);
+    let (bx0, by0, bx1, by1) = swept_proxy_aabb(proxy_b, &sweep_b, &xf_b, rot_b_fixed);
+    if ax1 < bx0 || bx1 < ax0 || ay1 < by0 || by1 < ay0 {
+        output.state = TOIState::Separated;
+        output.t = 1.0;
+        return;
+    }
+
     let mut eval_xf_a = xf_a;
     let mut eval_xf_b = xf_b;
 
