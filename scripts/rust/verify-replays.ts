@@ -605,15 +605,32 @@ async function fetchReplays(cfg: ArgConfig): Promise<string[]> {
         }
       }
 
+      const fetchWithBackoff = async (url: string, label: string): Promise<Response | null> => {
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const res = await fetch(url);
+          if (res.status !== 429) return res;
+          const retryAfter = Number(res.headers.get('retry-after'));
+          const waitMs =
+            Number.isFinite(retryAfter) && retryAfter > 0
+              ? Math.min(retryAfter * 1000, 60_000)
+              : Math.min(5_000 * 2 ** attempt, 60_000);
+          console.warn(
+            `HTTP 429 for ${label}; backing off ${(waitMs / 1000).toFixed(1)}s (attempt ${attempt + 1}/5)...`,
+          );
+          await sleep(waitMs);
+        }
+        return null;
+      };
+
       const scopes = mode === 'f' ? [''] : ['&cycle=6', ''];
       let rateLimited = false;
       for (const cycleParam of scopes) {
         if (collectedCount >= cfg.perMode || rateLimited) break;
-        for (let page = 1; page <= 50 && collectedCount < cfg.perMode; page++) {
+        for (let page = 1; page <= 100 && collectedCount < cfg.perMode; page++) {
           const url = `https://replays.bonkverse.io/api/search?guests=include&mode=${mode}${cycleParam}&page=${page}`;
-          const res = await fetch(url);
-          if (res.status === 429) {
-            console.warn(`Search HTTP 429 (rate-limited) for mode=${mode} page=${page}; stopping fetch.`);
+          const res = await fetchWithBackoff(url, `search mode=${mode} page=${page}`);
+          if (!res) {
+            console.warn(`Search HTTP 429 persisted for mode=${mode} page=${page}; stopping fetch.`);
             rateLimited = true;
             break;
           }
@@ -639,9 +656,12 @@ async function fetchReplays(cfg: ArgConfig): Promise<string[]> {
               collectedCount++;
               continue;
             }
-            const rres = await fetch(`https://replays.bonkverse.io/api/replay/${it.id}?cycle=${resolvedCycle}`);
-            if (rres.status === 429) {
-              console.warn(`Replay HTTP 429 (rate-limited) for ${mode}/${resolvedCycle}/${it.id}; stopping fetch.`);
+            const rres = await fetchWithBackoff(
+              `https://replays.bonkverse.io/api/replay/${it.id}?cycle=${resolvedCycle}`,
+              `replay ${mode}/${resolvedCycle}/${it.id}`,
+            );
+            if (!rres) {
+              console.warn(`Replay HTTP 429 persisted for ${mode}/${resolvedCycle}/${it.id}; stopping fetch.`);
               rateLimited = true;
               break;
             }
@@ -652,9 +672,10 @@ async function fetchReplays(cfg: ArgConfig): Promise<string[]> {
             } else {
               console.warn(`Replay fetch failed ${mode}/${resolvedCycle}/${it.id}: HTTP ${rres.status}`);
             }
-            await sleep(120);
+            await sleep(200);
           }
           if (rateLimited || items.length < (data.pageSize ?? 20)) break;
+          await sleep(250);
         }
       }
       console.log(`  mode=${mode}: ${collectedCount} replays (${seenMaps.size} unique keys)`);
