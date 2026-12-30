@@ -17,7 +17,8 @@ use crate::collision::{DynamicTreeBroadPhase, MassData};
 use crate::math::{b2_clamp, dot_vv, Vec2};
 use crate::settings::{
     ANGULAR_SLEEP_TOLERANCE, CONTACT_BAUMGARTE, LINEAR_SLEEP_TOLERANCE, MAX_ROTATION,
-    MAX_ROTATION_SQUARED, MAX_TOI_CONTACTS_PER_ISLAND, MAX_TRANSLATION, MAX_TRANSLATION_SQUARED,
+    MAX_ROTATION_SQUARED, MAX_TOI_CONTACTS_PER_ISLAND, MAX_TOI_JOINTS_PER_ISLAND, MAX_TRANSLATION,
+    MAX_TRANSLATION_SQUARED,
     NULL_IDX, TIME_TO_SLEEP,
 };
 
@@ -1248,6 +1249,10 @@ impl World {
                         let je = &self.joint_edges[je_id as usize];
                         (je.other, je.joint, je.next)
                     };
+                    if self.island_joints.len() == MAX_TOI_JOINTS_PER_ISLAND {
+                        je_id = next_je;
+                        continue;
+                    }
                     if !self.joints[j_id as usize].island_flag && self.bodies[other as usize].is_active() {
                         self.island_joints.push(j_id);
                         self.joints[j_id as usize].island_flag = true;
