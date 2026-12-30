@@ -3,8 +3,31 @@
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
+
+/// Upper bound on envs per Rayon work-stealing task so straggler bursts of heavy
+/// non-culled ticks cannot stall the whole frame past the 33.33 ms (30 Hz) budget.
+const WORK_STEAL_MAX_LEN: usize = 64;
+
+thread_local! {
+    /// Persistent per-worker `ClassicWorld` kept warm across ticks to eliminate
+    /// repeated `ClassicWorld::new()` allocations and cold `CompiledMap` reloads.
+    static WORKER_WORLD: RefCell<ClassicWorld> = RefCell::new(ClassicWorld::new());
+}
+
+#[inline]
+fn with_worker_world<R>(f: impl FnOnce(&mut ClassicWorld) -> R) -> R {
+    WORKER_WORLD.with(|cell| {
+        if let Ok(mut world) = cell.try_borrow_mut() {
+            f(&mut world)
+        } else {
+            let mut fallback = ClassicWorld::new();
+            f(&mut fallback)
+        }
+    })
+}
 
 use bonk_core::arena_json;
 
@@ -155,13 +178,9 @@ fn build_session(
 fn step_one_env(
     slot: &mut EnvSlot,
     worker_world: &mut ClassicWorld,
-    maps: &[SharedMap],
     actions_row: &[u8],
     max_players: usize,
-    mode: ClassicMode,
     teams_enabled: bool,
-    rounds_to_win: i32,
-    countdown_ticks: i32,
     auto_reset: bool,
     obs_row: &mut [f32],
     rew_row: &mut [f32],
@@ -207,18 +226,10 @@ fn step_one_env(
         let next_seed = slot.seed.wrapping_add(1) & (u32::MAX as u64);
         slot.seed = next_seed;
         slot.ticks = 0;
-        let arena = &maps[slot.map_index];
-        let fresh = build_session(
-            arena,
-            max_players,
-            mode,
-            teams_enabled,
-            rounds_to_win,
-            countdown_ticks,
-            next_seed,
-        )?;
-        write_discs_obs(fresh.discs_slice(), max_players, obs_row, alive_row);
-        slot.session = Some(fresh);
+        session
+            .reset_in_place(next_seed)
+            .map_err(|e| e.to_string())?;
+        write_discs_obs(session.discs_slice(), max_players, obs_row, alive_row);
     } else {
         write_discs_obs(session.discs_slice(), max_players, obs_row, alive_row);
     }
@@ -416,6 +427,22 @@ impl BonkVecEnv {
                 .as_ref()
                 .map(|s| s[k] & (u32::MAX as u64))
                 .unwrap_or_else(|| self.base_seed.wrapping_add(env_id as u64) & (u32::MAX as u64));
+            let rng_init = ((seed as u32) ^ 0x9e37_79b9).max(1);
+            let slot = &mut self.envs[env_id];
+            if slot.map_index == map_idx {
+                if let Some(ref mut existing) = slot.session {
+                    existing
+                        .reset_in_place(seed)
+                        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+                    slot.seed = seed;
+                    slot.ticks = 0;
+                    slot.death_buf.clear();
+                    slot.rng_state = rng_init;
+                    slot.cur_actions.fill(0);
+                    slot.hold_rem.fill(0);
+                    continue;
+                }
+            }
             let session = build_session(
                 &self.maps[map_idx],
                 self.max_players,
@@ -426,8 +453,7 @@ impl BonkVecEnv {
                 seed,
             )
             .map_err(PyValueError::new_err)?;
-            let rng_init = ((seed as u32) ^ 0x9e37_79b9).max(1);
-            self.envs[env_id] = EnvSlot {
+            *slot = EnvSlot {
                 session: Some(session),
                 map_index: map_idx,
                 seed,
@@ -626,10 +652,7 @@ impl BonkVecEnv {
             31
         };
         let teams_enabled = self.teams_enabled;
-        let rounds_to_win = self.rounds_to_win;
-        let countdown_ticks = self.countdown_ticks;
         let auto_reset = self.auto_reset;
-        let maps = Arc::clone(&self.maps);
         let envs = &mut self.envs;
         let pool = self.pool.as_ref();
 
@@ -643,27 +666,25 @@ impl BonkVecEnv {
                         .zip(rew.par_chunks_exact_mut(max_p))
                         .zip(done.par_iter_mut())
                         .zip(alive.par_chunks_exact_mut(max_p))
-                        .try_for_each_init(
-                            ClassicWorld::new,
-                            |worker_world, (((((slot, act_row), obs_row), rew_row), done_out), alive_row)| {
+                        .with_max_len(WORK_STEAL_MAX_LEN)
+                        .try_for_each(
+                            |(((((slot, act_row), obs_row), rew_row), done_out), alive_row)| {
                                 sample_random_actions(slot, max_mask, hold_max);
                                 act_row.copy_from_slice(&slot.cur_actions);
-                                step_one_env(
-                                    slot,
-                                    worker_world,
-                                    &maps,
-                                    act_row,
-                                    max_p,
-                                    mode,
-                                    teams_enabled,
-                                    rounds_to_win,
-                                    countdown_ticks,
-                                    auto_reset,
-                                    obs_row,
-                                    rew_row,
-                                    done_out,
-                                    alive_row,
-                                )
+                                with_worker_world(|worker_world| {
+                                    step_one_env(
+                                        slot,
+                                        worker_world,
+                                        act_row,
+                                        max_p,
+                                        teams_enabled,
+                                        auto_reset,
+                                        obs_row,
+                                        rew_row,
+                                        done_out,
+                                        alive_row,
+                                    )
+                                })
                             },
                         ),
                     None => envs
@@ -672,9 +693,9 @@ impl BonkVecEnv {
                         .zip(rew.par_chunks_exact_mut(max_p))
                         .zip(done.par_iter_mut())
                         .zip(alive.par_chunks_exact_mut(max_p))
-                        .try_for_each_init(
-                            ClassicWorld::new,
-                            |worker_world, ((((slot, obs_row), rew_row), done_out), alive_row)| {
+                        .with_max_len(WORK_STEAL_MAX_LEN)
+                        .try_for_each(
+                            |((((slot, obs_row), rew_row), done_out), alive_row)| {
                                 sample_random_actions(slot, max_mask, hold_max);
                                 let mut local_acts = [0u8; 16];
                                 let acts_slice = if max_p <= 16 {
@@ -683,39 +704,35 @@ impl BonkVecEnv {
                                 } else {
                                     // Fallback for unusually large player counts.
                                     let v = slot.cur_actions.clone();
-                                    return step_one_env(
+                                    return with_worker_world(|worker_world| {
+                                        step_one_env(
+                                            slot,
+                                            worker_world,
+                                            &v,
+                                            max_p,
+                                            teams_enabled,
+                                            auto_reset,
+                                            obs_row,
+                                            rew_row,
+                                            done_out,
+                                            alive_row,
+                                        )
+                                    });
+                                };
+                                with_worker_world(|worker_world| {
+                                    step_one_env(
                                         slot,
                                         worker_world,
-                                        &maps,
-                                        &v,
+                                        acts_slice,
                                         max_p,
-                                        mode,
                                         teams_enabled,
-                                        rounds_to_win,
-                                        countdown_ticks,
                                         auto_reset,
                                         obs_row,
                                         rew_row,
                                         done_out,
                                         alive_row,
-                                    );
-                                };
-                                step_one_env(
-                                    slot,
-                                    worker_world,
-                                    &maps,
-                                    acts_slice,
-                                    max_p,
-                                    mode,
-                                    teams_enabled,
-                                    rounds_to_win,
-                                    countdown_ticks,
-                                    auto_reset,
-                                    obs_row,
-                                    rew_row,
-                                    done_out,
-                                    alive_row,
-                                )
+                                    )
+                                })
                             },
                         ),
                 }
@@ -756,12 +773,8 @@ impl BonkVecEnv {
         }
         let max_p = self.max_players;
         let obs_stride = max_p * OBS_DIM;
-        let mode = self.mode;
         let teams_enabled = self.teams_enabled;
-        let rounds_to_win = self.rounds_to_win;
-        let countdown_ticks = self.countdown_ticks;
         let auto_reset = self.auto_reset;
-        let maps = Arc::clone(&self.maps);
         let envs = &mut self.envs;
         let pool = self.pool.as_ref();
 
@@ -773,25 +786,23 @@ impl BonkVecEnv {
                     .zip(rew.par_chunks_exact_mut(max_p))
                     .zip(done.par_iter_mut())
                     .zip(alive.par_chunks_exact_mut(max_p))
-                    .try_for_each_init(
-                        ClassicWorld::new,
-                        |worker_world, (((((slot, act_row), obs_row), rew_row), done_out), alive_row)| {
-                            step_one_env(
-                                slot,
-                                worker_world,
-                                &maps,
-                                act_row,
-                                max_p,
-                                mode,
-                                teams_enabled,
-                                rounds_to_win,
-                                countdown_ticks,
-                                auto_reset,
-                                obs_row,
-                                rew_row,
-                                done_out,
-                                alive_row,
-                            )
+                    .with_max_len(WORK_STEAL_MAX_LEN)
+                    .try_for_each(
+                        |(((((slot, act_row), obs_row), rew_row), done_out), alive_row)| {
+                            with_worker_world(|worker_world| {
+                                step_one_env(
+                                    slot,
+                                    worker_world,
+                                    act_row,
+                                    max_p,
+                                    teams_enabled,
+                                    auto_reset,
+                                    obs_row,
+                                    rew_row,
+                                    done_out,
+                                    alive_row,
+                                )
+                            })
                         },
                     )
             };
