@@ -1025,6 +1025,17 @@ function replayClassic(
     teamsArr[p.id] = p.team;
     balancesArr[p.id] = Number(balArr[p.id] ?? 0);
   }
+  // In alpha2s, disc-disc team collision reads startingState.discs[i].team
+  // (the active-round team), which can differ from players[i].team after a
+  // lobby/mid-round team switch.
+  for (let idx = 0; idx < (st.discs ?? []).length; idx++) {
+    const d = st.discs[idx];
+    if (!d) continue;
+    const id = d.id ?? idx;
+    if (typeof d.team === 'number' && id >= 0) {
+      teamsArr[id] = d.team;
+    }
+  }
 
   const initPhysics: NativeMapPhysics = {
     ...structuredClone(st.physics),
