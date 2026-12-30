@@ -1590,7 +1590,9 @@ impl ClassicWorld {
                     let is_rot_locked_zero = (cb.fixed_rotation || cb.has_prismatic)
                         && ba.abs() < 1e-6
                         && bav.abs() < 1e-4;
-                    if is_static_cached || is_rot_locked_zero {
+                    // Dynamic rotation-locked bodies can drift under gravity/cf/joints and permute
+                    // `b2DynamicTree` topology; restrict exact culling to cached static bodies.
+                    if is_static_cached || (options.rl_fast_cull && is_rot_locked_zero) {
                         best_fx_len = cb.fx_len;
                         best_cb_i = cb_i;
                     }
@@ -1663,7 +1665,7 @@ impl ClassicWorld {
                         let collides_dom = (cb.mask_bits & dom_cb.category_bits) != 0
                             && (dom_cb.mask_bits & cb.category_bits) != 0;
                         let collides_disc = (cb.mask_bits & 1) != 0;
-                        if !collides_dom && !collides_disc {
+                        if options.rl_fast_cull && !collides_dom && !collides_disc {
                             continue;
                         }
                         let Some(bs_base) = bodies[cb.idx].as_ref() else { continue };
