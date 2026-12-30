@@ -819,7 +819,7 @@ export function normalizeNativeMap(source: NativeMapSource, options: NormalizeNa
   const rawPhysics = record(own(root, 'physics', 'map'), 'map.physics');
   const rawPPM = own(rawPhysics, 'ppm', 'map.physics');
   const suppliedPPM = number(rawPPM, 'map.physics.ppm');
-  const ppm = suppliedPPM >= 2 && suppliedPPM <= 300 ? suppliedPPM : 15;
+  const ppm = authored ? (suppliedPPM >= 2 && suppliedPPM <= 300 ? suppliedPPM : 15) : suppliedPPM;
   const shapes = slots(own(rawPhysics, 'shapes', 'map.physics'), 'physics.shapes', (value, index) =>
     normalizeShape(value, index, ppm, authored),
   );
