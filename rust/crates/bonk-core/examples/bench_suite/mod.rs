@@ -10,6 +10,7 @@
 use std::collections::HashMap;
 use std::env;
 use std::fs;
+use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -238,6 +239,131 @@ pub struct SuiteConfig {
     pub server_ticks: usize,
     pub json_path: Option<String>,
     pub rl_fast_cull: bool,
+    pub use_color: bool,
+}
+
+#[derive(Clone, Copy)]
+struct UiPalette {
+    reset: &'static str,
+    bold: &'static str,
+    dim: &'static str,
+    cyan: &'static str,
+    green: &'static str,
+    amber: &'static str,
+    red: &'static str,
+    magenta: &'static str,
+    blue: &'static str,
+    gray: &'static str,
+}
+
+impl UiPalette {
+    fn new(color: bool) -> Self {
+        if color {
+            Self {
+                reset: "\x1b[0m",
+                bold: "\x1b[1m",
+                dim: "\x1b[2m",
+                cyan: "\x1b[38;5;81m",
+                green: "\x1b[38;5;78m",
+                amber: "\x1b[38;5;221m",
+                red: "\x1b[38;5;203m",
+                magenta: "\x1b[38;5;177m",
+                blue: "\x1b[38;5;75m",
+                gray: "\x1b[38;5;242m",
+            }
+        } else {
+            Self {
+                reset: "",
+                bold: "",
+                dim: "",
+                cyan: "",
+                green: "",
+                amber: "",
+                red: "",
+                magenta: "",
+                blue: "",
+                gray: "",
+            }
+        }
+    }
+}
+
+fn ui_line(ch: &str, count: usize) -> String {
+    ch.repeat(count)
+}
+
+fn ui_pad(s: &str, width: usize) -> String {
+    let len = s.chars().count();
+    if len >= width {
+        s.to_string()
+    } else {
+        format!("{s}{}", " ".repeat(width - len))
+    }
+}
+
+fn ui_bar(val: f64, max: f64, width: usize) -> String {
+    let frac = if max > 0.0 {
+        (val / max).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let filled = (frac * width as f64).round() as usize;
+    format!("{}{}", "█".repeat(filled), "░".repeat(width - filled))
+}
+
+fn ui_mode_name(tag: &str) -> &'static str {
+    match tag {
+        "b" => "Classic",
+        "bs" => "Simple",
+        "sp" => "Grapple",
+        "ar" => "Arrows",
+        "ard" => "Death Arrows",
+        "v" => "VTOL",
+        "f" => "Football",
+        _ => "Unknown",
+    }
+}
+
+fn ui_clear_progress(is_tty: bool, width: usize) {
+    if is_tty {
+        print!("\r{}\r", " ".repeat(width));
+        let _ = io::stdout().flush();
+    }
+}
+
+fn ui_section_banner(p: &UiPalette, w: usize, badge: &str, title: &str, subtitle: &str) {
+    println!();
+    println!("{}╭{}╮{}", p.gray, ui_line("─", w), p.reset);
+    let plain_head = format!(" {badge}  {title}");
+    let pad_right = w.saturating_sub(plain_head.chars().count());
+    println!(
+        "{}│{} {}{}{}  {}{}{}{}{}│{}",
+        p.gray,
+        p.reset,
+        p.cyan,
+        badge,
+        p.reset,
+        p.bold,
+        title,
+        p.reset,
+        " ".repeat(pad_right),
+        p.gray,
+        p.reset
+    );
+    if !subtitle.is_empty() {
+        let sub_plain = format!(" {subtitle}");
+        println!(
+            "{}│{}{}{}{}{}│{}",
+            p.gray,
+            p.reset,
+            p.dim,
+            ui_pad(&sub_plain, w),
+            p.reset,
+            p.gray,
+            p.reset
+        );
+    }
+    println!("{}├{}┤{}", p.gray, ui_line("─", w), p.reset);
 }
 
 struct CorpusMap {
@@ -1196,6 +1322,42 @@ fn step_vecenv_parallel(
     (compute_stats(&tick_ms), sps, resets, dropped_ticks)
 }
 
+/// Pre-advances each session by a deterministic random offset (`0..=500` ticks) in parallel
+/// using safe disjoint slices and one persistent `ClassicWorld` per worker thread.
+fn stagger_sessions_parallel(sessions: &mut [NativeSession], threads: usize, base_seed: u32) {
+    if sessions.is_empty() {
+        return;
+    }
+    let workers = threads.max(1).min(sessions.len());
+    let per_worker = (sessions.len() + workers - 1) / workers;
+    thread::scope(|s| {
+        for (wi, chunk) in sessions.chunks_mut(per_worker).enumerate() {
+            let seed = base_seed.wrapping_add((wi as u32).wrapping_mul(0x9e37_79b9));
+            s.spawn(move || {
+                let mut cw = ClassicWorld::new();
+                let mut deaths = Vec::with_capacity(4);
+                let mut rng = Rng::new(seed);
+                let mut actions = [0u8, 0u8];
+                for sess in chunk.iter_mut() {
+                    let offset = (rng.next_u32() % 501) as usize;
+                    let mut h0 = 0u8;
+                    let mut h1 = 0u8;
+                    for _ in 0..offset {
+                        next_random_chord(&mut rng, &mut actions[0], &mut h0, ClassicMode::Classic);
+                        next_random_chord(&mut rng, &mut actions[1], &mut h1, ClassicMode::Classic);
+                        let (round_done, _) = sess
+                            .step_compact_with_world(&actions, &mut deaths, &mut cw)
+                            .expect("stagger step");
+                        if round_done || sess.match_complete() {
+                            let _ = sess.reset_in_place(rng.next_u32() as u64);
+                        }
+                    }
+                }
+            });
+        }
+    });
+}
+
 fn build_pooled_sessions(pool: &[Arc<DynamicArena>], count: usize, mode: ClassicMode, rl_fast_cull: bool, seed: u64) -> Vec<NativeSession> {
     let players = default_players();
     let compiled: Vec<Arc<bonk_core::classic_world::CompiledMap>> = pool
@@ -1258,14 +1420,31 @@ pub fn run_real_suite(cfg: &SuiteConfig, fallback_arenas: &[(&str, &str, &str)])
     let rustc = detect_rustc_version();
     let sha = detect_git_sha();
     let build_profile = if cfg!(debug_assertions) { "debug" } else { "release" };
+    let is_tty = io::stdout().is_terminal();
+    let p = UiPalette::new(cfg.use_color);
+    let w = 90usize;
 
+    let ab_pill = if cfg.ab_interleaved { "A/B interleaved" } else if cfg.rl_fast_cull { "fast_cull" } else { "exact" };
     println!();
-    println!("==========================================================================================");
-    println!(" BONK-CORE · REALISTIC 4-TIER BENCHMARK SUITE (--suite=real)");
-    println!(" CPU: {cpu} ({logical} logical threads)");
-    println!(" Host: {}-{} · {rustc} · {build_profile} · git {sha}", env::consts::OS, env::consts::ARCH);
-    println!(" Noise control: warmup={} steps · passes={} · interleaved A/B={}", cfg.warmup_steps, cfg.passes, cfg.ab_interleaved);
-    println!("==========================================================================================");
+    println!("{}╭{}╮{}", p.cyan, ui_line("─", w), p.reset);
+    let hero_title = format!("  {}BONK-CORE{}  {}·{}  REALISTIC 4-TIER BENCHMARK SUITE", p.bold, p.reset, p.cyan, p.reset);
+    let hero_plain_len = 2 + 9 + 5 + 32;
+    println!(
+        "{}│{}{}{}{}│{}",
+        p.cyan,
+        p.reset,
+        hero_title,
+        " ".repeat(w.saturating_sub(hero_plain_len)),
+        p.cyan,
+        p.reset
+    );
+    let cpu_line = format!("  CPU     {cpu} ({logical} logical threads)");
+    let host_line = format!("  Host    {}-{} · {rustc} · {build_profile} · git {sha}", env::consts::OS, env::consts::ARCH);
+    let cfg_line = format!("  Config  warmup={} steps · passes={} · {ab_pill} · suite=real", fmt_num(cfg.warmup_steps as u64), cfg.passes);
+    for row in [cpu_line, host_line, cfg_line] {
+        println!("{}│{}{}{}{}{}│{}", p.cyan, p.reset, p.dim, ui_pad(&row, w), p.reset, p.cyan, p.reset);
+    }
+    println!("{}╰{}╯{}", p.cyan, ui_line("─", w), p.reset);
 
     // Auto-discover default directories when flags are omitted.
     let resolved_maps_dir: Option<PathBuf> = cfg.maps_dir.clone().or_else(|| {
@@ -1295,26 +1474,46 @@ pub fn run_real_suite(cfg: &SuiteConfig, fallback_arenas: &[(&str, &str, &str)])
             _ => n_typ += 1,
         }
     }
-    println!();
-    println!("[TIER 1] Stratified Real-Map Corpus (maps={}, light={}, typical={}, heavy={})", corpus.len(), n_light, n_typ, n_heavy);
-    println!("  {:<6} {:>12} {:>12} {:>12} {:>11} {:>10}", "MODE", "FAST SPS", "P50 SPS", "P95 us/st", "IQR us/st", "MAPS");
+    let t1_sub = format!("{} real maps  ({} light · {} typical · {} heavy)  ·  1-thread distribution", corpus.len(), n_light, n_typ, n_heavy);
+    ui_section_banner(&p, w, "[TIER 1]", "Stratified Real-Map Corpus", &t1_sub);
 
+    struct T1Row {
+        tag: &'static str,
+        fast_sps: f64,
+        p50_sps: f64,
+        p95_us: f64,
+        iqr_us: f64,
+        maps: usize,
+    }
+    let mut tier1_rows = Vec::with_capacity(7);
     let mut tier1_json = Vec::new();
-    for (mode, tag) in [
+    let mode_list = [
         (ClassicMode::Classic, "b"),
         (ClassicMode::Simple, "bs"),
         (ClassicMode::Grapple, "sp"),
         (ClassicMode::Arrow, "ar"),
         (ClassicMode::ArrowDeath, "ard"),
         (ClassicMode::Vtol, "v"),
-    ] {
+    ];
+    for (idx, (mode, tag)) in mode_list.iter().enumerate() {
         let mut sps_list = Vec::with_capacity(corpus.len());
         let mut us_list = Vec::with_capacity(corpus.len());
         let mut iqr_list = Vec::with_capacity(corpus.len());
         for (mi, cm) in corpus.iter().enumerate() {
+            if is_tty {
+                let done = idx * corpus.len() + mi;
+                let total = mode_list.len() * corpus.len();
+                print!(
+                    "\r  {}[{}]{}  Tier 1 · {}{:<4}{} ({:>2}/{:<2}) {:<26}",
+                    p.green, ui_bar(done as f64, total.max(1) as f64, 20), p.reset,
+                    p.magenta, tag, p.reset, mi + 1, corpus.len(),
+                    cm.name.chars().take(26).collect::<String>()
+                );
+                let _ = io::stdout().flush();
+            }
             let (us_st, sps) = measure_session_1t(
                 &cm.arena,
-                mode,
+                *mode,
                 cfg.warmup_steps.min(200),
                 2_400,
                 120,
@@ -1328,89 +1527,164 @@ pub fn run_real_suite(cfg: &SuiteConfig, fallback_arenas: &[(&str, &str, &str)])
         let sps_d = compute_stats(&sps_list);
         let us_d = compute_stats(&us_list);
         let iqr_d = compute_stats(&iqr_list);
-        println!(
-            "  {:<6} {:>12} {:>12} {:>12.2} {:>11.2} {:>10}",
+        tier1_rows.push(T1Row {
             tag,
-            fmt_num(sps_d.max as u64),
-            fmt_num(sps_d.median as u64),
-            us_d.p95,
-            iqr_d.median,
-            corpus.len()
-        );
+            fast_sps: sps_d.max,
+            p50_sps: sps_d.median,
+            p95_us: us_d.p95,
+            iqr_us: iqr_d.median,
+            maps: corpus.len(),
+        });
         tier1_json.push(format!(
             "    {{ \"mode\": \"{tag}\", \"maps\": {}, \"fast_sps\": {:.2}, \"p50_sps\": {:.2}, \"p95_us\": {:.3}, \"iqr_us\": {:.3} }}",
             corpus.len(), sps_d.max, sps_d.median, us_d.p95, iqr_d.median
         ));
     }
+    if is_tty {
+        print!("\r  {}[{}]{}  Tier 1 · Football (built-in pitch)                      ", p.green, ui_bar(1.0, 1.0, 20), p.reset);
+        let _ = io::stdout().flush();
+    }
     let (fb_us, fb_sps) = measure_football_1t(cfg.warmup_steps.min(200), 6_000, 200);
-    println!(
-        "  {:<6} {:>12} {:>12} {:>12.2} {:>11.2} {:>10}",
-        "f",
-        fmt_num(fb_sps as u64),
-        fmt_num(fb_sps as u64),
-        fb_us.p95,
-        fb_us.iqr,
-        1
-    );
+    tier1_rows.push(T1Row {
+        tag: "f",
+        fast_sps: fb_sps,
+        p50_sps: fb_sps,
+        p95_us: fb_us.p95,
+        iqr_us: fb_us.iqr,
+        maps: 1,
+    });
+    ui_clear_progress(is_tty, 86);
+
+    let t1_hdr = format!(" {:<13} {:<5} {:>11} {:>11} {:>10} {:>10}  {:<18}", "GAME MODE", "CODE", "FAST SPS", "P50 SPS", "P95 us", "IQR us", "P50 BAR");
+    println!("{}│{}{}{}{}{}│{}", p.gray, p.reset, p.bold, ui_pad(&t1_hdr, w), p.reset, p.gray, p.reset);
+    println!("{}├{}┤{}", p.gray, ui_line("─", w), p.reset);
+    let max_t1_p50 = tier1_rows.iter().map(|r| r.p50_sps).fold(1.0f64, f64::max);
+    let mut best_t1_p50 = (0.0f64, "");
+    for r in &tier1_rows {
+        if r.p50_sps > best_t1_p50.0 {
+            best_t1_p50 = (r.p50_sps, r.tag);
+        }
+        let bar = ui_bar(r.p50_sps, max_t1_p50, 18);
+        let col = if r.p50_sps >= max_t1_p50 * 0.5 { p.green } else if r.p50_sps >= 100_000.0 { p.cyan } else { p.amber };
+        let plain_len = 1 + 13 + 1 + 5 + 1 + 11 + 1 + 11 + 1 + 10 + 1 + 10 + 2 + 18;
+        println!(
+            "{}│{} {}{:<13}{} {}{:<5}{} {:>11} {}{:>11}{} {}{:>10.2}{} {}{:>10.2}{}  {}{}{}{}{}│{}",
+            p.gray, p.reset,
+            p.bold, ui_mode_name(r.tag), p.reset,
+            p.magenta, r.tag, p.reset,
+            fmt_num(r.fast_sps as u64),
+            col, fmt_num(r.p50_sps as u64), p.reset,
+            p.blue, r.p95_us, p.reset,
+            p.dim, r.iqr_us, p.reset,
+            col, bar, p.reset,
+            " ".repeat(w.saturating_sub(plain_len)),
+            p.gray, p.reset
+        );
+        let _ = r.maps;
+    }
 
     // Active-entity arrow count scaling probe on a representative light map.
     if let Some(light_map) = corpus.iter().find(|m| m.bucket == "light").or_else(|| corpus.first()) {
-        println!();
-        println!("  Active-entity arrow probe on `{}` ({} fx, {} joints):", light_map.name, light_map.active_fx, light_map.joints);
+        println!("{}├{}┤{}", p.gray, ui_line("─", w), p.reset);
+        let probe_hdr = format!(" Active-Entity Arrow Probe · `{}` ({} fx, {} joints)", light_map.name, light_map.active_fx, light_map.joints);
+        println!("{}│{}{}{}{}{}│{}", p.gray, p.reset, p.bold, ui_pad(&probe_hdr, w), p.reset, p.gray, p.reset);
+        let mut arrow_rows = Vec::with_capacity(6);
         for (mode, tag) in [(ClassicMode::Arrow, "ar"), (ClassicMode::ArrowDeath, "ard")] {
             for &n_arrows in &[0usize, 2, 6] {
+                if is_tty {
+                    print!("\r  {}Probing {} with {} live arrows...{}", p.dim, tag, n_arrows, p.reset);
+                    let _ = io::stdout().flush();
+                }
                 let (us_st, sps) = measure_arrows_active(&light_map.arena, mode, n_arrows, 100, 2_400, 120);
-                println!(
-                    "    {:<4} arrows={:<2}  p50={:>10} SPS  p50={:>6.2} us  p95={:>6.2} us  p99={:>6.2} us  iqr={:>5.2} us",
-                    tag, n_arrows, fmt_num(sps as u64), us_st.median, us_st.p95, us_st.p99, us_st.iqr
-                );
+                arrow_rows.push((tag, n_arrows, sps, us_st));
             }
         }
+        ui_clear_progress(is_tty, 60);
+        let max_ar = arrow_rows.iter().map(|r| r.2).fold(1.0f64, f64::max);
+        for (tag, n_arrows, sps, us_st) in arrow_rows {
+            let bar = ui_bar(sps, max_ar, 16);
+            let col = if n_arrows == 0 { p.green } else if n_arrows == 2 { p.cyan } else { p.amber };
+            let plain_len = 2 + 4 + 2 + 9 + 2 + 11 + 5 + 12 + 2 + 12 + 2 + 16;
+            println!(
+                "{}│{}  {}{:<4}{}  {:<9}  {}{:>11}{} SPS  p50={:>5.2} us  p95={:>5.2} us  {}{}{}{}{}│{}",
+                p.gray, p.reset,
+                p.magenta, tag, p.reset,
+                format!("{n_arrows} arrows"),
+                col, fmt_num(sps as u64), p.reset,
+                us_st.median, us_st.p95,
+                col, bar, p.reset,
+                " ".repeat(w.saturating_sub(plain_len)),
+                p.gray, p.reset
+            );
+        }
     }
+    println!("{}╰{}╯{}", p.gray, ui_line("─", w), p.reset);
 
     // ---------- TIER 2: Real-Replay Workload ----------
-    println!();
     let mut tier2_json = Vec::new();
+    let mut t2_total_replays = 0usize;
+    let mut t2_total_ticks = 0u64;
+    let mut t2_total_nan = 0u64;
     if let Some(ref rdir) = resolved_replays_dir {
+        if is_tty {
+            print!("  {}Running Tier 2 real-replay workload from {}...{}", p.dim, rdir.display(), p.reset);
+            let _ = io::stdout().flush();
+        }
         let summaries = run_tier2_replays(rdir, cfg.replays_per_mode);
-        println!("[TIER 2] Real-Replay Workload (dir={}, per-mode<={})", rdir.display(), cfg.replays_per_mode);
-        println!("  {:<6} {:>8} {:>10} {:>12} {:>12} {:>8} {:>18}", "MODE", "REPLAYS", "TICKS", "P50 SPS", "MIN SPS", "NAN/INF", "FNV-1a HASH");
+        ui_clear_progress(is_tty, 88);
+        let t2_sub = format!("True human input streams (<= {} per mode) · dir: {}", cfg.replays_per_mode, rdir.display());
+        ui_section_banner(&p, w, "[TIER 2]", "Real-Replay Workload", &t2_sub);
+        let t2_hdr = format!(" {:<13} {:<5} {:>4} {:>8} {:>11} {:>10} {:>6} {:>16}  {:<10}", "GAME MODE", "CODE", "NUM", "TICKS", "P50 SPS", "MIN SPS", "NAN", "FNV-1a HASH", "BAR");
+        println!("{}│{}{}{}{}{}│{}", p.gray, p.reset, p.bold, ui_pad(&t2_hdr, w), p.reset, p.gray, p.reset);
+        println!("{}├{}┤{}", p.gray, ui_line("─", w), p.reset);
+        let max_t2 = summaries.iter().map(|s| s.sps_stats.median).fold(1.0f64, f64::max);
         for s in &summaries {
+            t2_total_replays += s.replays;
+            t2_total_ticks += s.total_ticks;
+            t2_total_nan += s.nan_count;
+            let bar = ui_bar(s.sps_stats.median, max_t2, 10);
+            let nan_col = if s.nan_count == 0 { p.green } else { p.red };
+            let sps_col = if s.sps_stats.median >= 200_000.0 { p.green } else if s.sps_stats.median >= 60_000.0 { p.cyan } else { p.amber };
+            let plain_len = 1 + 13 + 1 + 5 + 1 + 4 + 1 + 8 + 1 + 11 + 1 + 10 + 1 + 6 + 1 + 16 + 2 + 10;
             println!(
-                "  {:<6} {:>8} {:>10} {:>12} {:>12} {:>8}  {:016x}",
-                s.mode,
+                "{}│{} {}{:<13}{} {}{:<5}{} {:>4} {:>8} {}{:>11}{} {:>10} {}{:>6}{} {}{:016x}{}  {}{}{}{}{}│{}",
+                p.gray, p.reset,
+                p.bold, ui_mode_name(&s.mode), p.reset,
+                p.magenta, s.mode, p.reset,
                 s.replays,
                 fmt_num(s.total_ticks),
-                fmt_num(s.sps_stats.median as u64),
+                sps_col, fmt_num(s.sps_stats.median as u64), p.reset,
                 fmt_num(s.sps_stats.min as u64),
-                s.nan_count,
-                s.hash
+                nan_col, s.nan_count, p.reset,
+                p.dim, s.hash, p.reset,
+                sps_col, bar, p.reset,
+                " ".repeat(w.saturating_sub(plain_len)),
+                p.gray, p.reset
             );
             tier2_json.push(format!(
                 "    {{ \"mode\": \"{}\", \"replays\": {}, \"ticks\": {}, \"p50_sps\": {:.2}, \"p95_sps\": {:.2}, \"min_sps\": {:.2}, \"nan_or_inf\": {}, \"hash\": \"{:016x}\" }}",
                 s.mode, s.replays, s.total_ticks, s.sps_stats.median, s.sps_stats.p95, s.sps_stats.min, s.nan_count, s.hash
             ));
         }
+        println!("{}╰{}╯{}", p.gray, ui_line("─", w), p.reset);
     } else {
-        println!("[TIER 2] Real-Replay Workload: skipped (pass --replays-dir=<path> to enable)");
+        ui_section_banner(&p, w, "[TIER 2]", "Real-Replay Workload", "Skipped — pass --replays-dir=<path> or populate .cache/replays");
+        println!("{}╰{}╯{}", p.gray, ui_line("─", w), p.reset);
     }
 
     // ---------- TIER 3: End-to-End RL VecEnv (Pooled Mixed Maps + Interleaved A/B) ----------
     let pool: Vec<Arc<DynamicArena>> = corpus.iter().map(|m| Arc::clone(&m.arena)).collect();
     let ram_per_env = estimate_ram_per_env(&pool);
-    println!();
-    println!(
-        "[TIER 3] End-to-End RL VecEnv ({} envs across {} mixed maps, obs={}f32, est RAM/env={:.2} KB)",
-        cfg.vecenv_envs,
-        pool.len(),
-        OBS_DIM,
-        ram_per_env / 1024.0
-    );
-    println!("  {:<8} {:<10} {:>12} {:>11} {:>10} {:>10} {:>8}", "THREADS", "CULL", "MEDIAN SPS", "s / 1M tr", "p50 ms", "p99 ms", "RESETS");
+    let t3_sub = format!("{} envs across {} mixed maps · obs={}f32 · est runtime RAM/env={:.2} KB", cfg.vecenv_envs, pool.len(), OBS_DIM, ram_per_env / 1024.0);
+    ui_section_banner(&p, w, "[TIER 3]", "End-to-End RL VecEnv", &t3_sub);
+    let t3_hdr = format!(" {:<7} {:<11} {:>12} {:>11} {:>10} {:>10} {:>8}  {:<12}", "THREADS", "CULL MODE", "MEDIAN SPS", "s / 1M tr", "p50 ms", "p99 ms", "RESETS", "A/B RATIO");
+    println!("{}│{}{}{}{}{}│{}", p.gray, p.reset, p.bold, ui_pad(&t3_hdr, w), p.reset, p.gray, p.reset);
+    println!("{}├{}┤{}", p.gray, ui_line("─", w), p.reset);
 
     let mut tier3_json = Vec::new();
+    let mut best_t3_sps = 0.0f64;
     let max_t = *cfg.thread_tiers.last().unwrap_or(&1);
-    for &t in &cfg.thread_tiers {
+    for (ti, &t) in cfg.thread_tiers.iter().enumerate() {
         let mut sps_exact = Vec::new();
         let mut sps_fast = Vec::new();
         let mut last_exact = (DistStats { median: 0.0, p95: 0.0, p99: 0.0, iqr: 0.0, min: 0.0, max: 0.0 }, 0usize);
@@ -1425,6 +1699,15 @@ pub fn run_real_suite(cfg: &SuiteConfig, fallback_arenas: &[(&str, &str, &str)])
         };
         for pass in 0..cfg.passes {
             for &fast in mode_order {
+                if is_tty {
+                    let lbl = if fast { "fast_cull" } else { "exact" };
+                    let frac = (ti * cfg.passes + pass) as f64 / (cfg.thread_tiers.len() * cfg.passes).max(1) as f64;
+                    print!(
+                        "\r  {}[{}]{}  Tier 3 · {}T {} (pass {}/{})",
+                        p.green, ui_bar(frac, 1.0, 20), p.reset, t, lbl, pass + 1, cfg.passes
+                    );
+                    let _ = io::stdout().flush();
+                }
                 let mut sessions = build_pooled_sessions(&pool, cfg.vecenv_envs, ClassicMode::Classic, fast, 9000 + pass as u64);
                 let mut obs = vec![0.0f32; cfg.vecenv_envs * 2 * OBS_DIM];
                 let mut rew = vec![0.0f32; cfg.vecenv_envs];
@@ -1450,18 +1733,22 @@ pub fn run_real_suite(cfg: &SuiteConfig, fallback_arenas: &[(&str, &str, &str)])
                 }
             }
         }
+        ui_clear_progress(is_tty, 76);
         if !sps_exact.is_empty() {
             let d = compute_stats(&sps_exact);
+            best_t3_sps = best_t3_sps.max(d.median);
             let s_per_m = 1_000_000.0 / d.median.max(1.0);
+            let plain_len = 1 + 7 + 1 + 11 + 1 + 12 + 1 + 11 + 1 + 10 + 1 + 10 + 1 + 8 + 2 + 12;
             println!(
-                "  {:<8} {:<10} {:>12} {:>11.2} {:>10.2} {:>10.2} {:>8}",
-                format!("{t}T"),
-                "exact",
-                fmt_num(d.median as u64),
-                s_per_m,
-                last_exact.0.median,
-                last_exact.0.p99,
-                last_exact.1
+                "{}│{} {}{:<7}{} {}{:<11}{} {}{:>12}{} {:>11.2} {:>10.2} {:>10.2} {:>8}  {}{:<12}{}{}{}│{}",
+                p.gray, p.reset,
+                p.bold, format!("{t}T"), p.reset,
+                p.cyan, "exact", p.reset,
+                p.cyan, fmt_num(d.median as u64), p.reset,
+                s_per_m, last_exact.0.median, last_exact.0.p99, last_exact.1,
+                p.dim, "baseline", p.reset,
+                " ".repeat(w.saturating_sub(plain_len)),
+                p.gray, p.reset
             );
             tier3_json.push(format!(
                 "    {{ \"threads\": {t}, \"rl_fast_cull\": false, \"median_sps\": {:.2}, \"secs_per_1m\": {:.3}, \"p50_ms\": {:.3}, \"p99_ms\": {:.3}, \"iqr_sps\": {:.2}, \"resets\": {} }}",
@@ -1470,22 +1757,26 @@ pub fn run_real_suite(cfg: &SuiteConfig, fallback_arenas: &[(&str, &str, &str)])
         }
         if !sps_fast.is_empty() {
             let d = compute_stats(&sps_fast);
+            best_t3_sps = best_t3_sps.max(d.median);
             let s_per_m = 1_000_000.0 / d.median.max(1.0);
             let speedup = if !sps_exact.is_empty() {
                 d.median / compute_stats(&sps_exact).median.max(1.0)
             } else {
                 1.0
             };
+            let sp_col = if speedup >= 1.05 { p.green } else if speedup >= 0.95 { p.amber } else { p.red };
+            let ratio_str = format!("{speedup:.2}x");
+            let plain_len = 1 + 7 + 1 + 11 + 1 + 12 + 1 + 11 + 1 + 10 + 1 + 10 + 1 + 8 + 2 + 12;
             println!(
-                "  {:<8} {:<10} {:>12} {:>11.2} {:>10.2} {:>10.2} {:>8}  ({:.2}x)",
-                format!("{t}T"),
-                "fast_cull",
-                fmt_num(d.median as u64),
-                s_per_m,
-                last_fast.0.median,
-                last_fast.0.p99,
-                last_fast.1,
-                speedup
+                "{}│{} {}{:<7}{} {}{:<11}{} {}{:>12}{} {:>11.2} {:>10.2} {:>10.2} {:>8}  {}{:<12}{}{}{}│{}",
+                p.gray, p.reset,
+                p.bold, format!("{t}T"), p.reset,
+                p.amber, "fast_cull", p.reset,
+                p.green, fmt_num(d.median as u64), p.reset,
+                s_per_m, last_fast.0.median, last_fast.0.p99, last_fast.1,
+                sp_col, ratio_str, p.reset,
+                " ".repeat(w.saturating_sub(plain_len)),
+                p.gray, p.reset
             );
             tier3_json.push(format!(
                 "    {{ \"threads\": {t}, \"rl_fast_cull\": true, \"median_sps\": {:.2}, \"secs_per_1m\": {:.3}, \"p50_ms\": {:.3}, \"p99_ms\": {:.3}, \"iqr_sps\": {:.2}, \"resets\": {} }}",
@@ -1493,44 +1784,81 @@ pub fn run_real_suite(cfg: &SuiteConfig, fallback_arenas: &[(&str, &str, &str)])
             ));
         }
     }
+    println!("{}╰{}╯{}", p.gray, ui_line("─", w), p.reset);
 
     // ---------- TIER 4: Staggered 30 Hz Server Capacity (Binary Search @ p99 < 33.33ms) ----------
-    println!();
-    println!(
-        "[TIER 4] Staggered 30 Hz Server Capacity ({max_t}T, budget={BUDGET_30HZ_MS:.2} ms, random 0-500t phase offset)"
-    );
+    let t4_sub = format!("{max_t}T · 30 Hz frame budget = {BUDGET_30HZ_MS:.2} ms · random 0-500t phase offset per game");
+    ui_section_banner(&p, w, "[TIER 4]", "Staggered 30 Hz Server Capacity", &t4_sub);
+    let t4_hdr = format!(" {:<8} {:>7} {:>9} {:>9} {:>9} {:>10}  {:<16} {:>6}", "PROBE", "GAMES", "p50 ms", "p95 ms", "p99 ms", "SPS", "p99 BUDGET", "STATE");
+    println!("{}│{}{}{}{}{}│{}", p.gray, p.reset, p.bold, ui_pad(&t4_hdr, w), p.reset, p.gray, p.reset);
+    println!("{}├{}┤{}", p.gray, ui_line("─", w), p.reset);
     let mut best_envs = 0usize;
     let mut best_stats = DistStats { median: 0.0, p95: 0.0, p99: 0.0, iqr: 0.0, min: 0.0, max: 0.0 };
     let mut best_dropped = 0.0f64;
 
-    let probe_capacity = |n_envs: usize| -> (DistStats, f64, f64) {
-        let mut sessions = build_pooled_sessions(&pool, n_envs, ClassicMode::Classic, cfg.rl_fast_cull, 7777);
-        // Stagger every env by deterministic random offset 0..=500 ticks.
-        let mut cw = ClassicWorld::new();
-        let mut deaths = Vec::with_capacity(4);
-        let mut rng = Rng::new(0x1234_5678);
-        let mut actions = [0u8, 0u8];
-        for s in &mut sessions {
-            let offset = (rng.next_u32() % 501) as usize;
-            let mut h0 = 0u8;
-            let mut h1 = 0u8;
-            for _ in 0..offset {
-                next_random_chord(&mut rng, &mut actions[0], &mut h0, ClassicMode::Classic);
-                next_random_chord(&mut rng, &mut actions[1], &mut h1, ClassicMode::Classic);
-                let (round_done, _) = s.step_compact_with_world(&actions, &mut deaths, &mut cw).expect("stagger step");
-                if round_done || s.match_complete() {
-                    let _ = s.reset_in_place(rng.next_u32() as u64);
-                }
+    // Reuse one growing staggered session pool + buffers across all expand/bsearch probes.
+    let mut t4_sessions: Vec<NativeSession> = Vec::new();
+    let mut t4_obs: Vec<f32> = Vec::new();
+    let mut t4_rew: Vec<f32> = Vec::new();
+    let mut t4_done: Vec<u8> = Vec::new();
+    let compiled_pool: Vec<Arc<bonk_core::classic_world::CompiledMap>> = pool
+        .iter()
+        .map(|a| ClassicWorld::compile_map(&a.physics))
+        .collect();
+    let t4_players = default_players();
+
+    let mut probe_capacity = |n_envs: usize| -> (DistStats, f64, f64) {
+        if n_envs > t4_sessions.len() {
+            let old_len = t4_sessions.len();
+            t4_sessions.reserve(n_envs - old_len);
+            for i in old_len..n_envs {
+                let idx = i % pool.len();
+                let arena = Arc::clone(&pool[idx]);
+                let opts = SessionOptions {
+                    arena: SessionArena::Dynamic(DynamicArena {
+                        ppm: arena.ppm,
+                        settings: arena.settings,
+                        spawns: Vec::new(),
+                        physics: bonk_core::map_state::NativeMapPhysics {
+                            ftu: None,
+                            ppm: arena.ppm,
+                            shapes: Vec::new(),
+                            fixtures: Vec::new(),
+                            bodies: Vec::new(),
+                            joints: Vec::new(),
+                            bro: Vec::new(),
+                            ss: Vec::new(),
+                        },
+                        cap_zones: Vec::new(),
+                    }),
+                    players: t4_players.clone(),
+                    seed: 7777 + i as u64,
+                    mode: ClassicMode::Classic,
+                    teams_enabled: false,
+                    rounds_to_win: 999,
+                    countdown_ticks: 5,
+                    rl_fast_cull: cfg.rl_fast_cull,
+                };
+                t4_sessions.push(
+                    NativeSession::new_pooled_arc(opts, arena, Some(Arc::clone(&compiled_pool[idx])))
+                        .expect("pooled session init"),
+                );
             }
+            // Stagger only the newly added slice in parallel across `max_t` threads.
+            stagger_sessions_parallel(
+                &mut t4_sessions[old_len..n_envs],
+                max_t,
+                0x1234_5678u32.wrapping_add(old_len as u32),
+            );
+            t4_obs.resize(n_envs * 2 * OBS_DIM, 0.0);
+            t4_rew.resize(n_envs, 0.0);
+            t4_done.resize(n_envs, 0);
         }
-        let mut obs = vec![0.0f32; n_envs * 2 * OBS_DIM];
-        let mut rew = vec![0.0f32; n_envs];
-        let mut done = vec![0u8; n_envs];
         let (st, sps, _, dropped_ticks) = step_vecenv_parallel(
-            &mut sessions,
-            &mut obs,
-            &mut rew,
-            &mut done,
+            &mut t4_sessions[..n_envs],
+            &mut t4_obs[..n_envs * 2 * OBS_DIM],
+            &mut t4_rew[..n_envs],
+            &mut t4_done[..n_envs],
             max_t,
             cfg.server_ticks,
             ClassicMode::Classic,
@@ -1540,20 +1868,38 @@ pub fn run_real_suite(cfg: &SuiteConfig, fallback_arenas: &[(&str, &str, &str)])
         (st, sps, dropped_per_1k)
     };
 
+    let print_t4_row = |kind: &str, envs: usize, st: DistStats, sps: f64| {
+        let ok = st.p99 < BUDGET_30HZ_MS;
+        let col = if ok && st.p99 < BUDGET_30HZ_MS * 0.85 { p.green } else if ok { p.amber } else { p.red };
+        let state = if ok { "PASS" } else { "OVER" };
+        let bar = ui_bar(st.p99, BUDGET_30HZ_MS, 16);
+        let plain_len = 1 + 8 + 1 + 7 + 1 + 9 + 1 + 9 + 1 + 9 + 1 + 10 + 2 + 16 + 1 + 6;
+        println!(
+            "{}│{} {}{:<8}{} {:>7} {:>9.2} {:>9.2} {}{:>9.2}{} {:>10}  {}{}{} {}{:>6}{}{}{}│{}",
+            p.gray, p.reset,
+            p.dim, kind, p.reset,
+            fmt_num(envs as u64),
+            st.median, st.p95,
+            col, st.p99, p.reset,
+            fmt_num(sps as u64),
+            col, bar, p.reset,
+            col, state, p.reset,
+            " ".repeat(w.saturating_sub(plain_len)),
+            p.gray, p.reset
+        );
+    };
+
     let (mut lo, mut hi) = (0usize, 1024usize);
     let mut cap_json = Vec::new();
     // Exponential search for upper bound.
     loop {
+        if is_tty {
+            print!("\r  {}Probing {} staggered games @ {}T...{}", p.dim, fmt_num(hi as u64), max_t, p.reset);
+            let _ = io::stdout().flush();
+        }
         let (st, sps, dropped) = probe_capacity(hi);
-        println!(
-            "  probe {:>6} games @ {max_t}T: p50={:>6.2} ms  p95={:>6.2} ms  p99={:>6.2} ms  max={:>6.2} ms  ({} SPS)",
-            fmt_num(hi as u64),
-            st.median,
-            st.p95,
-            st.p99,
-            st.max,
-            fmt_num(sps as u64)
-        );
+        ui_clear_progress(is_tty, 64);
+        print_t4_row("expand", hi, st, sps);
         cap_json.push(format!(
             "    {{ \"envs\": {hi}, \"p50_ms\": {:.3}, \"p95_ms\": {:.3}, \"p99_ms\": {:.3}, \"max_ms\": {:.3}, \"sps\": {:.2} }}",
             st.median, st.p95, st.p99, st.max, sps
@@ -1579,16 +1925,13 @@ pub fn run_real_suite(cfg: &SuiteConfig, fallback_arenas: &[(&str, &str, &str)])
             if mid <= b_lo || mid >= b_hi {
                 break;
             }
+            if is_tty {
+                print!("\r  {}Binary search {} staggered games @ {}T...{}", p.dim, fmt_num(mid as u64), max_t, p.reset);
+                let _ = io::stdout().flush();
+            }
             let (st, sps, dropped) = probe_capacity(mid);
-            println!(
-                "  bsearch {:>5} games @ {max_t}T: p50={:>6.2} ms  p95={:>6.2} ms  p99={:>6.2} ms  max={:>6.2} ms  ({} SPS)",
-                fmt_num(mid as u64),
-                st.median,
-                st.p95,
-                st.p99,
-                st.max,
-                fmt_num(sps as u64)
-            );
+            ui_clear_progress(is_tty, 64);
+            print_t4_row("bsearch", mid, st, sps);
             cap_json.push(format!(
                 "    {{ \"envs\": {mid}, \"p50_ms\": {:.3}, \"p95_ms\": {:.3}, \"p99_ms\": {:.3}, \"max_ms\": {:.3}, \"sps\": {:.2} }}",
                 st.median, st.p95, st.p99, st.max, sps
@@ -1603,17 +1946,28 @@ pub fn run_real_suite(cfg: &SuiteConfig, fallback_arenas: &[(&str, &str, &str)])
             }
         }
     }
-    println!(
-        "  => Max sustainable @ p99 < 33.33ms ({max_t}T): {} live games (p50={:.2} ms, p99={:.2} ms, dropped/1k={:.1})",
-        fmt_num(best_envs as u64),
-        best_stats.median,
-        best_stats.p99,
-        best_dropped
-    );
+    println!("{}╰{}╯{}", p.gray, ui_line("─", w), p.reset);
 
     let wall = wall_t0.elapsed().as_secs_f64();
+    // ---------- FINAL KPI SUMMARY CARD ----------
     println!();
-    println!("Done in {:.2}s.", wall);
+    println!("{}╭{}╮{}", p.green, ui_line("─", w), p.reset);
+    let s1 = format!("  SUMMARY  ·  {wall:.2}s total  ·  git {sha}  ·  Pure IEEE-754 f64 · 0 unsafe");
+    println!("{}│{}{}{}{}{}│{}", p.green, p.reset, p.bold, ui_pad(&s1, w), p.reset, p.green, p.reset);
+    println!("{}├{}┤{}", p.green, ui_line("─", w), p.reset);
+    let k1 = format!("  Tier 1  Peak real-map p50:  {} SPS ({})", fmt_num(best_t1_p50.0 as u64), best_t1_p50.1);
+    let k2 = if t2_total_replays > 0 {
+        format!("  Tier 2  Real replays:       {} replays · {} ticks · {} NaN/Inf", t2_total_replays, fmt_num(t2_total_ticks), t2_total_nan)
+    } else {
+        "  Tier 2  Real replays:       skipped (no .cache/replays)".to_string()
+    };
+    let k3 = format!("  Tier 3  Best RL VecEnv:     {} SPS ({:.2} s / 1M transitions)", fmt_num(best_t3_sps as u64), 1_000_000.0 / best_t3_sps.max(1.0));
+    let k4 = format!("  Tier 4  30 Hz Capacity:     {} live games @ {max_t}T (p99={:.2} ms · dropped/1k={:.1})", fmt_num(best_envs as u64), best_stats.p99, best_dropped);
+    for row in [k1, k2, k3, k4] {
+        println!("{}│{}{}{}│{}", p.green, p.reset, ui_pad(&row, w), p.green, p.reset);
+    }
+    println!("{}╰{}╯{}", p.green, ui_line("─", w), p.reset);
+    println!();
 
     if let Some(ref out_path) = cfg.json_path {
         if let Some(parent) = Path::new(out_path).parent() {

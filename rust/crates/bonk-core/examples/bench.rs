@@ -788,6 +788,7 @@ fn main() {
             server_ticks,
             json_path,
             rl_fast_cull,
+            use_color,
         };
         bench_suite::run_real_suite(&cfg, &fallback);
         return;
