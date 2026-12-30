@@ -13,6 +13,8 @@
     "test:native-football": "tsx validation/native/compare-native-football.cjs --raw .deobf/alpha2s.raw.js --box2d .local-artifacts/native-reference/Box2DModuleGJMod.js --safe-trig .local-artifacts/native-reference/SafeTrig.js --negative-control",
     "test:native-unified": "tsx validation/native/compare-native-unified.cjs --raw .deobf/alpha2s.raw.js --box2d .local-artifacts/native-reference/Box2DModuleGJMod.js --safe-trig .local-artifacts/native-reference/SafeTrig.js --negative-control",
     "typecheck": "tsc --noEmit",
+    "bench:quick": "tsx scripts/rust/run-bench.ts --suite=quick",
+    "bench:real": "tsx scripts/rust/run-bench.ts --suite=real",
     "preview": "tsx src/render/preview.ts",
     "preview:live": "tsx src/render/preview-server.ts",
     "play:canvas": "tsx src/render/canvas-runner.ts",
