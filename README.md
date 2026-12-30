@@ -56,8 +56,10 @@ npm run preview -- --map maps/bonk_Simple_1v1_123.json --ticks 1
 ```
 
 ```powershell
-# Rust tests and replay verification
+# Rust tests, benchmarks, and replay verification
 cargo test --manifest-path rust/Cargo.toml -p bonk-box2d -p bonk-core --release
+npm run bench:quick             # ~18s regression check
+npm run bench:real              # 4-tier realistic suite (stratified maps, replays, VecEnv, 30 Hz)
 npx tsx scripts/rust/verify-replays.ts --per-mode=200 --unique-maps --alpha2s --workers=8
 ```
 
@@ -71,6 +73,7 @@ npx tsx scripts/rust/verify-replays.ts --per-mode=200 --unique-maps --alpha2s --
 | **Parity Audit** | Fixed 3 pre-existing bugs caught on 89 community maps × 6 modes (culling DFS contact-order guard, dynamic `bav` guard, `dynamic_tree` ancestor AABB propagation); now **534/534** maps exact |
 | **TOI Joint Cap** | Enforced `MAX_TOI_JOINTS_PER_ISLAND` (`32`) in `World::solve_toi` matching Box2DWeb, fixing the last 3 replay mismatches (`ar/6/466941`, `b/6/471451`, `sp/6/473224`); now **1,012/1,012** playable unique-map replays exact (`400,139` ticks) |
 | **TOI Fast-Reject** | Conservative `swept_proxy_aabb` fast-reject before GJK in `toi.rs` (**0-bit exact**; `wdb_sp_teams` `4.55 → 4.22 µs`, `simple_v` `2.29 → 2.09 µs` in back-to-back A/B) |
+| **Realistic Bench** | Added 4-tier `--suite=real` (`bench_suite/mod.rs`), `export-bench-corpus.ts`, `run-bench.ts`, TUI suite toggle, warm-up, `p50`/`p95`/`p99`/`IQR`, interleaved `--ab`, pinned metadata, and `npm run bench:quick` / `bench:real` |
 
 ### Dec 29, 2026 — Replay Parity, Speedups & Pooled VecEnv
 | Area | Change | Commit |
@@ -147,7 +150,7 @@ In a live multi-game 30 Hz stress test (pooled `Arc<CompiledMap>` + 1 reusable w
 </p>
 
 > [!TIP]
-> See [**`rust/README.md`**](rust/README.md) for per-mode benchmarks, Python/Node.js usage examples, and commands.
+> See [**`rust/README.md`**](rust/README.md) for the **4-tier realistic benchmark** (`npm run bench:real` — stratified real maps, real human replays, pooled VecEnv, and staggered 30 Hz capacity), Python/Node.js usage examples, and commands.
 
 ## Repository Layout
 

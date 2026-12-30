@@ -57,7 +57,9 @@
 
 | Script | Invocation | Purpose |
 | :--- | :--- | :--- |
-| `rust/verify-replays.ts` | `npx tsx scripts/rust/verify-replays.ts --per-mode=50 --unique-maps --alpha2s --workers=8` | 3-way `alpha2s` ↔ TS ↔ Rust real-replay verifier across all 7 modes with hash caching |
+| `rust/verify-replays.ts` | `npx tsx scripts/rust/verify-replays.ts --per-mode=200 --unique-maps --alpha2s --workers=8` | 3-way `alpha2s` ↔ TS ↔ Rust real-replay verifier across all 7 modes with hash caching |
+| `rust/run-bench.ts` | `npm run bench:quick` / `npm run bench:real` | One-command wrapper for `bonk-core`'s quick and 4-tier realistic benchmark suites |
+| `rust/export-bench-corpus.ts` | `npx tsx scripts/rust/export-bench-corpus.ts [--out-dir=.cache/bench_corpus]` | Exports a stratified `light` / `typical` / `heavy` real-map corpus from `maps/top100` |
 | `rust/update-bench-docs.mjs` | `node scripts/rust/update-bench-docs.mjs docs/assets/bench-latest.json` | Regenerates `docs/assets/perf-bench-tui.svg` and the `rust/README.md` benchmark table from JSON |
 | `rust/verify-parity-massive.ts` | `npx tsx scripts/rust/verify-parity-massive.ts [--steps-per-test=1000000] [--chunks=4]` | Multi-worker live lockstep `0-bit` verifier comparing TypeScript vs `bonk_napi` across all 8 scenarios with random 1–24 tick press+hold combos |
 | `rust/test_bonk_py.py` | `.venv\Scripts\python.exe scripts/rust/test_bonk_py.py` | Verifies `bonk_py` parity (`max f32 diff = 0`), `1T` vs `4T` determinism, and Rayon `step_into` SPS |

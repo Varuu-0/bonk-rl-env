@@ -135,6 +135,25 @@ Measured in Node.js with identical seeded inputs (`Rust` via `bonk_napi`, includ
 
 <sub>Regenerate with `bench.rs --json=docs/assets/bench-latest.json` and `node scripts/rust/update-bench-docs.mjs docs/assets/bench-latest.json`. Pass `--rl-fast-cull` to benchmark the opt-in RL fast culling flag (`heavy_97fx`: **`247k` 1T / `2.88M` 8T**).</sub>
 
+### Realistic 4-Tier Benchmark (`npm run bench:real`)
+
+Run the full realistic benchmark with a single command (auto-exports `.cache/bench_corpus` from `maps/top100`, auto-uses `.cache/replays` if present, enables warm-up + interleaved `--ab`, and writes `.cache/bench-real.json`):
+
+```powershell
+npm run bench:quick                               # ~18s regression check
+npm run bench:real                                # 4-tier realistic suite (auto-discovers corpus & replays)
+npm run bench:real -- --threads=1,4,8,16 --passes=1
+cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example bench --release -- --suite=real
+```
+
+Sample run (`i9-13900HX`, `git 43557ed`, `release`, `warmup=500`, `passes=3`, interleaved `--ab`):
+
+- **Tier 1 — Stratified Real Maps** (`28` maps: `7` light, `10` typical, `11` heavy): `b` `1.03M` fast / `113k` p50 · `bs` `1.59M` / `120k` · `sp` `948k` / `94k` · `ar` `1.09M` / `86k` · `ard` `951k` / `106k` · `v` `389k` / `80k` · `f` `633k` p50.
+  - Active-arrow probe (`1fx` map): `ar` `0 / 2 / 6` arrows = **`473k / 232k / 95k` SPS** (`2.00 / 4.28 / 8.39 µs` p50).
+- **Tier 2 — Real Human Replays** (`89` replays, `33,356` ticks, `0` `NaN`/`Inf`): `f` **`1.73M`** p50 · `bs` `262k` · `b` `79k` · `ard` `76k` · `sp` `63k` · `v` `54k` · `ar` `41k`.
+- **Tier 3 — End-to-End RL `VecEnv`** (`1,024` envs across `28` mixed maps, `obs=14f32`, `0.97 KB` est. runtime RAM/env): `8T` **`111.8k SPS`** (`8.94 s / 1M transitions`, `p50=9.15 ms`, `p99=12.02 ms`, `270` resets).
+- **Tier 4 — Staggered 30 Hz Server** (`0–500t` random phase offset, `8T`): **`2,816` live games** @ `p99 = 32.90 ms < 33.33 ms` (`p50=20.36 ms`, `131.2k SPS`, `dropped/1k=11.1`).
+
 ### Pooled Multi-Env `VecEnv` & Live 30 Hz Capacity
 
 <p align="center">
