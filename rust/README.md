@@ -137,7 +137,7 @@ Measured in Node.js with identical seeded inputs (`Rust` via `bonk_napi`, includ
 
 ### Realistic 4-Tier Benchmark (`npm run bench:real`)
 
-Run the full realistic benchmark with a single command (auto-exports `.cache/bench_corpus` from `maps/top100`, auto-uses `.cache/replays` if present, enables warm-up + interleaved `--ab`, and writes `.cache/bench-real.json`):
+Run the full realistic benchmark with a single command (terminal dashboard UI with live progress bars, auto-exports `.cache/bench_corpus` from `maps/top100`, auto-uses `.cache/replays` if present, parallel staggered pool reuse for **`8.1×`** faster Tier 4, warm-up + interleaved `--ab`, and writes `.cache/bench-real.json`):
 
 ```powershell
 npm run bench:quick                               # ~18s regression check

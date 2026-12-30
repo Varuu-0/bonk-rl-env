@@ -73,7 +73,7 @@ npx tsx scripts/rust/verify-replays.ts --per-mode=200 --unique-maps --alpha2s --
 | **Parity Audit** | Fixed 3 pre-existing bugs caught on 89 community maps × 6 modes (culling DFS contact-order guard, dynamic `bav` guard, `dynamic_tree` ancestor AABB propagation); now **534/534** maps exact |
 | **TOI Joint Cap** | Enforced `MAX_TOI_JOINTS_PER_ISLAND` (`32`) in `World::solve_toi` matching Box2DWeb, fixing the last 3 replay mismatches (`ar/6/466941`, `b/6/471451`, `sp/6/473224`); now **1,012/1,012** playable unique-map replays exact (`400,139` ticks) |
 | **TOI Fast-Reject** | Conservative `swept_proxy_aabb` fast-reject before GJK in `toi.rs` (**0-bit exact**; `wdb_sp_teams` `4.55 → 4.22 µs`, `simple_v` `2.29 → 2.09 µs` in back-to-back A/B) |
-| **Realistic Bench** | Added 4-tier `--suite=real` (`bench_suite/mod.rs`), `export-bench-corpus.ts`, `run-bench.ts`, TUI suite toggle, warm-up, `p50`/`p95`/`p99`/`IQR`, interleaved `--ab`, pinned metadata, and `npm run bench:quick` / `bench:real` |
+| **Realistic Bench** | Added 4-tier `--suite=real` (`bench_suite/mod.rs`) with terminal dashboard UI, live progress bars, parallel staggered pool reuse (`168.1s → 20.8s`, **`8.1×`** faster), `export-bench-corpus.ts`, `run-bench.ts`, TUI suite toggle, interleaved `--ab`, pinned metadata, and `npm run bench:quick` / `bench:real` |
 
 ### Dec 29, 2026 — Replay Parity, Speedups & Pooled VecEnv
 | Area | Change | Commit |
