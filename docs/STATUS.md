@@ -23,7 +23,7 @@ This package intentionally excludes any Gymnasium/RL environment wrapper, worker
 | Unit & Integration Suite | **PASS** (`npm test` — 24 files, 285 tests passed) |
 | Rust Unit & Parity Tests | **PASS** (`cargo test -p bonk-box2d -p bonk-core --release` — 26/26 passed, 0 warnings) |
 | Community Map & Edge-Case Audit | **PASS** (`89` maps × `6` modes = **534/534**, `heavy_97fx` **6/6**, synthetic edge cases **5/5** — 0 failures) |
-| Real Replay 3-Way Parity | **PASS** (`alpha2s` ↔ TS ↔ Rust — **305/305** playable unique-map replays, `119,344` ticks + **96/96** cached) |
+| Real Replay 3-Way Parity | **PASS** (`alpha2s` ↔ TS ↔ Rust — **1,012/1,012** playable unique-map replays, `400,139` ticks, 0 mismatches/crashes/`NaN`/`Inf`; 3 empty replays skipped) |
 | Rust Benchmark Peak | **PASS** (`1.46M` 1T / **`7.67M` 8T** on `simple_bs`; `16.20M` steps in `17.96s` at commit `a23971b`) |
 | Native Mode Differential | **PASS** (`npm run test:native-modes` — 73/73 scenarios, max error 0) |
 | Native LPJ/LSJ Joint Differential | **PASS** (`npm run test:native-map-joints` — 16/16 scenarios, max error 0) |

@@ -5,7 +5,7 @@
 **Zero-`unsafe`, bit-exact Rust port of the Bonk.io physics engine with Python and Node.js bindings.**
 
 ![Rust](https://img.shields.io/badge/Rust-f64-DEA584?style=for-the-badge&logo=rust&logoColor=black)
-![Replays](https://img.shields.io/badge/real%20replays-305%2F305%20exact-2ea44f?style=for-the-badge)
+![Replays](https://img.shields.io/badge/real%20replays-1012%2F1012%20exact-2ea44f?style=for-the-badge)
 ![Stress](https://img.shields.io/badge/verified-80M%20steps-10b981?style=for-the-badge)
 ![Unsafe](https://img.shields.io/badge/unsafe-0-0969DA?style=for-the-badge)
 
@@ -14,7 +14,7 @@
 <table>
   <tr>
     <td align="center" width="155">
-      <h3><code>305 / 305</code></h3>
+      <h3><code>1,012 / 1,012</code></h3>
       <sub>unique-map replays</sub>
     </td>
     <td align="center" width="155">
@@ -158,7 +158,7 @@ Measured with `NativeSession::new_pooled_arc` + `Arc<CompiledMap>` + split `MapR
   <img src="../docs/assets/perf-80m-modes.svg" alt="80-Million-Step Verification and Per-Mode Throughput" width="820" />
 </p>
 
-- **Real replays (3-way `alpha2s` ↔ TS ↔ Rust):** **305 / 305 playable unique-map replays** (`119,344` ticks, `0` mismatches, `0` crashes) — `ar` 50/50, `ard` 50/50, `b` 50/50, `bs` 50/50, `f` 6/6, `sp` 49/49 (+1 empty replay skipped), `v` 50/50. Also **96 / 96** in an earlier sweep including lobby disconnect/reconnect replays.
+- **Real replays (3-way `alpha2s` ↔ TS ↔ Rust):** **1,012 / 1,012 playable unique-map replays** (`400,139` ticks, `0` mismatches, `0` crashes, `0` `NaN`/`Inf`) — `ar` 200/200, `ard` 100/100, `b` 189/189, `bs` 120/120, `f` 6/6, `sp` 198/198 (+2 empty replays skipped), `v` 199/199 (+1 empty replay skipped). Fixed the last 3 mismatches (`ar/6/466941`, `b/6/471451`, `sp/6/473224`) by enforcing `MAX_TOI_JOINTS_PER_ISLAND` (`32`) in `World::solve_toi` matching Box2DWeb (`b2World.SolveTOI`).
 - **Synthetic parity:** **8,000,000** live TS↔RS 0-bit steps + **72,000,000** multi-seed Rust stress steps (`0` mismatches, `0` panics/`NaN`).
 - **Tests:** **26 / 26** Rust tests (`bonk-box2d` + `bonk-core`, incl. `pooled_split_map_state` & `reset_in_place` `1,177/1,177` 0-bit exact) and **285 / 285** Vitest tests pass with zero warnings.
 - **Community map audit:** **534 / 534** runs (`89` top maps × `6` modes, `96,120` live steps), **6 / 6** `heavy_97fx` modes (`3,000` steps), and **5 / 5** synthetic edge cases (`shrink_box_circle`, rotated/radial force zones, breakable revolute + gear joints) — **0** bit failures.
@@ -240,7 +240,7 @@ npx tsx scripts/rust/test-bonk-napi.ts
 
 # 5. Live lockstep and real replay verification
 npx tsx scripts/rust/verify-parity-massive.ts --steps-per-test=1000000 --chunks=4
-npx tsx scripts/rust/verify-replays.ts --per-mode=50 --unique-maps --alpha2s --workers=8
+npx tsx scripts/rust/verify-replays.ts --per-mode=200 --unique-maps --alpha2s --workers=8
 ```
 
 ## Preserved Box2DWeb Quirks

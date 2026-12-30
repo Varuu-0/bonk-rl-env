@@ -7,7 +7,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.3-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![Rust](https://img.shields.io/badge/Rust-f64-DEA584?style=for-the-badge&logo=rust&logoColor=black)
 ![Tests](https://img.shields.io/badge/tests-285%20TS%20%2B%2026%20RS-0969DA?style=for-the-badge)
-![Replays](https://img.shields.io/badge/real%20replays-305%2F305%20exact-2ea44f?style=for-the-badge)
+![Replays](https://img.shields.io/badge/real%20replays-1012%2F1012%20exact-2ea44f?style=for-the-badge)
 ![License](https://img.shields.io/badge/license-MIT-4B5563?style=for-the-badge)
 
 <br />
@@ -15,7 +15,7 @@
 <table>
   <tr>
     <td align="center" width="160">
-      <h3><code>305 / 305</code></h3>
+      <h3><code>1,012 / 1,012</code></h3>
       <sub>unique-map real replays</sub>
     </td>
     <td align="center" width="160">
@@ -58,7 +58,7 @@ npm run preview -- --map maps/bonk_Simple_1v1_123.json --ticks 1
 ```powershell
 # Rust tests and replay verification
 cargo test --manifest-path rust/Cargo.toml -p bonk-box2d -p bonk-core --release
-npx tsx scripts/rust/verify-replays.ts --per-mode=50 --unique-maps --alpha2s --workers=8
+npx tsx scripts/rust/verify-replays.ts --per-mode=200 --unique-maps --alpha2s --workers=8
 ```
 
 ## Latest Changes
@@ -68,7 +68,8 @@ npx tsx scripts/rust/verify-replays.ts --per-mode=50 --unique-maps --alpha2s --w
 | :--- | :--- |
 | **Memory & Reset** | Split immutable map geometry (`Arc<DynamicArena>`) from compact `MapRuntimeState` (`48 B/body`, **`6.56×`** less RAM on `heavy_97fx`: `26.76 → 4.08 KB/env`) and added zero-allocation `reset_in_place` |
 | **Tail Latency** | Persistent thread-local worker `ClassicWorld` + `with_max_len(64)` Rayon work-stealing in `bonk-py`; staggered `heavy_97fx` exact holds **16,384** games @ 8T with **`0/60` dropped frames** |
-| **Parity Audit** | Fixed 3 pre-existing bugs caught on 89 community maps × 6 modes (culling DFS contact-order guard, dynamic `bav` guard, `dynamic_tree` ancestor AABB propagation); now **534/534** maps exact + **401/401** playable replays exact |
+| **Parity Audit** | Fixed 3 pre-existing bugs caught on 89 community maps × 6 modes (culling DFS contact-order guard, dynamic `bav` guard, `dynamic_tree` ancestor AABB propagation); now **534/534** maps exact |
+| **TOI Joint Cap** | Enforced `MAX_TOI_JOINTS_PER_ISLAND` (`32`) in `World::solve_toi` matching Box2DWeb, fixing the last 3 replay mismatches (`ar/6/466941`, `b/6/471451`, `sp/6/473224`); now **1,012/1,012** playable unique-map replays exact (`400,139` ticks) |
 | **TOI Fast-Reject** | Conservative `swept_proxy_aabb` fast-reject before GJK in `toi.rs` (**0-bit exact**; `wdb_sp_teams` `4.55 → 4.22 µs`, `simple_v` `2.29 → 2.09 µs` in back-to-back A/B) |
 
 ### Dec 29, 2026 — Replay Parity, Speedups & Pooled VecEnv
@@ -102,15 +103,15 @@ All 7 game modes match the original `alpha2s` game client, TypeScript, and Rust 
 
 | Mode | Code | Real Replays (`alpha2s` ↔ TS ↔ RS) | Live 0-Bit Lockstep | Stress Steps |
 | :--- | :---: | :---: | :---: | :---: |
-| **Classic** | `b` | `50 / 50` | `1,000,000` | `9,000,000` |
-| **Simple** | `bs` | `50 / 50` | `1,000,000` | `9,000,000` |
-| **Grapple** | `sp` | `49 / 49` *(+1 empty replay)* | `1,000,000` | `9,000,000` |
-| **Arrows** | `ar` | `50 / 50` | `1,000,000` | `9,000,000` |
-| **Death Arrows** | `ard` | `50 / 50` | `1,000,000` | `9,000,000` |
-| **VTOL** | `v` | `50 / 50` | `1,000,000` | `9,000,000` |
+| **Classic** | `b` | `189 / 189` | `1,000,000` | `9,000,000` |
+| **Simple** | `bs` | `120 / 120` | `1,000,000` | `9,000,000` |
+| **Grapple** | `sp` | `198 / 198` *(+2 empty replays)* | `1,000,000` | `9,000,000` |
+| **Arrows** | `ar` | `200 / 200` | `1,000,000` | `9,000,000` |
+| **Death Arrows** | `ard` | `100 / 100` | `1,000,000` | `9,000,000` |
+| **VTOL** | `v` | `199 / 199` *(+1 empty replay)* | `1,000,000` | `9,000,000` |
 | **Teams + Dynamic** | `wdb_sp` | *(covered above)* | `1,000,000` | `9,000,000` |
 | **Football** | `f` | `6 / 6` | `1,000,000` | `9,000,000` |
-| **Total** | **All 7** | **`305 / 305` (`119,344` ticks)** | **`8,000,000`** | **`72,000,000`** |
+| **Total** | **All 7** | **`1,012 / 1,012` (`400,139` ticks)** | **`8,000,000`** | **`72,000,000`** |
 
 ## Architecture
 
