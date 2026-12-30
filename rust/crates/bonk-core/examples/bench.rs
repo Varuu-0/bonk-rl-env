@@ -15,10 +15,13 @@
 
 use std::env;
 use std::io::{self, IsTerminal, Write};
+use std::path::PathBuf;
 use std::process::Command;
 use std::sync::{Arc, Barrier};
 use std::thread;
 use std::time::Instant;
+
+mod bench_suite;
 
 use bonk_core::arena_json;
 use bonk_core::classic_world::ClassicMode;
@@ -541,15 +544,20 @@ fn parse_threads_csv(raw: &str) -> Option<Vec<usize>> {
 
 /// Interactive setup menu shown only on a TTY when no CLI flags are passed.
 /// Returns `false` if the user chose to quit.
+#[allow(clippy::too_many_arguments)]
 fn run_interactive_menu(
     p: &Palette,
+    suite: &mut String,
     thread_tiers: &mut Vec<usize>,
     random_movement: &mut bool,
     steps_per_run: &mut usize,
     passes: &mut usize,
+    warmup_steps: &mut usize,
+    ab_interleaved: &mut bool,
 ) -> bool {
-    let w = 64usize;
+    let w = 66usize;
     loop {
+        let is_real = suite == "real";
         let tiers_str = thread_tiers
             .iter()
             .map(|t| t.to_string())
@@ -560,6 +568,7 @@ fn run_interactive_menu(
         } else {
             "Steady deterministic"
         };
+        let ab_str = if *ab_interleaved { "on (exact vs fast_cull)" } else { "off" };
         println!();
         println!("{}╭{}╮{}", p.cyan, line("─", w), p.reset);
         println!(
@@ -573,26 +582,46 @@ fn run_interactive_menu(
             p.reset
         );
         println!("{}├{}┤{}", p.cyan, line("─", w), p.reset);
-        for row in [
-            format!("1. Thread tiers      [{tiers_str}]"),
-            format!("2. Movement mode     [{mode_str}]"),
-            format!("3. Steps per pass    [{}]", fmt_num(*steps_per_run as u64)),
-            format!("4. Passes (median)   [{passes}]"),
-            "5. Run benchmark now".to_string(),
-        ] {
+        let rows: Vec<String> = if is_real {
+            vec![
+                format!("1. Suite             [real (4-tier corpus + replays)]"),
+                format!("2. Thread tiers      [{tiers_str}]"),
+                format!("3. Passes (median)   [{passes}]"),
+                format!("4. Warm-up steps     [{}]", fmt_num(*warmup_steps as u64)),
+                format!("5. Interleaved A/B   [{ab_str}]"),
+                "6. Run benchmark now".to_string(),
+            ]
+        } else {
+            vec![
+                format!("1. Suite             [quick (~18s regression)]"),
+                format!("2. Thread tiers      [{tiers_str}]"),
+                format!("3. Passes (median)   [{passes}]"),
+                format!("4. Movement mode     [{mode_str}]"),
+                format!("5. Steps per pass    [{}]", fmt_num(*steps_per_run as u64)),
+                "6. Run benchmark now".to_string(),
+            ]
+        };
+        for row in rows {
             println!("{}│{}  {}{}│{}", p.cyan, p.reset, pad_box(&row, w - 2), p.cyan, p.reset);
         }
         println!("{}╰{}╯{}", p.cyan, line("─", w), p.reset);
-        print!("  Select 1-5 (Enter to run, q to quit): ");
+        print!("  Select 1-6 (Enter to run, q to quit): ");
         let _ = io::stdout().flush();
 
         let Some(choice) = read_line_trimmed() else {
             return true;
         };
         match choice.as_str() {
-            "" | "5" | "r" | "R" => return true,
+            "" | "6" | "r" | "R" => return true,
             "q" | "Q" => return false,
             "1" => {
+                *suite = if is_real {
+                    "quick".to_string()
+                } else {
+                    "real".to_string()
+                };
+            }
+            "2" => {
                 print!("  Enter thread tiers (e.g. 1,4,8 or 1,4,8,16): ");
                 let _ = io::stdout().flush();
                 if let Some(raw) = read_line_trimmed() {
@@ -601,25 +630,35 @@ fn run_interactive_menu(
                     }
                 }
             }
-            "2" => *random_movement = !*random_movement,
             "3" => {
-                print!("  Enter steps per pass (e.g. 60000, 120000): ");
-                let _ = io::stdout().flush();
-                if let Some(raw) = read_line_trimmed() {
-                    if let Ok(n) = raw.replace(',', "").parse::<usize>() {
-                        if n >= 1 {
-                            *steps_per_run = n;
-                        }
-                    }
-                }
-            }
-            "4" => {
                 print!("  Enter number of passes (e.g. 1, 3, 5): ");
                 let _ = io::stdout().flush();
                 if let Some(raw) = read_line_trimmed() {
                     if let Ok(n) = raw.parse::<usize>() {
                         if n >= 1 {
                             *passes = n;
+                        }
+                    }
+                }
+            }
+            "4" if is_real => {
+                print!("  Enter warm-up steps (e.g. 200, 500, 1000): ");
+                let _ = io::stdout().flush();
+                if let Some(raw) = read_line_trimmed() {
+                    if let Ok(n) = raw.replace(',', "").parse::<usize>() {
+                        *warmup_steps = n;
+                    }
+                }
+            }
+            "4" => *random_movement = !*random_movement,
+            "5" if is_real => *ab_interleaved = !*ab_interleaved,
+            "5" => {
+                print!("  Enter steps per pass (e.g. 60000, 120000): ");
+                let _ = io::stdout().flush();
+                if let Some(raw) = read_line_trimmed() {
+                    if let Ok(n) = raw.replace(',', "").parse::<usize>() {
+                        if n >= 1 {
+                            *steps_per_run = n;
                         }
                     }
                 }
@@ -640,6 +679,15 @@ fn main() {
     let mut rl_fast_cull = false;
     let mut use_color = is_tty && env::var_os("NO_COLOR").is_none();
     let mut json_path: Option<String> = None;
+    let mut suite = "quick".to_string();
+    let mut maps_dir: Option<PathBuf> = None;
+    let mut replays_dir: Option<PathBuf> = None;
+    let mut replays_per_mode = 15usize;
+    let mut warmup_steps = 500usize;
+    let mut ab_interleaved = false;
+    let mut vecenv_envs = 2048usize;
+    let mut vecenv_ticks = 60usize;
+    let mut server_ticks = 120usize;
 
     for arg in &args[1..] {
         if let Some(v) = arg.strip_prefix("--steps=") {
@@ -657,6 +705,24 @@ fn main() {
         } else if let Some(v) = arg.strip_prefix("--json=") {
             assert!(!v.trim().is_empty(), "--json requires a file path");
             json_path = Some(v.trim().to_string());
+        } else if let Some(v) = arg.strip_prefix("--suite=") {
+            suite = v.trim().to_string();
+        } else if let Some(v) = arg.strip_prefix("--maps-dir=") {
+            maps_dir = Some(PathBuf::from(v.trim()));
+        } else if let Some(v) = arg.strip_prefix("--replays-dir=") {
+            replays_dir = Some(PathBuf::from(v.trim()));
+        } else if let Some(v) = arg.strip_prefix("--replays-per-mode=") {
+            replays_per_mode = v.parse::<usize>().expect("invalid --replays-per-mode").max(1);
+        } else if let Some(v) = arg.strip_prefix("--warmup=") {
+            warmup_steps = v.parse::<usize>().expect("invalid --warmup");
+        } else if let Some(v) = arg.strip_prefix("--envs=") {
+            vecenv_envs = v.parse::<usize>().expect("invalid --envs").max(1);
+        } else if let Some(v) = arg.strip_prefix("--vecenv-ticks=") {
+            vecenv_ticks = v.parse::<usize>().expect("invalid --vecenv-ticks").max(1);
+        } else if let Some(v) = arg.strip_prefix("--server-ticks=") {
+            server_ticks = v.parse::<usize>().expect("invalid --server-ticks").max(1);
+        } else if arg == "--ab" {
+            ab_interleaved = true;
         } else if arg == "--random-movement" {
             random_movement = true;
         } else if arg == "--rl-fast-cull" {
@@ -666,9 +732,18 @@ fn main() {
         } else if arg == "--help" || arg == "-h" {
             println!("Usage: cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example bench --release [-- OPTIONS]");
             println!("Options:");
+            println!("  --suite=quick|real  benchmark suite (default: quick)");
             println!("  --steps=<N>         steps per pass (default: {DEFAULT_STEPS})");
             println!("  --passes=<N>        median passes per tier (default: {DEFAULT_PASSES})");
             println!("  --threads=1,4,8     comma-separated thread counts (default: 1,4,8)");
+            println!("  --warmup=<N>        warm-up steps discarded before timing (default: 500)");
+            println!("  --ab                interleave exact vs rl_fast_cull passes (--suite=real)");
+            println!("  --maps-dir=<path>   normalized map corpus dir from export-bench-corpus.ts");
+            println!("  --replays-dir=<p>   real Bonkverse replays dir for Tier 2");
+            println!("  --replays-per-mode=<N>  replays per mode in Tier 2 (default: 15)");
+            println!("  --envs=<N>          VecEnv count in Tier 3 (default: 2048)");
+            println!("  --vecenv-ticks=<N>  ticks per VecEnv pass (default: 60)");
+            println!("  --server-ticks=<N>  ticks per Tier 4 capacity probe (default: 120)");
             println!("  --random-movement   use 1-24 tick random press+hold chords");
             println!("  --rl-fast-cull      enable opt-in RL fast culling (skips abort_cross/hits2)");
             println!("  --json=<path>       write structured JSON results to <path>");
@@ -681,13 +756,41 @@ fn main() {
     if is_tty && !has_flags && io::stdin().is_terminal() {
         if !run_interactive_menu(
             &p,
+            &mut suite,
             &mut thread_tiers,
             &mut random_movement,
             &mut steps_per_run,
             &mut passes,
+            &mut warmup_steps,
+            &mut ab_interleaved,
         ) {
             return;
         }
+    }
+
+    if suite == "real" {
+        let fallback = [
+            ("simple", "light", ARENA_SIMPLE),
+            ("grapple", "light", ARENA_GRAPPLE),
+            ("wdb", "typical", ARENA_WDB),
+            ("heavy_97fx", "heavy", ARENA_HEAVY),
+        ];
+        let cfg = bench_suite::SuiteConfig {
+            maps_dir,
+            replays_dir,
+            replays_per_mode,
+            thread_tiers,
+            warmup_steps,
+            passes,
+            ab_interleaved,
+            vecenv_envs,
+            vecenv_ticks,
+            server_ticks,
+            json_path,
+            rl_fast_cull,
+        };
+        bench_suite::run_real_suite(&cfg, &fallback);
+        return;
     }
     let logical = thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
     let commit = git_short_commit();
