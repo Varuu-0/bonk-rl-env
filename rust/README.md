@@ -89,7 +89,9 @@ Measured in Node.js with identical seeded inputs (`Rust` via `bonk_napi`, includ
 | **#7 Football cache** | `—` | `2.0–3.5×` | Cached pitch geometry and added in-place stepping |
 | **#8 Replay-exact tuning** | `0.76s` | `heavy_97fx` `2.74×` | Kept strict fresh-rebuild parity while caching entity shapes, tree centers, and culling out-of-range fixtures on large rotation-locked bodies (`43.8k → 120.1k SPS` 1T, `223.0k → 573.6k SPS` 8T) |
 | **#9 TOI, islands, cache & pooling** | `0.75–0.84s` | Pooled `2.2–2.8×` | TOI transform caching, free-body island fast path, 64-byte `TreeNode` packing, Football static-wall skip, zero-copy pair buffer, `Arc<CompiledMap>` + 1 `ClassicWorld`/worker (`simple_bs` `3.45M → 5.81M` 8T, `heavy_97fx` `574k → 827k` 8T exact / `2.88M` `rl_fast_cull`) |
-| **#10 Zero-angle & circle-circle** | **`0.75–0.87s`** | **`7.67M` 8T** | `Mat22::set_angle(+0.0)` identity shortcut and analytic circle-vs-circle `distance_ref` (`simple_bs` **`1.46M` 1T / `7.67M` 8T**, `football_f` **`1.02M` 1T**, `16.20M` steps in **`17.96s`**) |
+| **#10 Zero-angle & circle-circle** | `0.75–0.87s` | `7.67M` 8T | `Mat22::set_angle(+0.0)` identity shortcut and analytic circle-vs-circle `distance_ref` (`simple_bs` `1.46M` 1T / `7.67M` 8T, `football_f` `1.02M` 1T) |
+| **#11 Split map state & zero-drop** | `0.44–0.78s` | **`6.56×` less RAM** | Compact `MapRuntimeState` (`48 B/body`, `heavy_97fx` `26.76 → 4.08 KB/env`), zero-alloc `reset_in_place`, thread-local worker `ClassicWorld`, and `with_max_len(64)` work-stealing (`heavy_97fx` fast `+39.4%` at 4k envs) |
+| **#12 Audit fixes & TOI fast-reject** | `0.44s` | **`534/534` maps** | Fixed culling DFS order, dynamic `bav`, and `dynamic_tree` ancestor AABB bugs (pre-existing); added conservative `swept_proxy_aabb` fast-reject in `toi.rs` (`wdb_sp_teams` `4.55 → 4.22 µs`, `simple_v` `2.29 → 2.09 µs` A/B) |
 
 ### Multi-Thread Scaling (`bonk_py`, pre-pooling baseline)
 
@@ -139,14 +141,16 @@ Measured in Node.js with identical seeded inputs (`Rust` via `bonk_napi`, includ
   <img src="../docs/assets/perf-live-30hz.svg" alt="Pooled VecEnv 4,096-Game Throughput and Live 30 Hz Capacity" width="820" />
 </p>
 
-Measured with `NativeSession::new_pooled_arc` + `Arc<CompiledMap>` + 1 reusable `ClassicWorld` per worker thread (2 players with random 1–24t movement, `f32[14]` observation writes, `done`, and auto-reset; 30 Hz budget = **33.33 ms/tick**):
+Measured with `NativeSession::new_pooled_arc` + `Arc<CompiledMap>` + split `MapRuntimeState` + 1 reusable `ClassicWorld` per worker thread (2 players with random movement, `f32[14]` observation writes, `done`, and auto-reset; 30 Hz budget = **33.33 ms/tick**, binary-searched pre-culling-fix):
 
-| Map | 4,096 Envs (8T: Before → After) | Max Live Games @ 30 Hz (8T) | Max Live Games @ 30 Hz (16T) |
+| Map | RAM / Env | Max Live Games @ 30 Hz (8T, avg) | Max Live Games @ 30 Hz (16T, avg) |
 | :--- | ---: | ---: | ---: |
-| `simple_b` | `1.86M` → **`5.27M SPS`** (`2.84×`) | **65,536+** (`15.3 ms/tick`) | **65,536+** (`10.3 ms/tick`, peak `9.84M SPS` @ 8k) |
-| `wdb_sp_teams` | `315k` → **`685k SPS`** (`2.17×`) | **16,384** (`18.8 ms/tick`) | **32,768** (`20.0 ms/tick`) |
-| `heavy_97fx` *(0-bit exact)* | `195k` → **`422k SPS`** (`2.17×`) | **16,384** (`31.9 ms/tick`) | **16,384** (`22.2 ms/tick`) |
-| `heavy_97fx` *(`rl_fast_cull`)* | `448k` → **`1.18M SPS`** (`2.63×`) | **32,768** (`17.8 ms/tick`) | **65,536** (`28.1 ms/tick`) |
+| `simple_b` | **`3.73 KB`** | **180,224** (`32.36 ms`, `5.57M SPS`) | **262,144+** (`31.78 ms`, `8.25M SPS`) |
+| `heavy_97fx` *(`rl_fast_cull`)* | **`4.08 KB`** | **71,680** (`32.92 ms`, `2.18M SPS`) | **98,304** (`32.81 ms`, `3.00M SPS`) |
+| `wdb_sp_teams` | **`4.31 KB`** | **36,864** (`33.25 ms`, `1.11M SPS`) | **54,272** (`33.22 ms`, `1.63M SPS`) |
+| `heavy_97fx` *(0-bit exact)* | **`3.98 KB`** | **17,408** (`32.71 ms`, `532k SPS`)* | **24,576** (`33.33 ms`, `737k SPS`)* |
+
+<sub>*Staggered (uncorrelated live match phases) + dynamic work-stealing (`chunk=64`) + `reset_in_place`: `heavy_97fx` exact held `16,384` @ 8T with `0/60` dropped frames (`avg 26.86 ms`, `p95 29.30 ms`, `max 33.06 ms`). On the official post-fix `bench.rs` (steady deterministic), `heavy_97fx` exact is `158k` 1T / `862k` 8T and `--rl-fast-cull` is `589k` 1T / `3.03M` 8T.</sub>
 
 ## Verification
 
@@ -156,7 +160,8 @@ Measured with `NativeSession::new_pooled_arc` + `Arc<CompiledMap>` + 1 reusable 
 
 - **Real replays (3-way `alpha2s` ↔ TS ↔ Rust):** **305 / 305 playable unique-map replays** (`119,344` ticks, `0` mismatches, `0` crashes) — `ar` 50/50, `ard` 50/50, `b` 50/50, `bs` 50/50, `f` 6/6, `sp` 49/49 (+1 empty replay skipped), `v` 50/50. Also **96 / 96** in an earlier sweep including lobby disconnect/reconnect replays.
 - **Synthetic parity:** **8,000,000** live TS↔RS 0-bit steps + **72,000,000** multi-seed Rust stress steps (`0` mismatches, `0` panics/`NaN`).
-- **Tests:** **24 / 24** Rust tests (`bonk-box2d` + `bonk-core`) and **285 / 285** Vitest tests pass with zero warnings.
+- **Tests:** **26 / 26** Rust tests (`bonk-box2d` + `bonk-core`, incl. `pooled_split_map_state` & `reset_in_place` `1,177/1,177` 0-bit exact) and **285 / 285** Vitest tests pass with zero warnings.
+- **Community map audit:** **534 / 534** runs (`89` top maps × `6` modes, `96,120` live steps), **6 / 6** `heavy_97fx` modes (`3,000` steps), and **5 / 5** synthetic edge cases (`shrink_box_circle`, rotated/radial force zones, breakable revolute + gear joints) — **0** bit failures.
 
 ## Usage
 
@@ -220,7 +225,7 @@ const batch = vec.step(new Uint8Array(256 * 2));
 # 1. Interactive console benchmark
 cargo run --manifest-path rust/Cargo.toml -p bonk-core --features json --example bench --release
 
-# 2. Check and run all Rust tests (24/24)
+# 2. Check and run all Rust tests (26/26)
 cargo check --manifest-path rust/Cargo.toml --workspace --all-targets --release
 cargo test --manifest-path rust/Cargo.toml -p bonk-box2d -p bonk-core --release
 

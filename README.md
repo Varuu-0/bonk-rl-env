@@ -6,7 +6,7 @@
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.3-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![Rust](https://img.shields.io/badge/Rust-f64-DEA584?style=for-the-badge&logo=rust&logoColor=black)
-![Tests](https://img.shields.io/badge/tests-285%20TS%20%2B%2024%20RS-0969DA?style=for-the-badge)
+![Tests](https://img.shields.io/badge/tests-285%20TS%20%2B%2026%20RS-0969DA?style=for-the-badge)
 ![Replays](https://img.shields.io/badge/real%20replays-305%2F305%20exact-2ea44f?style=for-the-badge)
 ![License](https://img.shields.io/badge/license-MIT-4B5563?style=for-the-badge)
 
@@ -62,6 +62,14 @@ npx tsx scripts/rust/verify-replays.ts --per-mode=50 --unique-maps --alpha2s --w
 ```
 
 ## Latest Changes
+
+### Dec 30, 2026 — Split Map State, In-Place Reset, Audit Fixes & TOI Fast-Reject
+| Area | Change |
+| :--- | :--- |
+| **Memory & Reset** | Split immutable map geometry (`Arc<DynamicArena>`) from compact `MapRuntimeState` (`48 B/body`, **`6.56×`** less RAM on `heavy_97fx`: `26.76 → 4.08 KB/env`) and added zero-allocation `reset_in_place` |
+| **Tail Latency** | Persistent thread-local worker `ClassicWorld` + `with_max_len(64)` Rayon work-stealing in `bonk-py`; staggered `heavy_97fx` exact holds **16,384** games @ 8T with **`0/60` dropped frames** |
+| **Parity Audit** | Fixed 3 pre-existing bugs caught on 89 community maps × 6 modes (culling DFS contact-order guard, dynamic `bav` guard, `dynamic_tree` ancestor AABB propagation); now **534/534** maps exact + **401/401** playable replays exact |
+| **TOI Fast-Reject** | Conservative `swept_proxy_aabb` fast-reject before GJK in `toi.rs` (**0-bit exact**; `wdb_sp_teams` `4.55 → 4.22 µs`, `simple_v` `2.29 → 2.09 µs` in back-to-back A/B) |
 
 ### Dec 29, 2026 — Replay Parity, Speedups & Pooled VecEnv
 | Area | Change | Commit |

@@ -53,7 +53,7 @@ npx tsx scripts/rust/export-parity-fixtures.ts
 npx tsx scripts/rust/export-session-fixtures.ts
 npx tsx scripts/rust/export-football-fixtures.ts
 
-# 2. Run all 24 Rust unit & pinned fixture parity tests
+# 2. Run all 26 Rust unit & pinned fixture parity tests
 cargo test --manifest-path rust/Cargo.toml -p bonk-box2d -p bonk-core --release
 
 # 3. Run 8,000,000 live TS-vs-Rust 0-bit lockstep checks (configurable via --steps-per-test & --chunks)
