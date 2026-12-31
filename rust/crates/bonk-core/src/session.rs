@@ -1494,6 +1494,38 @@ impl NativeSession {
         if self.disposed {
             return Err(SessionError::Disposed);
         }
+        if cp.map_physics.bodies.len() != self.arena.physics.bodies.len()
+            || cp.map_physics.fixtures.len() != self.arena.physics.fixtures.len()
+            || cp.map_physics.shapes.len() != self.arena.physics.shapes.len()
+            || cp.map_physics.joints.len() != self.arena.physics.joints.len()
+        {
+            return Err(SessionError::InvalidInput(
+                "checkpoint map geometry does not match session arena".to_string(),
+            ));
+        }
+        if cp.scores.len() != self.scores.len() {
+            return Err(SessionError::InvalidInput(format!(
+                "checkpoint scores length {} does not match session scores length {}",
+                cp.scores.len(),
+                self.scores.len()
+            )));
+        }
+        for d in &cp.discs {
+            if !self.players.iter().any(|p| p.id as usize == d.id) {
+                return Err(SessionError::InvalidInput(format!(
+                    "checkpoint disc id {} is not a valid session player",
+                    d.id
+                )));
+            }
+        }
+        for cz in &cp.cap_zones {
+            if !matches!(cp.map_physics.fixtures.get(cz.i), Some(Some(_))) {
+                return Err(SessionError::InvalidInput(format!(
+                    "checkpoint cap zone references missing fixture {}",
+                    cz.i
+                )));
+            }
+        }
         self.round_seed = cp.round_seed;
         self.seed = cp.seed;
         self.discs = cp.discs.clone();
