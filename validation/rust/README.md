@@ -59,7 +59,7 @@ cargo test --manifest-path rust/Cargo.toml -p bonk-box2d -p bonk-core --release
 # 3. Run 8,000,000 live TS-vs-Rust 0-bit lockstep checks (configurable via --steps-per-test & --chunks)
 npx tsx scripts/rust/verify-parity-massive.ts --steps-per-test=1000000 --chunks=4
 
-# 4. Run 3-way alpha2s <-> TS <-> Rust verification on real human replays (1,012/1,012 playable, 400,139 ticks)
+# 4. Run 3-way alpha2s <-> TS <-> Rust verification on real human replays (9,827/9,828 playable across 10,003 fetched, 3,955,023 ticks)
 npx tsx scripts/rust/verify-replays.ts --per-mode=200 --unique-maps --alpha2s --workers=8
 ```
 

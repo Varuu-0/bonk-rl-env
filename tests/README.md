@@ -5,7 +5,7 @@
 **Unit, integration, differential oracle, and cross-language bit-exact verification commands.**
 
 ![Vitest](https://img.shields.io/badge/Vitest-24%20suites%20%7C%20285%20tests-2ea44f?style=for-the-badge&logo=vitest&logoColor=white)
-![Rust](https://img.shields.io/badge/Cargo-24%20tests%20%7C%20305%20replays-DEA584?style=for-the-badge&logo=rust&logoColor=black)
+![Rust](https://img.shields.io/badge/Cargo-26%20tests%20%7C%209827%2F9828%20replays-DEA584?style=for-the-badge&logo=rust&logoColor=black)
 
 <br />
 
@@ -21,8 +21,8 @@
 | :--- | :--- | :--- | :--- |
 | **TS Unit & Integration** | Vitest (`tests/unit/`, `tests/integration/`) | `24` suites · `285` tests (physics, modes, map codec, spawns, Canvas 2D, SVG preview) | `100%` passing + `tsc --noEmit` |
 | **Original Client Oracle** | `validation/native/compare-*.cjs` | `121` scenarios · `12,791` ticks · `669,836` field comparisons vs pinned `alpha2s` | `max error = 0` + negative controls |
-| **Rust Pinned Fixtures** | `cargo test --release` | `24` tests across `bonk-box2d` (`12`) & `bonk-core` (`12`) | `f64::to_bits()` exact (`0-bit` diff) |
-| **Real Replays & Stress** | `verify-replays.ts` + `verify-parity-massive.ts` + `stress_72m` | `305/305` unique-map replays (`alpha2s` ↔ TS ↔ RS) + `8M` live lockstep + `72M` stress steps | `0` bit mismatches · `0` `NaN`/`Inf` |
+| **Rust Pinned Fixtures** | `cargo test --release` | `26` tests across `bonk-box2d` (`12`) & `bonk-core` (`14`) | `f64::to_bits()` exact (`0-bit` diff) |
+| **Real Replays & Stress** | `verify-replays.ts` + `verify-parity-massive.ts` + `stress_72m` | `9,827/9,828` playable replays (`10,003` fetched, `3.96M` ticks) + `8M` live lockstep + `72M` stress steps | `0` `MISMATCH_ALPHA2S` · `0` `NaN`/`Inf` |
 
 ## 1. TypeScript Unit & Integration Suites
 
