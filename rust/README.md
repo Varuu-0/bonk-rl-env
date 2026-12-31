@@ -50,8 +50,8 @@
 | :--- | :--- |
 | `crates/bonk-box2d` | Bit-exact `f64` port of Box2DWeb 2.1alpha (std only) |
 | `crates/bonk-core` | Game rules, maps, classic modes, Football, and sessions |
-| `crates/bonk-py` | Multi-threaded Python RL bindings (`BonkVecEnv`, `FootballVecEnv`) |
-| `crates/bonk-napi` | Node.js / TypeScript bindings (`RustSession`, `RustFootballSession`, `RustVecEnv`) |
+| [`crates/bonk-py`](crates/bonk-py/README.md) | Multi-threaded Python bindings (`BonkSession`, `FootballSession`, `BonkVecEnv`, `FootballVecEnv`) + `.pyi` stubs |
+| [`crates/bonk-napi`](crates/bonk-napi/README.md) | Node.js / TypeScript bindings (`RustSession`, `RustClassicWorld`, `RustFootballSession`, `RustVecEnv`) |
 
 ## Benchmarks
 

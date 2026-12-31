@@ -169,6 +169,7 @@ In a live multi-game 30 Hz stress test (pooled `Arc<CompiledMap>` + 1 reusable w
 
 ## Docs
 
+- [**Embedding Guide**](docs/EMBEDDING.md) — integrating the engine in Rust, Python, Node.js, or TypeScript (hooks, bitmask, schemas)
 - [**Rust Port & Benchmarks**](rust/README.md) — crate layout, usage, speed charts, and verification
 - [**Replay & Parity Validation**](validation/rust/README.md) — how parity checks work and how to re-run them
 - [**Native Oracle**](validation/native/README.md) — comparing TypeScript against the original `alpha2s` client

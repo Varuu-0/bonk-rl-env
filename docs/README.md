@@ -20,7 +20,10 @@
 | Document | Focus |
 | :--- | :--- |
 | [**Root Project Overview**](../README.md) | Quick start, 8-mode verification matrix, system architecture, and benchmark charts |
+| [**Embedding Guide**](EMBEDDING.md) | Action bitmask, map formats, state/event schemas, and copy-paste hooks for RL & frame-by-frame tests |
 | [**Rust Port Workspace**](../rust/README.md) | 4-crate Rust engine (`bonk-box2d`, `bonk-core`, `bonk-py`, `bonk-napi`), speed tuning, and 80M parity receipts |
+| [**Python Bindings (`bonk-py`)**](../rust/crates/bonk-py/README.md) | `BonkSession`, `FootballSession`, `BonkVecEnv`, `FootballVecEnv`, and `bonk_py.pyi` |
+| [**Node.js Bindings (`bonk-napi`)**](../rust/crates/bonk-napi/README.md) | `RustSession`, `RustClassicWorld`, `RustFootballSession`, and `RustVecEnv` |
 | [**Status & Architecture**](STATUS.md) | Module boundaries, verification matrix, and active receipts |
 | [**Provenance Chain**](PROVENANCE.md) | Hash-pinned SHA-256 artifact chain and oracle usage rules |
 | [**Native Oracle Validation**](../validation/native/README.md) | Differential comparators against pinned `alpha2s` (`121` scenarios, `669,836` checks, `max error = 0`) |
