@@ -6,6 +6,7 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use bonk_core::api_json;
 use bonk_core::arena_json;
 use bonk_core::classic_world::{
     ClassicDeath, ClassicMode, ClassicWorld, ClassicWorldOptions, PhysicsDisc,
@@ -30,6 +31,22 @@ pub const OBS_DIM: usize = 14;
 /// Stride of each disc entry in `RustSession::stepCompact` (`Float64Array`):
 /// `[id, x, y, xv, yv, angle, angular_velocity, radius, energy, heavy, alive, ds, da, vt, has_swing]`
 pub const DISC_STRIDE: usize = 15;
+
+/// Stride of each active swing entry in `RustSession::stepCompact` (`Float64Array`):
+/// `[disc_id, body_id, local_x, local_y, length]`
+pub const SWING_STRIDE: usize = 5;
+
+/// Stride of each disc metadata entry in `RustSession::stepCompact` (`Float64Array`):
+/// `[disc_id, lhid, lht, sx, sy, sxv, syv]`
+pub const DISC_META_STRIDE: usize = 7;
+
+/// Stride of each cap zone entry in `RustSession::stepCompact` (`Float64Array`):
+/// `[ty, p, l, i, o, ot, f]`
+pub const CAP_ZONE_STRIDE: usize = 7;
+
+/// Stride of each shrinking shape entry in `RustSession::stepCompact` (`Float64Array`):
+/// `[shape_idx, extent]`
+pub const SHRINK_STRIDE: usize = 2;
 
 /// Stride of each body entry in `RustSession::stepCompact` (`Float64Array`):
 /// `[body_id, px, py, a, lvx, lvy, av]`
@@ -68,8 +85,9 @@ fn parse_session_options(config_json: &str) -> Result<SessionOptions> {
         .map_err(|e| Error::new(Status::InvalidArg, format!("invalid config JSON: {e}")))?;
     let arena_val = val
         .get("arena")
-        .ok_or_else(|| Error::new(Status::InvalidArg, "config missing `arena`"))?;
-    let arena = arena_json::parse_session_arena_value(arena_val)
+        .or_else(|| val.get("map"))
+        .ok_or_else(|| Error::new(Status::InvalidArg, "config missing `arena` or `map`"))?;
+    let arena = api_json::parse_arena_or_raw_map_value(arena_val)
         .map_err(|e| Error::new(Status::InvalidArg, e))?;
 
     let players_val = val
@@ -126,8 +144,13 @@ pub struct CompactStepResult {
     pub match_complete: bool,
     pub round_winner_team: Option<i32>,
     pub discs: Float64Array,
+    pub disc_meta: Float64Array,
+    pub swings: Float64Array,
     pub bodies: Float64Array,
     pub projectiles: Float64Array,
+    pub cap_zones: Float64Array,
+    pub shrink_shapes: Float64Array,
+    pub alive_joints: Uint32Array,
 }
 
 #[napi]
@@ -136,6 +159,12 @@ pub struct RustSession {
     session: NativeSession,
     player_ids: Vec<usize>,
     inputs_buf: HashMap<usize, u8>,
+}
+
+#[napi(object)]
+pub struct JsonStepResult {
+    pub state_json: String,
+    pub events_json: String,
 }
 
 #[napi]
@@ -195,6 +224,8 @@ impl RustSession {
         let st = sr.state;
 
         let mut discs = Vec::with_capacity(st.discs.len() * DISC_STRIDE);
+        let mut disc_meta = Vec::with_capacity(st.discs.len() * DISC_META_STRIDE);
+        let mut swings = Vec::new();
         for d in st.discs.iter().flatten() {
             discs.push(d.id as f64);
             discs.push(d.x);
@@ -211,6 +242,20 @@ impl RustSession {
             discs.push(d.da);
             discs.push(d.vt as f64);
             discs.push(if d.swing.is_some() { 1.0 } else { 0.0 });
+            disc_meta.push(d.id as f64);
+            disc_meta.push(d.lhid as f64);
+            disc_meta.push(d.lht as f64);
+            disc_meta.push(d.sx);
+            disc_meta.push(d.sy);
+            disc_meta.push(d.sxv);
+            disc_meta.push(d.syv);
+            if let Some(sw) = d.swing {
+                swings.push(d.id as f64);
+                swings.push(sw.b as f64);
+                swings.push(sw.p[0]);
+                swings.push(sw.p[1]);
+                swings.push(sw.l);
+            }
         }
 
         let mut bodies = Vec::with_capacity(st.physics.bodies.len() * BODY_STRIDE);
@@ -242,6 +287,30 @@ impl RustSession {
             }
         }
 
+        let mut cap_zones = Vec::with_capacity(st.cap_zones.len() * CAP_ZONE_STRIDE);
+        for cz in &st.cap_zones {
+            cap_zones.push(cz.ty as f64);
+            cap_zones.push(cz.p);
+            cap_zones.push(cz.l);
+            cap_zones.push(cz.i as f64);
+            cap_zones.push(cz.o as f64);
+            cap_zones.push(cz.ot as f64);
+            cap_zones.push(cz.f as f64);
+        }
+
+        let mut shrink_shapes = Vec::with_capacity(st.physics.ss.len() * SHRINK_STRIDE);
+        for &(idx, extent) in &st.physics.ss {
+            shrink_shapes.push(idx as f64);
+            shrink_shapes.push(extent);
+        }
+
+        let mut alive_joints = Vec::with_capacity(st.physics.joints.len());
+        for (ji, mj) in st.physics.joints.iter().enumerate() {
+            if mj.is_some() {
+                alive_joints.push(ji as u32);
+            }
+        }
+
         let round_winner_team = sr.events.round_result.as_ref().and_then(|r| r.winner);
 
         Ok(CompactStepResult {
@@ -253,8 +322,13 @@ impl RustSession {
             match_complete: st.match_complete,
             round_winner_team,
             discs: Float64Array::new(discs),
+            disc_meta: Float64Array::new(disc_meta),
+            swings: Float64Array::new(swings),
             bodies: Float64Array::new(bodies),
             projectiles: Float64Array::new(projectiles),
+            cap_zones: Float64Array::new(cap_zones),
+            shrink_shapes: Float64Array::new(shrink_shapes),
+            alive_joints: Uint32Array::new(alive_joints),
         })
     }
 
@@ -288,6 +362,71 @@ impl RustSession {
         let slice = ids.as_ref();
         self.session.disconnect_players(slice);
         self.player_ids.retain(|pid| !slice.contains(&(*pid as u32)));
+    }
+
+    #[napi]
+    pub fn get_state_json(&self) -> Result<String> {
+        let snap = self.session.state();
+        serde_json::to_string(&api_json::session_snapshot_to_json(&snap))
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn get_events_json(&self) -> Result<String> {
+        let ev = self.session.events();
+        serde_json::to_string(&api_json::session_events_to_json(&ev))
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn save_state(&self) -> Result<String> {
+        let cp = self
+            .session
+            .save_checkpoint()
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        Ok(api_json::session_checkpoint_to_json(&cp))
+    }
+
+    #[napi]
+    pub fn restore_state(&mut self, snapshot_json: String) -> Result<()> {
+        let cp = api_json::session_checkpoint_from_json(&snapshot_json)
+            .map_err(|e| Error::new(Status::InvalidArg, e))?;
+        self.session
+            .restore_checkpoint(&cp)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        self.player_ids = self.session.active_ids().to_vec();
+        Ok(())
+    }
+
+    #[napi]
+    pub fn step_with_events_json(&mut self, actions: Uint8Array) -> Result<JsonStepResult> {
+        let raw = actions.as_ref();
+        if raw.len() < self.player_ids.len() {
+            return Err(Error::new(
+                Status::InvalidArg,
+                format!(
+                    "actions length {} is smaller than player count {}",
+                    raw.len(),
+                    self.player_ids.len()
+                ),
+            ));
+        }
+        self.inputs_buf.clear();
+        for (i, &pid) in self.player_ids.iter().enumerate() {
+            self.inputs_buf.insert(pid, raw[i]);
+        }
+        let sr = self
+            .session
+            .step_with_events(&self.inputs_buf)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        let state_json = serde_json::to_string(&api_json::session_snapshot_to_json(&sr.state))
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        let events_json = serde_json::to_string(&api_json::session_events_to_json(&sr.events))
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        Ok(JsonStepResult {
+            state_json,
+            events_json,
+        })
     }
 
     #[napi]
@@ -796,6 +935,84 @@ impl RustFootballSession {
     }
 
     #[napi]
+    pub fn get_state_json(&self) -> Result<String> {
+        serde_json::to_string(&api_json::football_state_to_json(&self.state))
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn save_state(&self) -> Result<String> {
+        self.get_state_json()
+    }
+
+    #[napi]
+    pub fn restore_state(&mut self, state_json: String) -> Result<()> {
+        let state = api_json::football_state_from_json(&state_json)
+            .map_err(|e| Error::new(Status::InvalidArg, e))?;
+        self.players = state.players.clone();
+        self.player_ids = self
+            .players
+            .iter()
+            .filter_map(|mp| mp.as_ref().map(|p| p.id))
+            .collect();
+        self.state = state;
+        Ok(())
+    }
+
+    #[napi]
+    pub fn step_with_events_json(&mut self, actions: Uint8Array) -> Result<JsonStepResult> {
+        let active_slots: Vec<usize> = self
+            .state
+            .players
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, mp)| mp.as_ref().map(|_| idx))
+            .collect();
+        let raw = actions.as_ref();
+        if raw.len() < active_slots.len() {
+            return Err(Error::new(
+                Status::InvalidArg,
+                format!(
+                    "actions length {} is smaller than player count {}",
+                    raw.len(),
+                    active_slots.len()
+                ),
+            ));
+        }
+        let prev_red = self.state.scores[2];
+        let prev_blue = self.state.scores[3];
+        self.inputs_buf.clear();
+        for (i, &slot_idx) in active_slots.iter().enumerate() {
+            self.inputs_buf
+                .insert(slot_idx, FootballInput::from_bits(raw[i]));
+        }
+        let had_left = self.state.players_left.is_some();
+        let next = self
+            .physics
+            .step(&self.state, &self.inputs_buf)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        let events = api_json::football_events_to_json(prev_red, prev_blue, &next);
+        self.state = next;
+        if had_left {
+            self.players = self.state.players.clone();
+            self.player_ids = self
+                .state
+                .players
+                .iter()
+                .filter_map(|mp| mp.map(|p| p.id))
+                .collect();
+        }
+        let state_json = serde_json::to_string(&api_json::football_state_to_json(&self.state))
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        let events_json = serde_json::to_string(&events)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        Ok(JsonStepResult {
+            state_json,
+            events_json,
+        })
+    }
+
+    #[napi]
     pub fn reset(&mut self, seed: f64) -> Result<()> {
         if !seed.is_finite() || seed < 0.0 {
             return Err(Error::new(
@@ -1066,7 +1283,7 @@ impl RustVecEnv {
         }
         let mut parsed = Vec::with_capacity(maps_json.len());
         for (i, text) in maps_json.iter().enumerate() {
-            let arena = arena_json::parse_session_arena_json(text)
+            let arena = api_json::parse_arena_or_raw_map_json(text)
                 .map_err(|e| Error::new(Status::InvalidArg, format!("map[{i}]: {e}")))?;
             parsed.push(arena);
         }

@@ -29,7 +29,7 @@ fn with_worker_world<R>(f: impl FnOnce(&mut ClassicWorld) -> R) -> R {
     })
 }
 
-use bonk_core::arena_json;
+use bonk_core::api_json;
 
 use bonk_core::classic_world::{ClassicMode, ClassicWorld, CompiledMap, PhysicsDisc};
 use bonk_core::football::{
@@ -357,7 +357,7 @@ impl BonkVecEnv {
         }
         let mut parsed = Vec::with_capacity(json_list.len());
         for (i, text) in json_list.iter().enumerate() {
-            let arena = arena_json::parse_session_arena_json(text)
+            let arena = api_json::parse_arena_or_raw_map_json(text)
                 .map_err(|e| PyValueError::new_err(format!("maps[{i}]: {e}")))?;
             let dyn_arena = NativeSession::resolve_arena(&arena)
                 .map_err(|e| PyValueError::new_err(format!("maps[{i}]: {e}")))?;
@@ -1159,11 +1159,251 @@ impl FootballVecEnv {
     }
 }
 
+fn json_str_to_py<'py>(py: Python<'py>, text: &str) -> PyResult<Bound<'py, PyAny>> {
+    let json_mod = py.import("json")?;
+    json_mod.call_method1("loads", (text,))
+}
+
+/// Single-match synchronous Classic/Grapple/Arrow/VTOL session for frame-by-frame
+/// testing, replay inspection, checkpointing, and custom RL loops.
+#[pyclass]
+pub struct BonkSession {
+    options: SessionOptions,
+    session: NativeSession,
+    player_ids: Vec<usize>,
+    inputs_buf: HashMap<usize, u8>,
+}
+
+#[pymethods]
+impl BonkSession {
+    #[new]
+    #[pyo3(signature = (
+        map_or_arena_json,
+        num_players = 2,
+        mode = "b",
+        seed = 1,
+        teams_enabled = false,
+        rounds_to_win = 3,
+        countdown_ticks = 90
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        map_or_arena_json: &str,
+        num_players: usize,
+        mode: &str,
+        seed: u64,
+        teams_enabled: bool,
+        rounds_to_win: i32,
+        countdown_ticks: i32,
+    ) -> PyResult<Self> {
+        if num_players == 0 || num_players > 1024 {
+            return Err(PyValueError::new_err("num_players must be in 1..=1024"));
+        }
+        let parsed_mode = ClassicMode::from_code(mode)
+            .ok_or_else(|| PyValueError::new_err(format!("unsupported mode `{mode}`")))?;
+        if teams_enabled && num_players < 2 {
+            return Err(PyValueError::new_err(
+                "teams_enabled requires num_players >= 2",
+            ));
+        }
+        let arena = api_json::parse_arena_or_raw_map_json(map_or_arena_json)
+            .map_err(PyValueError::new_err)?;
+        let players = make_players(num_players, teams_enabled);
+        let player_ids: Vec<usize> = players.iter().map(|p| p.id as usize).collect();
+        let mut options = SessionOptions::new(arena, players, seed & (u32::MAX as u64));
+        options.mode = parsed_mode;
+        options.teams_enabled = teams_enabled;
+        options.rounds_to_win = rounds_to_win;
+        options.countdown_ticks = countdown_ticks;
+        let session =
+            NativeSession::new(options.clone()).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(Self {
+            options,
+            session,
+            player_ids,
+            inputs_buf: HashMap::with_capacity(num_players),
+        })
+    }
+
+    #[pyo3(signature = (seed = None))]
+    fn reset<'py>(&mut self, py: Python<'py>, seed: Option<u64>) -> PyResult<Bound<'py, PyAny>> {
+        if let Some(s) = seed {
+            self.options.seed = s & (u32::MAX as u64);
+        }
+        self.session
+            .reset_in_place(self.options.seed)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        self.get_state(py)
+    }
+
+    fn step<'py>(
+        &mut self,
+        py: Python<'py>,
+        actions: Vec<u8>,
+    ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
+        if actions.len() < self.player_ids.len() {
+            return Err(PyValueError::new_err(format!(
+                "actions length {} is smaller than player count {}",
+                actions.len(),
+                self.player_ids.len()
+            )));
+        }
+        self.inputs_buf.clear();
+        for (i, &pid) in self.player_ids.iter().enumerate() {
+            self.inputs_buf.insert(pid, actions[i]);
+        }
+        let sr = self
+            .session
+            .step_with_events(&self.inputs_buf)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let state_str = api_json::session_snapshot_to_json(&sr.state).to_string();
+        let events_str = api_json::session_events_to_json(&sr.events).to_string();
+        Ok((json_str_to_py(py, &state_str)?, json_str_to_py(py, &events_str)?))
+    }
+
+    fn get_state<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let snap = self.session.state();
+        let text = api_json::session_snapshot_to_json(&snap).to_string();
+        json_str_to_py(py, &text)
+    }
+
+    fn get_events<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let text = api_json::session_events_to_json(&self.session.events()).to_string();
+        json_str_to_py(py, &text)
+    }
+
+    fn save_state(&self) -> PyResult<String> {
+        let cp = self
+            .session
+            .save_checkpoint()
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(api_json::session_checkpoint_to_json(&cp))
+    }
+
+    fn restore_state(&mut self, snapshot: &str) -> PyResult<()> {
+        let cp = api_json::session_checkpoint_from_json(snapshot).map_err(PyValueError::new_err)?;
+        self.session
+            .restore_checkpoint(&cp)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[getter]
+    fn tick(&self) -> u64 {
+        self.session.tick()
+    }
+
+    #[getter]
+    fn player_count(&self) -> usize {
+        self.player_ids.len()
+    }
+}
+
+/// Single-match synchronous Football (`f`) session for frame-by-frame testing,
+/// replay inspection, checkpointing, and custom RL loops.
+#[pyclass]
+pub struct FootballSession {
+    physics: FootballPhysics,
+    players: Vec<Option<FootballPlayer>>,
+    state: FootballState,
+    seed: u32,
+    inputs_buf: HashMap<usize, FootballInput>,
+}
+
+#[pymethods]
+impl FootballSession {
+    #[new]
+    #[pyo3(signature = (num_players = 2, seed = 0))]
+    fn new(num_players: usize, seed: u64) -> PyResult<Self> {
+        if num_players < 2 {
+            return Err(PyValueError::new_err(
+                "Football requires num_players >= 2 (at least one player per team)",
+            ));
+        }
+        let seed_u32 = (seed & (u32::MAX as u64)) as u32;
+        let players = make_football_players(num_players);
+        let state = create_football_state(&players, seed_u32)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(Self {
+            physics: FootballPhysics::new(),
+            players,
+            state,
+            seed: seed_u32,
+            inputs_buf: HashMap::with_capacity(num_players),
+        })
+    }
+
+    #[pyo3(signature = (seed = None))]
+    fn reset<'py>(&mut self, py: Python<'py>, seed: Option<u64>) -> PyResult<Bound<'py, PyAny>> {
+        if let Some(s) = seed {
+            self.seed = (s & (u32::MAX as u64)) as u32;
+        }
+        self.state = create_football_state(&self.players, self.seed)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        self.get_state(py)
+    }
+
+    fn step<'py>(
+        &mut self,
+        py: Python<'py>,
+        actions: Vec<u8>,
+    ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
+        let active_slots: Vec<usize> = self
+            .state
+            .players
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, mp)| mp.as_ref().map(|_| idx))
+            .collect();
+        if actions.len() < active_slots.len() {
+            return Err(PyValueError::new_err(format!(
+                "actions length {} is smaller than player count {}",
+                actions.len(),
+                active_slots.len()
+            )));
+        }
+        let prev_red = self.state.scores[2];
+        let prev_blue = self.state.scores[3];
+        self.inputs_buf.clear();
+        for (i, &slot_idx) in active_slots.iter().enumerate() {
+            self.inputs_buf
+                .insert(slot_idx, FootballInput::from_bits(actions[i]));
+        }
+        let next = self
+            .physics
+            .step(&self.state, &self.inputs_buf)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let events_str =
+            api_json::football_events_to_json(prev_red, prev_blue, &next).to_string();
+        self.state = next;
+        let state_str = api_json::football_state_to_json(&self.state).to_string();
+        Ok((json_str_to_py(py, &state_str)?, json_str_to_py(py, &events_str)?))
+    }
+
+    fn get_state<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let text = api_json::football_state_to_json(&self.state).to_string();
+        json_str_to_py(py, &text)
+    }
+
+    fn save_state(&self) -> String {
+        api_json::football_state_to_json(&self.state).to_string()
+    }
+
+    fn restore_state(&mut self, snapshot: &str) -> PyResult<()> {
+        let state = api_json::football_state_from_json(snapshot).map_err(PyValueError::new_err)?;
+        self.players = state.players.clone();
+        self.seed = state.seed;
+        self.state = state;
+        Ok(())
+    }
+}
+
 #[pymodule]
 fn bonk_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("OBS_DIM", OBS_DIM)?;
     m.add("FOOTBALL_OBS_DIM", FOOTBALL_OBS_DIM)?;
     m.add("FOOTBALL_BALL_DIM", FOOTBALL_BALL_DIM)?;
+    m.add_class::<BonkSession>()?;
+    m.add_class::<FootballSession>()?;
     m.add_class::<BonkVecEnv>()?;
     m.add_class::<FootballVecEnv>()?;
     Ok(())

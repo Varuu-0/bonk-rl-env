@@ -10,5 +10,6 @@ dependencies = ["numpy>=1.26"]
 
 [tool.maturin]
 manifest-path = "rust/crates/bonk-py/Cargo.toml"
+python-source = "rust/crates/bonk-py/python"
 features = ["pyo3/extension-module"]
-module-name = "bonk_py"
+module-name = "bonk_py.bonk_py"
