@@ -55,6 +55,9 @@ temp/
 # Rust build artifacts and native extensions
 .venv/
 rust/target/
+__pycache__/
+*.pyc
+*.pdb
 *.pyd
 *.so
 *.node
