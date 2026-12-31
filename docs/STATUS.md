@@ -35,6 +35,8 @@ This package intentionally excludes any Gymnasium/RL environment wrapper, worker
 | Area | Primary Files | Notes |
 | --- | --- | --- |
 | Public Facade | `src/index.ts` | Standalone native physics & rendering exports |
+| Embedding API & Codecs | `rust/crates/bonk-core/src/api_json.rs`, `docs/EMBEDDING.md` | Raw Bonk map normalization, JSON snapshot/event codecs, bit-exact checkpoint save/restore, and Football JSON codecs |
+| Python & Node.js Bindings | `rust/crates/bonk-py/`, `rust/crates/bonk-napi/`, `src/core/bonk-napi.ts` | `BonkSession`, `FootballSession`, `BonkVecEnv`, `FootballVecEnv` (with PEP 561 `.pyi` stubs); `RustSession`, `RustFootballSession`, `RustClassicWorld`, `RustVecEnv` + typed JSON helpers |
 | Box2D & SafeTrig | `src/core/backend.ts`, `src/core/safe-trig.ts`, `src/vendor/box2d.ts`, `src/shared/units.ts` | Isolated GJ-modified Box2D instance + `TPS = 30` |
 | Static Classic Physics | `src/core/classic-physics.ts` | Bounded static `b`/`bs`/`ar`/`ard`/`sp`/`v` step |
 | Dynamic Classic World | `src/core/native-classic-world.ts`, `src/core/native-world.ts`, `src/core/native-map-state.ts` | Unified dynamic world, `rv`/`d`/`p`/`lpj`/`lsj` joints, force/cap zones |

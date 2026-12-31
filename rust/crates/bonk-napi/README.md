@@ -28,7 +28,7 @@ Typed wrapper: [`src/core/bonk-napi.ts`](../../../src/core/bonk-napi.ts)
 | `RustVecEnv` | `step()` | Parallel Rayon batching; `loadMaps()` accepts raw Bonk maps or pre-normalized arenas |
 
 > [!TIP]
-> `createRustSession({ map })` enforces a discriminated union (`arena` XOR `map`). For parsed/typed objects without manual `JSON.parse`, use `stepRustSession`, `getRustSessionState`, `getRustSessionEvents`, `stepRustFootball`, and `getRustFootballState`.
+> `createRustSession({ map })` enforces a discriminated union (`arena` XOR `map`). For parsed/typed objects without manual `JSON.parse`, use `stepRustSession`, `getRustSessionState`, `getRustSessionEvents`, `stepRustFootball`, and `getRustFootballState`. Compact `RustSession.stepCompact()` results also include typed strides for `ftu`, `discMeta` (`NAPI_DISC_META_STRIDE = 7`), `swings` (`NAPI_SWING_STRIDE = 5`), `capZones` (`NAPI_CAP_ZONE_STRIDE = 7`), `shrinkShapes` (`NAPI_SHRINK_STRIDE = 2`), and `aliveJoints`.
 
 ## Build & Test
 

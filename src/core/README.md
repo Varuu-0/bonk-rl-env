@@ -49,7 +49,7 @@
 | `player-input.ts` | 6-bit player input encoding/decoding (`left`, `right`, `up`, `down`, `heavy`/`action`, `secondary`/`action2`) |
 | `prng.ts` | Deterministic pseudo-random number generator matching client spawn & tie-break sequences |
 | `safe-trig.ts` | Lookup-assisted / deterministic trigonometry matching `SafeTrig.js` bit-for-bit |
-| `bonk-napi.ts` | Typed Node.js wrapper around `bonk_napi.node` (`createRustSession`, `createRustFootballSession`, `createRustClassicWorld`, `createRustVecEnv`) with raw map loading, full state/events, and checkpoints |
+| `bonk-napi.ts` | Typed Node.js wrapper around `bonk_napi.node` (`createRustSession`, `createRustFootballSession`, `createRustClassicWorld`, `createRustVecEnv`) with raw map loading, typed JSON helpers (`stepRustSession`, `getRustSessionState`, `getRustSessionEvents`, `stepRustFootball`, `getRustFootballState`), and checkpoints |
 
 > [!TIP]
 > Shared tick timing (`TPS = 30`) lives in [`src/shared/units.ts`](../shared/units.ts); world-to-screen scaling lives in [`src/render/render-math.ts`](../render/render-math.ts); public exports are surfaced via [`src/index.ts`](../index.ts).

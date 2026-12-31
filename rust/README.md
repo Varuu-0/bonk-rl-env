@@ -49,7 +49,7 @@
 | Crate | Purpose |
 | :--- | :--- |
 | `crates/bonk-box2d` | Bit-exact `f64` port of Box2DWeb 2.1alpha (std only) |
-| `crates/bonk-core` | Game rules, maps, classic modes, Football, and sessions |
+| `crates/bonk-core` | Game rules, maps, classic modes, Football, sessions, and `api_json` (raw map normalization, snapshot/event/checkpoint codecs) |
 | [`crates/bonk-py`](crates/bonk-py/README.md) | Multi-threaded Python bindings (`BonkSession`, `FootballSession`, `BonkVecEnv`, `FootballVecEnv`) + `.pyi` stubs |
 | [`crates/bonk-napi`](crates/bonk-napi/README.md) | Node.js / TypeScript bindings (`RustSession`, `RustClassicWorld`, `RustFootballSession`, `RustVecEnv`) |
 
@@ -203,6 +203,8 @@ alive_buf = np.empty((256, 2), dtype=np.bool_)
 env.step_into(actions, obs_buf, rew_buf, done_buf, alive_buf)
 ```
 
+<sub>For single-match `BonkSession` / `FootballSession` (`step -> (state, events)`, `save_state`, `restore_state`, raw map JSON) and full schemas, see [**`docs/EMBEDDING.md`**](../docs/EMBEDDING.md) and [**`crates/bonk-py/README.md`**](crates/bonk-py/README.md).</sub>
+
 ### Node.js / TypeScript (`bonk-napi`)
 
 ```ts
@@ -237,6 +239,8 @@ vec.loadMaps([JSON.stringify(arena)]);
 vec.reset();
 const batch = vec.step(new Uint8Array(256 * 2));
 ```
+
+<sub>For `createRustSession({ map })` (raw Bonk maps), typed hooks (`stepRustSession`, `getRustSessionState`, `getRustSessionEvents`, `stepRustFootball`, `getRustFootballState`), and checkpoints (`saveState`/`restoreState`), see [**`docs/EMBEDDING.md`**](../docs/EMBEDDING.md) and [**`crates/bonk-napi/README.md`**](crates/bonk-napi/README.md).</sub>
 
 ## Commands
 
