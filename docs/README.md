@@ -5,7 +5,7 @@
 **Architecture, provenance, differential verification, performance charts, and client research for `bonk-native-core`.**
 
 ![Docs](https://img.shields.io/badge/docs-architecture%20%26%20provenance-0969DA?style=for-the-badge)
-![Parity](https://img.shields.io/badge/verified-305%2F305%20replays%20%2B%2080M%20steps-2ea44f?style=for-the-badge)
+![Parity](https://img.shields.io/badge/verified-9827%2F9828%20replays%20%2B%2080M%20steps-2ea44f?style=for-the-badge)
 
 <br />
 

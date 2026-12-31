@@ -5,7 +5,7 @@
 **Zero-`unsafe`, bit-exact Rust port of the Bonk.io physics engine with Python and Node.js bindings.**
 
 ![Rust](https://img.shields.io/badge/Rust-f64-DEA584?style=for-the-badge&logo=rust&logoColor=black)
-![Replays](https://img.shields.io/badge/real%20replays-1012%2F1012%20exact-2ea44f?style=for-the-badge)
+![Replays](https://img.shields.io/badge/real%20replays-9827%2F9828%20exact-2ea44f?style=for-the-badge)
 ![Stress](https://img.shields.io/badge/verified-80M%20steps-10b981?style=for-the-badge)
 ![Unsafe](https://img.shields.io/badge/unsafe-0-0969DA?style=for-the-badge)
 
@@ -14,8 +14,8 @@
 <table>
   <tr>
     <td align="center" width="155">
-      <h3><code>1,012 / 1,012</code></h3>
-      <sub>unique-map replays</sub>
+      <h3><code>9,827 / 9,828</code></h3>
+      <sub>real replays (10,003 fetched)</sub>
     </td>
     <td align="center" width="155">
       <h3><code>80M</code></h3>
@@ -177,7 +177,7 @@ Measured with `NativeSession::new_pooled_arc` + `Arc<CompiledMap>` + split `MapR
   <img src="../docs/assets/perf-80m-modes.svg" alt="80-Million-Step Verification and Per-Mode Throughput" width="820" />
 </p>
 
-- **Real replays (3-way `alpha2s` ↔ TS ↔ Rust):** **1,012 / 1,012 playable unique-map replays** (`400,139` ticks, `0` mismatches, `0` crashes, `0` `NaN`/`Inf`) — `ar` 200/200, `ard` 100/100, `b` 189/189, `bs` 120/120, `f` 6/6, `sp` 198/198 (+2 empty replays skipped), `v` 199/199 (+1 empty replay skipped). Fixed the last 3 mismatches (`ar/6/466941`, `b/6/471451`, `sp/6/473224`) by enforcing `MAX_TOI_JOINTS_PER_ISLAND` (`32`) in `World::solve_toi` matching Box2DWeb (`b2World.SolveTOI`).
+- **Real replays (3-way `alpha2s` ↔ TS ↔ Rust):** **9,827 / 9,828 valid playable replays** (**99.99%**) across `10,003` unique replays (`3,955,023` ticks, `0` `MISMATCH_ALPHA2S`, `0` Rust/`alpha2s` crashes, `0` `NaN`/`Inf`; `130` empty-player skips, `45` malformed-metadata TS rejections) — `ar` 1,943/1,943, `ard` 1,924/1,924, `b` 1,945/1,945, `bs` 271/271, `f` 6/6, `v` 1,936/1,936, `sp` 1,802/1,803. Fixed exact culling in `classic_world.rs`, non-authored `ppm` clamping in `native-map-state.ts`, and `disc.team` precedence in `verify-replays.ts`. Only `sp/6/474321` differs (`body[0].a = 3.6e+50` rad: V8 vs Windows UCRT `sin`/`cos` range reduction).
 - **Synthetic parity:** **8,000,000** live TS↔RS 0-bit steps + **72,000,000** multi-seed Rust stress steps (`0` mismatches, `0` panics/`NaN`).
 - **Tests:** **26 / 26** Rust tests (`bonk-box2d` + `bonk-core`, incl. `pooled_split_map_state` & `reset_in_place` `1,177/1,177` 0-bit exact) and **285 / 285** Vitest tests pass with zero warnings.
 - **Community map audit:** **534 / 534** runs (`89` top maps × `6` modes, `96,120` live steps), **6 / 6** `heavy_97fx` modes (`3,000` steps), and **5 / 5** synthetic edge cases (`shrink_box_circle`, rotated/radial force zones, breakable revolute + gear joints) — **0** bit failures.

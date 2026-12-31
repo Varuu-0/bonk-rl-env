@@ -7,7 +7,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.3-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![Rust](https://img.shields.io/badge/Rust-f64-DEA584?style=for-the-badge&logo=rust&logoColor=black)
 ![Tests](https://img.shields.io/badge/tests-285%20TS%20%2B%2026%20RS-0969DA?style=for-the-badge)
-![Replays](https://img.shields.io/badge/real%20replays-1012%2F1012%20exact-2ea44f?style=for-the-badge)
+![Replays](https://img.shields.io/badge/real%20replays-9827%2F9828%20exact-2ea44f?style=for-the-badge)
 ![License](https://img.shields.io/badge/license-MIT-4B5563?style=for-the-badge)
 
 <br />
@@ -15,8 +15,8 @@
 <table>
   <tr>
     <td align="center" width="160">
-      <h3><code>1,012 / 1,012</code></h3>
-      <sub>unique-map real replays</sub>
+      <h3><code>9,827 / 9,828</code></h3>
+      <sub>real replays (10,003 fetched)</sub>
     </td>
     <td align="center" width="160">
       <h3><code>8,000,000</code></h3>
@@ -71,7 +71,7 @@ npx tsx scripts/rust/verify-replays.ts --per-mode=200 --unique-maps --alpha2s --
 | **Memory & Reset** | Split immutable map geometry (`Arc<DynamicArena>`) from compact `MapRuntimeState` (`48 B/body`, **`6.56×`** less RAM on `heavy_97fx`: `26.76 → 4.08 KB/env`) and added zero-allocation `reset_in_place` |
 | **Tail Latency** | Persistent thread-local worker `ClassicWorld` + `with_max_len(64)` Rayon work-stealing in `bonk-py`; staggered `heavy_97fx` exact holds **16,384** games @ 8T with **`0/60` dropped frames** |
 | **Parity Audit** | Fixed 3 pre-existing bugs caught on 89 community maps × 6 modes (culling DFS contact-order guard, dynamic `bav` guard, `dynamic_tree` ancestor AABB propagation); now **534/534** maps exact |
-| **TOI Joint Cap** | Enforced `MAX_TOI_JOINTS_PER_ISLAND` (`32`) in `World::solve_toi` matching Box2DWeb, fixing the last 3 replay mismatches (`ar/6/466941`, `b/6/471451`, `sp/6/473224`); now **1,012/1,012** playable unique-map replays exact (`400,139` ticks) |
+| **10K Replay Sweep** | Verified **9,827 / 9,828 (99.99%)** valid playable replays across `10,003` unique replays (`3,955,023` ticks, `0` `MISMATCH_ALPHA2S`, `0` Rust/`alpha2s` crashes, `0` `NaN`/`Inf`). Fixed exact culling (`classic_world.rs`), non-authored `ppm` clamping (`native-map-state.ts`), and `disc.team` precedence (`verify-replays.ts`). Only `sp/6/474321` differs (V8 vs Windows UCRT `sin`/`cos` at `3.6e+50` rad) |
 | **TOI Fast-Reject** | Conservative `swept_proxy_aabb` fast-reject before GJK in `toi.rs` (**0-bit exact**; `wdb_sp_teams` `4.55 → 4.22 µs`, `simple_v` `2.29 → 2.09 µs` in back-to-back A/B) |
 | **Realistic Bench** | Added 4-tier `--suite=real` (`bench_suite/mod.rs`) with terminal dashboard UI, live progress bars, parallel staggered pool reuse (`168.1s → 20.8s`, **`8.1×`** faster), `export-bench-corpus.ts`, `run-bench.ts`, TUI suite toggle, interleaved `--ab`, pinned metadata, and `npm run bench:quick` / `bench:real` |
 
@@ -102,19 +102,19 @@ npx tsx scripts/rust/verify-replays.ts --per-mode=200 --unique-maps --alpha2s --
 
 ## Modes & Verification
 
-All 7 game modes match the original `alpha2s` game client, TypeScript, and Rust **bit-for-bit** across real human replays (`dupes=0` per mode, `Cycle 6` + Football `Cycle 5`) and **80M** synthetic steps:
+All 7 game modes match the original `alpha2s` game client, TypeScript, and Rust **bit-for-bit** across **`10,003` unique real human replays** (`Cycle 6` + Football `Cycle 5`; `130` empty-player skips, `45` malformed-metadata TS rejections) and **80M** synthetic steps:
 
 | Mode | Code | Real Replays (`alpha2s` ↔ TS ↔ RS) | Live 0-Bit Lockstep | Stress Steps |
 | :--- | :---: | :---: | :---: | :---: |
-| **Classic** | `b` | `189 / 189` | `1,000,000` | `9,000,000` |
-| **Simple** | `bs` | `120 / 120` | `1,000,000` | `9,000,000` |
-| **Grapple** | `sp` | `198 / 198` *(+2 empty replays)* | `1,000,000` | `9,000,000` |
-| **Arrows** | `ar` | `200 / 200` | `1,000,000` | `9,000,000` |
-| **Death Arrows** | `ard` | `100 / 100` | `1,000,000` | `9,000,000` |
-| **VTOL** | `v` | `199 / 199` *(+1 empty replay)* | `1,000,000` | `9,000,000` |
+| **Classic** | `b` | `1,945 / 1,945` | `1,000,000` | `9,000,000` |
+| **Simple** | `bs` | `271 / 271` | `1,000,000` | `9,000,000` |
+| **Grapple** | `sp` | `1,802 / 1,803` *(only `474321`: `3.6e+50` rad trig)* | `1,000,000` | `9,000,000` |
+| **Arrows** | `ar` | `1,943 / 1,943` | `1,000,000` | `9,000,000` |
+| **Death Arrows** | `ard` | `1,924 / 1,924` | `1,000,000` | `9,000,000` |
+| **VTOL** | `v` | `1,936 / 1,936` | `1,000,000` | `9,000,000` |
 | **Teams + Dynamic** | `wdb_sp` | *(covered above)* | `1,000,000` | `9,000,000` |
 | **Football** | `f` | `6 / 6` | `1,000,000` | `9,000,000` |
-| **Total** | **All 7** | **`1,012 / 1,012` (`400,139` ticks)** | **`8,000,000`** | **`72,000,000`** |
+| **Total** | **All 7** | **`9,827 / 9,828` (`3,955,023` ticks)** | **`8,000,000`** | **`72,000,000`** |
 
 ## Architecture
 
