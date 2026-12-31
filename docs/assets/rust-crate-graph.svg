@@ -35,31 +35,31 @@
   <text x="339" y="129" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5">All 7 Modes &amp; Session Loop</text>
   <text x="339" y="150" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">• b, bs, sp, ar, ard, v, f</text>
   <text x="339" y="167" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">• SafeTrig, PRNG, spawns</text>
-  <text x="339" y="184" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">• Compiled map/AABB cache</text>
-  <text x="339" y="203" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600">12/12 parity tests ✓</text>
+  <text x="339" y="184" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">• Split state &amp; AABB cache</text>
+  <text x="339" y="203" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600">14/14 parity tests ✓</text>
 
   <!-- arena_json feature pill + validation/rust -->
   <rect x="468" y="84" width="124" height="58" rx="8" fill="#111d2e" stroke="#38bdf8" stroke-opacity="0.6"/>
-  <text x="530" y="106" text-anchor="middle" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700">arena_json</text>
+  <text x="530" y="106" text-anchor="middle" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700">api_json</text>
   <text x="530" y="123" text-anchor="middle" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">feature = "json"</text>
-  <text x="530" y="136" text-anchor="middle" fill="#64748b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="9.5">Shared map parser</text>
+  <text x="530" y="136" text-anchor="middle" fill="#64748b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="9.5">Raw maps &amp; JSON hooks</text>
 
   <rect x="468" y="160" width="124" height="58" rx="8" fill="#062e22" stroke="#10b981" stroke-opacity="0.65"/>
   <text x="530" y="182" text-anchor="middle" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700">validation/rust</text>
-  <text x="530" y="198" text-anchor="middle" fill="#d1fae5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">8M live 0-bit</text>
-  <text x="530" y="211" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5">+ 72M stress</text>
+  <text x="530" y="198" text-anchor="middle" fill="#d1fae5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">9,827/9,828 replays</text>
+  <text x="530" y="211" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5">8M live + 72M stress</text>
 
   <!-- bonk-py -->
   <rect x="628" y="84" width="166" height="60" rx="9" fill="#141c2b" stroke="#a855f7" stroke-opacity="0.65" stroke-width="1.2"/>
   <text x="711" y="106" text-anchor="middle" fill="#e9d5ff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700">bonk-py</text>
   <text x="711" y="123" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5">PyO3 · Rayon · NumPy</text>
-  <text x="711" y="137" text-anchor="middle" fill="#c084fc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">mimalloc · pooled</text>
+  <text x="711" y="137" text-anchor="middle" fill="#c084fc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">Session · VecEnv · .pyi</text>
 
   <!-- bonk-napi -->
   <rect x="628" y="158" width="166" height="60" rx="9" fill="#141c2b" stroke="#38bdf8" stroke-opacity="0.65" stroke-width="1.2"/>
   <text x="711" y="180" text-anchor="middle" fill="#bae6fd" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700">bonk-napi</text>
   <text x="711" y="197" text-anchor="middle" fill="#cbd5e1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5">N-API · Rayon · Node/TS</text>
-  <text x="711" y="211" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">Classic + Football + VecEnv</text>
+  <text x="711" y="211" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">Session · Football · VecEnv</text>
 
   <!-- Connectors -->
   <line x1="202" y1="151" x2="238" y2="151" stroke="#fb923c" stroke-width="2" marker-end="url(#cArrow)"/>
