@@ -93,7 +93,7 @@ Fixed timestep: **`30 TPS`** (`1/30 s` per tick).
 | `matchComplete` | `boolean` | True once `roundsToWin` is reached |
 | `winner`, `draw` | `number \| null`, `boolean` | Round / match outcome |
 | `scores`, `players` | arrays | Per-slot scores and `{ id, team, spectator, balance }` |
-| `discs` | array | Sparse by id: `id`, `x`, `y`, `xv`, `yv`, `angle`, `angularVelocity`, `radius`, `energy`, `heavy`, `alive`, `lhid`, `lht`, `sx`, `sy`, `sxv`, `syv`, `ni`, `ds`, `da`, `vt`, `swing` |
+| `discs` | array | Sparse by id: `id`, `x`, `y`, `xv`, `yv`, `angle`, `angularVelocity`, `radius`, `energy`, `heavy`, `alive`, `lhid`, `lht`, `sx`, `sy`, `sxv`, `syv`, `ni`, `ds`, `da`, `vt`, `swing` (`swing.p` is **body-local** to `swing.b`: `world = body.p + rot(body.a, swing.p)`) |
 | `bodies` | array | Active map bodies: `id`, `p: [x, y]`, `a`, `lv: [vx, vy]`, `av` |
 | `projectiles` | array | Sparse arrow slots: `x`, `y`, `xv`, `yv`, `a`, `av`, `fte`, `did`, `team` |
 | `capZones` | array | Capture zones: `i`, `ty`, `l`, `p`, `o`, `ot`, `f` |

@@ -36,7 +36,7 @@ This package intentionally excludes any Gymnasium/RL environment wrapper, worker
 | --- | --- | --- |
 | Public Facade | `src/index.ts` | Standalone native physics & rendering exports |
 | Embedding API & Codecs | `rust/crates/bonk-core/src/api_json.rs`, `docs/EMBEDDING.md` | Raw Bonk map normalization, JSON snapshot/event codecs, bit-exact checkpoint save/restore, and Football JSON codecs |
-| Python & Node.js Bindings | `rust/crates/bonk-py/`, `rust/crates/bonk-napi/`, `src/core/bonk-napi.ts` | `BonkSession`, `FootballSession`, `BonkVecEnv`, `FootballVecEnv` (with PEP 561 `.pyi` stubs); `RustSession`, `RustFootballSession`, `RustClassicWorld`, `RustVecEnv` + typed JSON helpers |
+| Python & Node.js Bindings | `rust/crates/bonk-py/`, `rust/crates/bonk-napi/`, `src/core/bonk-napi.ts` | `BonkSession`, `FootballSession`, `BonkVecEnv` (with `read_extras_into`, world-space grapple anchors, PEP 561 `.pyi` stubs), `FootballVecEnv`; `RustSession`, `RustFootballSession`, `RustClassicWorld`, `RustVecEnv` + typed JSON helpers |
 | Box2D & SafeTrig | `src/core/backend.ts`, `src/core/safe-trig.ts`, `src/vendor/box2d.ts`, `src/shared/units.ts` | Isolated GJ-modified Box2D instance + `TPS = 30` |
 | Static Classic Physics | `src/core/classic-physics.ts` | Bounded static `b`/`bs`/`ar`/`ard`/`sp`/`v` step |
 | Dynamic Classic World | `src/core/native-classic-world.ts`, `src/core/native-world.ts`, `src/core/native-map-state.ts` | Unified dynamic world, `rv`/`d`/`p`/`lpj`/`lsj` joints, force/cap zones |
@@ -44,7 +44,7 @@ This package intentionally excludes any Gymnasium/RL environment wrapper, worker
 | Football Mode (`f`) | `src/core/football-physics.ts`, `src/core/native-football-session.ts` | Standalone Football physics & session adapter |
 | Map Codec | `src/core/native-map-codec.ts` | Strict Bonk database v1–v15, legacy, and PSON decoders |
 | Rendering & Canvas Runner | `src/render/*.ts` | Geometry, snapshots, SVG preview, and live Canvas 2D runner (`npm run play:canvas`) |
-| Map Scraping | `scripts/fetch-bonk-top100.ts`, `maps/top100/` | Bonk 2 Top Rated (`cache3_7_hot.txt`) top-100 map dataset |
+| Map Datasets & Scraping | `scripts/fetch-bonk-top100.ts`, `maps/top100/`, `maps/by-mode/`, `maps/bonk1/` | Bonk 2 Top Rated (`89` active arenas), `1,431` mode-specific replay arenas (`b`/`bs`/`sp`/`ar`/`ard`/`v`), and `100` Bonk 1 maps (`b1-best`) |
 | Live-Drift Tooling | `src/tools/*`, `Webscripts/bonk-live-drift-local.user.js` | Side-by-side comparison server, overlay UI, userscript bundler |
 
 ## Retained Validation Receipts (`validation/native/`)

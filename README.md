@@ -65,6 +65,15 @@ npx tsx scripts/rust/verify-replays.ts --per-mode=200 --unique-maps --alpha2s --
 
 ## Latest Changes
 
+### Dec 30–Jan 1, 2027 — Embedding APIs, Extras, Map Pools & `WORKER_WORLD` Fix
+| Area | Change |
+| :--- | :--- |
+| **Embedding API** | Added `api_json.rs` (raw map normalization, snapshot/event/checkpoint JSON codecs, `shrinkShapes`/`aliveJoints`), `BonkSession` / `FootballSession`, typed `bonk-napi.ts` helpers, PEP 561 stubs, and [`docs/EMBEDDING.md`](docs/EMBEDDING.md) |
+| **`BonkVecEnv` Extras** | Added zero-copy `read_extras_into` (`bodies`, `capZones`, `projectiles`, `swings`, `shrink`, `timers`) with `EXTRAS_*_DIM` constants and fixed `sw.p` local → world grapple anchor transform in `bonk-py` |
+| **Mixed-Map Fix** | Fixed stale unshared shape cache panic in `ClassicWorld::step_in_place_core` (`reuse_unshared_cache`) when thread-local `WORKER_WORLD` steps mixed unshared/shrinking maps (**768,000** 8T steps across 6 modes, 0 panics) |
+| **Map Pools** | Exported [`maps/by-mode/`](maps/README.md) (**`1,431`** unique mode-authentic `SessionArena` maps from 10K replays, `1,431/1,431` validated) and [`maps/bonk1/`](maps/README.md) (**`100`** top Bonk 1 maps via `b1-best`) |
+| **Rust Viewer** | Synced `ftu`, `discMeta`, `swings`, `capZones`, `shrinkShapes`, and `aliveJoints` in `npm run play:canvas -- --rust` |
+
 ### Dec 30, 2026 — Split Map State, In-Place Reset, Audit Fixes & TOI Fast-Reject
 | Area | Change |
 | :--- | :--- |
