@@ -1236,6 +1236,19 @@ pub fn session_snapshot_to_json(snap: &SessionSnapshot) -> Value {
         .map(|mp| mp.as_ref().map(projectile_to_json).unwrap_or(Value::Null))
         .collect();
     let cap_zones: Vec<Value> = snap.cap_zones.iter().map(cap_zone_to_json).collect();
+    let shrink_shapes: Vec<Value> = snap
+        .physics
+        .ss
+        .iter()
+        .map(|&(idx, extent)| json!([idx, extent]))
+        .collect();
+    let alive_joints: Vec<usize> = snap
+        .physics
+        .joints
+        .iter()
+        .enumerate()
+        .filter_map(|(ji, mj)| mj.as_ref().map(|_| ji))
+        .collect();
     let players: Vec<Value> = snap
         .players
         .iter()
@@ -1266,6 +1279,8 @@ pub fn session_snapshot_to_json(snap: &SessionSnapshot) -> Value {
         "bodies": bodies,
         "projectiles": projectiles,
         "capZones": cap_zones,
+        "shrinkShapes": shrink_shapes,
+        "aliveJoints": alive_joints,
         "discDeaths": snap.disc_deaths.iter().map(death_to_json).collect::<Vec<_>>(),
         "phase": phase,
         "matchComplete": snap.match_complete,

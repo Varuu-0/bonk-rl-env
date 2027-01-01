@@ -141,6 +141,8 @@ export interface RustClassicState {
   bodies: RustBodyState[];
   projectiles: Array<RustProjectileState | null>;
   capZones: RustCapZoneState[];
+  shrinkShapes: Array<[number, number]>;
+  aliveJoints: number[];
   discDeaths: RustDeathEvent[];
   phase: 'countdown' | 'active' | 'round-result';
   matchComplete: boolean;

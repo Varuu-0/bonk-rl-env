@@ -14,6 +14,10 @@ import numpy as np
 from numpy.typing import NDArray
 
 OBS_DIM: int
+EXTRAS_BODY_DIM: int
+EXTRAS_CAP_DIM: int
+EXTRAS_PROJ_DIM: int
+EXTRAS_SWING_DIM: int
 FOOTBALL_OBS_DIM: int
 FOOTBALL_BALL_DIM: int
 
@@ -119,6 +123,8 @@ class ClassicState(TypedDict):
     bodies: List[BodyState]
     projectiles: List[Optional[ProjectileState]]
     capZones: List[CapZoneState]
+    shrinkShapes: List[List[float]]
+    aliveJoints: List[int]
     discDeaths: List[DeathEvent]
     phase: Literal["countdown", "active", "round-result"]
     matchComplete: bool
@@ -271,6 +277,18 @@ class BonkVecEnv:
         actions_out: Optional[NDArray[np.uint8]] = None,
     ) -> None: ...
     def tick_counts(self) -> NDArray[np.uint64]: ...
+    def read_extras_into(
+        self,
+        bodies_out: NDArray[np.float32],
+        body_mask_out: NDArray[np.bool_],
+        caps_out: NDArray[np.float32],
+        cap_mask_out: NDArray[np.bool_],
+        projs_out: NDArray[np.float32],
+        proj_mask_out: NDArray[np.bool_],
+        swings_out: NDArray[np.float32],
+        shrink_out: NDArray[np.float32],
+        timers_out: NDArray[np.float32],
+    ) -> None: ...
 
 class FootballVecEnv:
     """GIL-free, Rayon-parallel vectorized Football (`f`) environment."""
