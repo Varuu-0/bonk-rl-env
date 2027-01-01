@@ -11,8 +11,12 @@ import * as path from 'node:path';
 import {
   createRustSession,
   NAPI_BODY_STRIDE,
+  NAPI_CAP_ZONE_STRIDE,
+  NAPI_DISC_META_STRIDE,
   NAPI_DISC_STRIDE,
   NAPI_PROJECTILE_STRIDE,
+  NAPI_SHRINK_STRIDE,
+  NAPI_SWING_STRIDE,
   type RustSession,
 } from '../core/bonk-napi';
 import {
@@ -670,6 +674,35 @@ export class CanvasSimulation {
       this.tickCount = rs.tick;
       this.fte = rs.fte;
       this.roundCount = rs.rc + 1;
+      this.physics.ftu = rs.ftu;
+
+      const discMetaMap = new Map<
+        number,
+        { lhid: number; lht: number; sx: number; sy: number; sxv: number; syv: number }
+      >();
+      if (rs.discMeta && rs.discMeta.length >= NAPI_DISC_META_STRIDE) {
+        for (let i = 0; i < rs.discMeta.length; i += NAPI_DISC_META_STRIDE) {
+          discMetaMap.set(rs.discMeta[i]!, {
+            lhid: rs.discMeta[i + 1]!,
+            lht: rs.discMeta[i + 2]!,
+            sx: rs.discMeta[i + 3]!,
+            sy: rs.discMeta[i + 4]!,
+            sxv: rs.discMeta[i + 5]!,
+            syv: rs.discMeta[i + 6]!,
+          });
+        }
+      }
+
+      const swingMap = new Map<number, { b: number; p: [number, number]; l: number }>();
+      if (rs.swings && rs.swings.length >= NAPI_SWING_STRIDE) {
+        for (let i = 0; i < rs.swings.length; i += NAPI_SWING_STRIDE) {
+          swingMap.set(rs.swings[i]!, {
+            b: rs.swings[i + 1]!,
+            p: [rs.swings[i + 2]!, rs.swings[i + 3]!],
+            l: rs.swings[i + 4]!,
+          });
+        }
+      }
 
       const discCount = rs.discs.length / NAPI_DISC_STRIDE;
       const nextDiscs: Array<PhysicsDisc | undefined> = [];
@@ -679,6 +712,8 @@ export class CanvasSimulation {
         const prev = this.discs[id];
         const alive = rs.discs[b + 10] === 1;
         if (prev?.alive && !alive) this.deathCount++;
+        const swing = swingMap.get(id);
+        const meta = discMetaMap.get(id);
         nextDiscs[id] = {
           id,
           x: rs.discs[b + 1]!,
@@ -694,12 +729,13 @@ export class CanvasSimulation {
           ds: rs.discs[b + 11]!,
           da: rs.discs[b + 12]!,
           vt: rs.discs[b + 13]!,
-          lhid: prev?.lhid ?? -1,
-          lht: prev?.lht ?? 0,
-          sx: prev?.sx ?? rs.discs[b + 1]!,
-          sy: prev?.sy ?? rs.discs[b + 2]!,
-          sxv: prev?.sxv ?? 0,
-          syv: prev?.syv ?? 0,
+          lhid: meta?.lhid ?? prev?.lhid ?? -1,
+          lht: meta?.lht ?? prev?.lht ?? 0,
+          sx: meta?.sx ?? prev?.sx ?? rs.discs[b + 1]!,
+          sy: meta?.sy ?? prev?.sy ?? rs.discs[b + 2]!,
+          sxv: meta?.sxv ?? prev?.sxv ?? 0,
+          syv: meta?.syv ?? prev?.syv ?? 0,
+          ...(swing ? { swing } : {}),
         };
       }
       this.discs = nextDiscs;
@@ -739,6 +775,40 @@ export class CanvasSimulation {
         };
       }
       this.projectiles = nextProj;
+
+      if (rs.capZones) {
+        const nextCapZones: NativeClassicCapZone[] = [];
+        for (let i = 0; i < rs.capZones.length; i += NAPI_CAP_ZONE_STRIDE) {
+          nextCapZones.push({
+            ty: rs.capZones[i]!,
+            p: rs.capZones[i + 1]!,
+            l: rs.capZones[i + 2]!,
+            i: rs.capZones[i + 3]!,
+            o: rs.capZones[i + 4]!,
+            ot: rs.capZones[i + 5]!,
+            f: rs.capZones[i + 6]!,
+          });
+        }
+        this.capZones = nextCapZones;
+        this.hasInitCapZones = true;
+      }
+
+      if (rs.shrinkShapes) {
+        const nextSs: Array<[number, number]> = [];
+        for (let i = 0; i < rs.shrinkShapes.length; i += NAPI_SHRINK_STRIDE) {
+          nextSs.push([rs.shrinkShapes[i]!, rs.shrinkShapes[i + 1]!]);
+        }
+        this.physics.ss = nextSs;
+      }
+
+      if (rs.aliveJoints && this.physics.joints.length > 0) {
+        const aliveSet = new Set<number>(rs.aliveJoints);
+        for (let ji = 0; ji < this.physics.joints.length; ji++) {
+          if (this.physics.joints[ji] && !aliveSet.has(ji)) {
+            this.physics.joints[ji] = undefined;
+          }
+        }
+      }
 
       if (rs.matchComplete) {
         this.seed = (this.seed + 1) >>> 0;
