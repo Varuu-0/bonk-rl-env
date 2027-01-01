@@ -1196,6 +1196,36 @@ impl NativeSession {
         &self.discs
     }
 
+    #[inline]
+    pub fn arena_ref(&self) -> &DynamicArena {
+        &self.arena
+    }
+
+    #[inline]
+    pub fn map_runtime_state(&self) -> Option<&MapRuntimeState> {
+        self.map_state.as_ref()
+    }
+
+    #[inline]
+    pub fn cap_zones_slice(&self) -> &[CapZoneState] {
+        &self.cap_zones
+    }
+
+    #[inline]
+    pub fn projectiles_slice(&self) -> &[Option<PhysicsProjectile>] {
+        &self.projectiles
+    }
+
+    #[inline]
+    pub fn ftu(&self) -> i32 {
+        self.ftu
+    }
+
+    #[inline]
+    pub fn fte(&self) -> i32 {
+        self.fte
+    }
+
     pub fn tick(&self) -> u64 {
         self.tick
     }

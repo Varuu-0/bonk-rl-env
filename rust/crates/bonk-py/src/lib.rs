@@ -53,6 +53,22 @@ pub use bonk_core;
 /// `[x, y, xv, yv, angle, angular_velocity, radius, energy, heavy, alive, ds, da, vt, has_swing]`
 pub const OBS_DIM: usize = 14;
 
+/// Dynamic moving-body extras layout (`f32`):
+/// `[x, y, angle, lv_x, lv_y, angular_velocity, body_id]`
+pub const EXTRAS_BODY_DIM: usize = 7;
+
+/// Cap-zone extras layout (`f32`):
+/// `[ty, l, p, o, ot, f]`
+pub const EXTRAS_CAP_DIM: usize = 6;
+
+/// Projectile (arrow) extras layout (`f32`):
+/// `[x, y, xv, yv, a, fte, did, team]`
+pub const EXTRAS_PROJ_DIM: usize = 8;
+
+/// Grapple swing extras layout (`f32`):
+/// `[has_swing, anchor_x, anchor_y, len]`
+pub const EXTRAS_SWING_DIM: usize = 4;
+
 struct EnvSlot {
     session: Option<NativeSession>,
     map_index: usize,
@@ -754,6 +770,220 @@ impl BonkVecEnv {
         let ticks: Vec<u64> = self.envs.iter().map(|e| e.ticks).collect();
         PyArray1::from_vec(py, ticks)
     }
+
+    /// Zero-copy read of live dynamic state not packed into `OBS_DIM = 14`:
+    /// - moving bodies (`Dynamic` / `Kinematic`): `[E, max_bodies, 7]` (`[x, y, a, lv_x, lv_y, av, body_id]`)
+    /// - cap zones: `[E, max_caps, 6]` (`[ty, l, p, o, ot, f]`)
+    /// - projectiles: `[E, max_projs, 8]` (`[x, y, xv, yv, a, fte, did, team]`)
+    /// - grapple swings: `[E, max_players, 4]` (`[has_swing, anchor_x, anchor_y, len]`)
+    /// - shrinking shapes: `[E]` (mean shrink scale factor across `ss`, `0.0` if none)
+    /// - round timers: `[E, 2]` (`[ftu, fte]`)
+    #[allow(clippy::too_many_arguments)]
+    fn read_extras_into(
+        &self,
+        py: Python<'_>,
+        mut bodies_out: PyReadwriteArray3<'_, f32>,
+        mut body_mask_out: PyReadwriteArray2<'_, bool>,
+        mut caps_out: PyReadwriteArray3<'_, f32>,
+        mut cap_mask_out: PyReadwriteArray2<'_, bool>,
+        mut projs_out: PyReadwriteArray3<'_, f32>,
+        mut proj_mask_out: PyReadwriteArray2<'_, bool>,
+        mut swings_out: PyReadwriteArray3<'_, f32>,
+        mut shrink_out: PyReadwriteArray1<'_, f32>,
+        mut timers_out: PyReadwriteArray2<'_, f32>,
+    ) -> PyResult<()> {
+        let n_envs = self.num_envs;
+        let max_p = self.max_players;
+        let b_shape = bodies_out.shape();
+        if b_shape.len() != 3 || b_shape[0] != n_envs || b_shape[2] != EXTRAS_BODY_DIM {
+            return Err(PyValueError::new_err(format!(
+                "bodies_out must have shape ({n_envs}, max_bodies, {EXTRAS_BODY_DIM})"
+            )));
+        }
+        let max_b = b_shape[1];
+        if body_mask_out.shape() != [n_envs, max_b] {
+            return Err(PyValueError::new_err("body_mask_out shape mismatch"));
+        }
+        let c_shape = caps_out.shape();
+        if c_shape.len() != 3 || c_shape[0] != n_envs || c_shape[2] != EXTRAS_CAP_DIM {
+            return Err(PyValueError::new_err(format!(
+                "caps_out must have shape ({n_envs}, max_caps, {EXTRAS_CAP_DIM})"
+            )));
+        }
+        let max_c = c_shape[1];
+        if cap_mask_out.shape() != [n_envs, max_c] {
+            return Err(PyValueError::new_err("cap_mask_out shape mismatch"));
+        }
+        let p_shape = projs_out.shape();
+        if p_shape.len() != 3 || p_shape[0] != n_envs || p_shape[2] != EXTRAS_PROJ_DIM {
+            return Err(PyValueError::new_err(format!(
+                "projs_out must have shape ({n_envs}, max_projs, {EXTRAS_PROJ_DIM})"
+            )));
+        }
+        let max_pr = p_shape[1];
+        if proj_mask_out.shape() != [n_envs, max_pr] {
+            return Err(PyValueError::new_err("proj_mask_out shape mismatch"));
+        }
+        if swings_out.shape() != [n_envs, max_p, EXTRAS_SWING_DIM] {
+            return Err(PyValueError::new_err(format!(
+                "swings_out must have shape ({n_envs}, {max_p}, {EXTRAS_SWING_DIM})"
+            )));
+        }
+        if shrink_out.shape() != [n_envs] {
+            return Err(PyValueError::new_err("shrink_out shape mismatch"));
+        }
+        if timers_out.shape() != [n_envs, 2] {
+            return Err(PyValueError::new_err("timers_out shape mismatch"));
+        }
+
+        let b_slice = bodies_out.as_slice_mut()?;
+        let bm_slice = body_mask_out.as_slice_mut()?;
+        let c_slice = caps_out.as_slice_mut()?;
+        let cm_slice = cap_mask_out.as_slice_mut()?;
+        let pr_slice = projs_out.as_slice_mut()?;
+        let prm_slice = proj_mask_out.as_slice_mut()?;
+        let sw_slice = swings_out.as_slice_mut()?;
+        let sh_slice = shrink_out.as_slice_mut()?;
+        let tm_slice = timers_out.as_slice_mut()?;
+
+        let envs = &self.envs;
+        let b_stride = max_b * EXTRAS_BODY_DIM;
+        let c_stride = max_c * EXTRAS_CAP_DIM;
+        let pr_stride = max_pr * EXTRAS_PROJ_DIM;
+        let sw_stride = max_p * EXTRAS_SWING_DIM;
+
+        py.detach(|| {
+            for (ei, slot) in envs.iter().enumerate() {
+                let b_row = &mut b_slice[ei * b_stride..(ei + 1) * b_stride];
+                let bm_row = &mut bm_slice[ei * max_b..(ei + 1) * max_b];
+                let c_row = &mut c_slice[ei * c_stride..(ei + 1) * c_stride];
+                let cm_row = &mut cm_slice[ei * max_c..(ei + 1) * max_c];
+                let pr_row = &mut pr_slice[ei * pr_stride..(ei + 1) * pr_stride];
+                let prm_row = &mut prm_slice[ei * max_pr..(ei + 1) * max_pr];
+                let sw_row = &mut sw_slice[ei * sw_stride..(ei + 1) * sw_stride];
+
+                b_row.fill(0.0);
+                bm_row.fill(false);
+                c_row.fill(0.0);
+                cm_row.fill(false);
+                pr_row.fill(0.0);
+                prm_row.fill(false);
+                sw_row.fill(0.0);
+                sh_slice[ei] = 0.0;
+                tm_slice[ei * 2] = -1.0;
+                tm_slice[ei * 2 + 1] = -1.0;
+
+                let Some(session) = slot.session.as_ref() else {
+                    continue;
+                };
+
+                // Round timers
+                tm_slice[ei * 2] = session.ftu() as f32;
+                tm_slice[ei * 2 + 1] = session.fte() as f32;
+
+                // Grapple swings (sw.p is local to body sw.b; transform to world coordinates)
+                let map_bodies_rt = session.map_runtime_state().map(|ms| ms.bodies.as_slice());
+                let map_bodies_base = &session.arena_ref().physics.bodies;
+                for disc in session.discs_slice() {
+                    let pid = disc.id;
+                    if pid < max_p {
+                        if let Some(sw) = disc.swing {
+                            let (wx, wy) = if let Some((bp, ba)) = map_bodies_rt
+                                .and_then(|rt| rt.get(sw.b))
+                                .map(|pose| (pose.p, pose.a))
+                                .or_else(|| {
+                                    map_bodies_base
+                                        .get(sw.b)
+                                        .and_then(|b| b.as_ref())
+                                        .map(|b| (b.p, b.a))
+                                })
+                            {
+                                let c = ba.cos();
+                                let s = ba.sin();
+                                (
+                                    bp[0] + (c * sw.p[0] - s * sw.p[1]),
+                                    bp[1] + (s * sw.p[0] + c * sw.p[1]),
+                                )
+                            } else {
+                                (sw.p[0], sw.p[1])
+                            };
+                            let base = pid * EXTRAS_SWING_DIM;
+                            sw_row[base] = 1.0;
+                            sw_row[base + 1] = wx as f32;
+                            sw_row[base + 2] = wy as f32;
+                            sw_row[base + 3] = sw.l as f32;
+                        }
+                    }
+                }
+
+                // Moving bodies (Dynamic / Kinematic only) + shrinking shapes
+                if let Some(ms) = session.map_runtime_state() {
+                    let base_bodies = &session.arena_ref().physics.bodies;
+                    let mut out_bi = 0usize;
+                    for (bid, pose) in ms.bodies.iter().enumerate() {
+                        if out_bi >= max_b {
+                            break;
+                        }
+                        if let Some(Some(nb)) = base_bodies.get(bid) {
+                            if !matches!(nb.s.body_type, bonk_core::map_state::NativeBodyType::Static) {
+                                let base = out_bi * EXTRAS_BODY_DIM;
+                                b_row[base] = pose.p[0] as f32;
+                                b_row[base + 1] = pose.p[1] as f32;
+                                b_row[base + 2] = pose.a as f32;
+                                b_row[base + 3] = pose.lv[0] as f32;
+                                b_row[base + 4] = pose.lv[1] as f32;
+                                b_row[base + 5] = pose.av as f32;
+                                b_row[base + 6] = bid as f32;
+                                bm_row[out_bi] = true;
+                                out_bi += 1;
+                            }
+                        }
+                    }
+                    if !ms.ss.is_empty() {
+                        let sum: f64 = ms.ss.iter().map(|(_, s)| *s).sum();
+                        sh_slice[ei] = (sum / ms.ss.len() as f64) as f32;
+                    }
+                }
+
+                // Cap zones
+                for (ci, cz) in session.cap_zones_slice().iter().enumerate() {
+                    if ci >= max_c {
+                        break;
+                    }
+                    let base = ci * EXTRAS_CAP_DIM;
+                    c_row[base] = cz.ty as f32;
+                    c_row[base + 1] = cz.l as f32;
+                    c_row[base + 2] = cz.p as f32;
+                    c_row[base + 3] = cz.o as f32;
+                    c_row[base + 4] = cz.ot as f32;
+                    c_row[base + 5] = cz.f as f32;
+                    cm_row[ci] = true;
+                }
+
+                // Projectiles (arrows)
+                let mut out_pi = 0usize;
+                for pr_opt in session.projectiles_slice() {
+                    if out_pi >= max_pr {
+                        break;
+                    }
+                    if let Some(pr) = pr_opt {
+                        let base = out_pi * EXTRAS_PROJ_DIM;
+                        pr_row[base] = pr.x as f32;
+                        pr_row[base + 1] = pr.y as f32;
+                        pr_row[base + 2] = pr.xv as f32;
+                        pr_row[base + 3] = pr.yv as f32;
+                        pr_row[base + 4] = pr.a as f32;
+                        pr_row[base + 5] = pr.fte as f32;
+                        pr_row[base + 6] = pr.did as f32;
+                        pr_row[base + 7] = pr.team as f32;
+                        prm_row[out_pi] = true;
+                        out_pi += 1;
+                    }
+                }
+            }
+        });
+        Ok(())
+    }
 }
 
 impl BonkVecEnv {
@@ -1400,6 +1630,10 @@ impl FootballSession {
 #[pymodule]
 fn bonk_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("OBS_DIM", OBS_DIM)?;
+    m.add("EXTRAS_BODY_DIM", EXTRAS_BODY_DIM)?;
+    m.add("EXTRAS_CAP_DIM", EXTRAS_CAP_DIM)?;
+    m.add("EXTRAS_PROJ_DIM", EXTRAS_PROJ_DIM)?;
+    m.add("EXTRAS_SWING_DIM", EXTRAS_SWING_DIM)?;
     m.add("FOOTBALL_OBS_DIM", FOOTBALL_OBS_DIM)?;
     m.add("FOOTBALL_BALL_DIM", FOOTBALL_BALL_DIM)?;
     m.add_class::<BonkSession>()?;
