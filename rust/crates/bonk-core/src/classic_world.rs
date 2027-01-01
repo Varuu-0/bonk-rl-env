@@ -1061,8 +1061,25 @@ impl ClassicWorld {
         out_deaths: &mut Vec<ClassicDeath>,
         force_shape_rebuild: bool,
     ) {
-        self.step_in_place_raw_shared(
-            physics,
+        let NativeMapPhysics {
+            ftu,
+            ppm,
+            shapes,
+            fixtures,
+            bodies,
+            joints,
+            bro: _,
+            ss,
+        } = physics;
+        self.step_in_place_core(
+            *ppm,
+            shapes,
+            fixtures,
+            bodies,
+            None,
+            ftu,
+            ss,
+            joints,
             discs,
             actions,
             projectiles,
@@ -1073,7 +1090,22 @@ impl ClassicWorld {
             out_deaths,
             force_shape_rebuild,
             None,
+            true,
         );
+        // Extract map body poses back into `physics.bodies` for the non-split path.
+        for (idx, &handle) in self.scratch.body_handles.iter().enumerate() {
+            if handle == NULL_IDX {
+                continue;
+            }
+            if let Some(Some(out_b)) = bodies.get_mut(idx) {
+                let b = &self.world.bodies[handle as usize];
+                let p = b.get_position();
+                out_b.p = [p.x, p.y];
+                out_b.a = b.get_angle();
+                out_b.av = b.angular_velocity;
+                out_b.lv = [b.linear_velocity.x, b.linear_velocity.y];
+            }
+        }
     }
 
     /// Same as `step_in_place_raw`, optionally hydrating from a shared read-only
@@ -1123,6 +1155,7 @@ impl ClassicWorld {
             out_deaths,
             force_shape_rebuild,
             shared_map,
+            false,
         );
         // Extract map body poses back into `physics.bodies` for the non-split path.
         for (idx, &handle) in self.scratch.body_handles.iter().enumerate() {
@@ -1183,6 +1216,7 @@ impl ClassicWorld {
             out_deaths,
             force_shape_rebuild,
             shared_map,
+            false,
         );
     }
 
@@ -1207,6 +1241,7 @@ impl ClassicWorld {
         out_deaths: &mut Vec<ClassicDeath>,
         force_shape_rebuild: bool,
         shared_map: Option<&Arc<CompiledMap>>,
+        reuse_unshared_cache: bool,
     ) {
         self.scratch.broken_joints.clear();
         let entry_ftu = *ftu_mut;
@@ -1317,8 +1352,12 @@ impl ClassicWorld {
             }
             _ => false,
         };
+        // When a thread-local `ClassicWorld` is shared across multiple sessions/maps
+        // (`reuse_unshared_cache == false`), never reuse an unshared shape cache across
+        // calls because `cached_shared_map == 0` does not identify which map owns it.
         let needs_shape_rebuild = !use_shared
-            && (!self.scratch.shapes_populated
+            && (!reuse_unshared_cache
+                || !self.scratch.shapes_populated
                 || force_shape_rebuild
                 || self.scratch.shapes_has_shrink
                 || self.scratch.cached_shared_map != 0);
