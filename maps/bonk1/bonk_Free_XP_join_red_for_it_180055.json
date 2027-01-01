@@ -1,0 +1,62 @@
+{
+  "metadata": {
+    "name": "Free XP (join red for it ",
+    "author": "PromoBeast",
+    "dbid": 180055,
+    "dbv": 1,
+    "authid": -1,
+    "date": "2017-01-31 14:27:31",
+    "rxid": 0,
+    "rxn": "",
+    "rxa": "",
+    "rxdb": 1,
+    "contributors": [],
+    "published": true,
+    "mode": "",
+    "vu": 65687,
+    "vd": 7238,
+    "version": 1
+  },
+  "settings": {
+    "re": false,
+    "nc": false,
+    "pq": 1,
+    "gd": 25,
+    "fl": false
+  },
+  "physics": {
+    "ppm": 15,
+    "gravity": null,
+    "boundsWidth": null,
+    "boundsHeight": null,
+    "background": null,
+    "backgroundColor": null,
+    "backgroundCustom": null,
+    "customResolution": null,
+    "ss": null
+  },
+  "spawns": [
+    {
+      "index": 0,
+      "name": "Spawn",
+      "x": -999,
+      "y": -999,
+      "xVelocity": 0,
+      "yVelocity": 0,
+      "priority": 8,
+      "ffa": true,
+      "red": true,
+      "blue": true,
+      "green": false,
+      "yellow": false
+    }
+  ],
+  "capZones": [],
+  "bodyRenderOrder": [],
+  "physicsBodies": [],
+  "physicsFixtures": [],
+  "physicsShapes": [],
+  "physicsJoints": [],
+  "bodies": [],
+  "exportedAt": "2027-01-01T05:47:38.041Z"
+}
