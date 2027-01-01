@@ -97,6 +97,8 @@ Fixed timestep: **`30 TPS`** (`1/30 s` per tick).
 | `bodies` | array | Active map bodies: `id`, `p: [x, y]`, `a`, `lv: [vx, vy]`, `av` |
 | `projectiles` | array | Sparse arrow slots: `x`, `y`, `xv`, `yv`, `a`, `av`, `fte`, `did`, `team` |
 | `capZones` | array | Capture zones: `i`, `ty`, `l`, `p`, `o`, `ot`, `f` |
+| `shrinkShapes` | array | Per-shape shrink extents: `[shapeIndex, extent]` pairs |
+| `aliveJoints` | `number[]` | Indices of intact (non-broken) joints |
 | `discDeaths` | array | Presentation death records |
 | `roundResult`, `lastRoundResult` | object \| `null` | `{ winner, draw, score }` |
 
