@@ -38,7 +38,7 @@
 | [**Simulation Core (`src/core/`)**](../src/core/README.md) | File-by-file reference for all 16 core physics, session, and binding modules |
 | [**Scripts & CLI (`scripts/`)**](../scripts/README.md) | All npm scripts plus `scripts/rust/` verification & exporter tools |
 | [**Test Suites (`tests/`)**](../tests/README.md) | Vitest unit/integration suites (`285` tests), oracle checks, and Rust parity commands |
-| [**Map Corpus (`maps/`)**](../maps/README.md) | Core fixtures and measured `maps/top100/` physics complexity stats |
+| [**Map Corpus (`maps/`)**](../maps/README.md) | Core fixtures, `top100/` physics stats, `by-mode/` (`1,431`), and `bonk1/` (`100`) |
 | [**Browser Userscripts (`Webscripts/`)**](../Webscripts/README.md) | Map exporter and live-drift overlay userscripts |
 | [**Historical Reference (`reference/`)**](../reference/README.md) | Archived Bonk 1 AS3 Box2D source, HTML snapshots, and constants manifest |
 

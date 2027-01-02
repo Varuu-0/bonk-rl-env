@@ -65,7 +65,9 @@ npx tsx scripts/rust/verify-replays.ts --per-mode=200 --unique-maps --alpha2s --
 
 ## Latest Changes
 
-### Dec 30–Jan 1, 2027 — Embedding APIs, Extras, Map Pools & `WORKER_WORLD` Fix
+<details>
+<summary><b>Dec 30–Jan 1, 2027 — Embedding APIs, Extras, Map Pools &amp; <code>WORKER_WORLD</code> Fix</b></summary>
+
 | Area | Change |
 | :--- | :--- |
 | **Embedding API** | Added `api_json.rs` (raw map normalization, snapshot/event/checkpoint JSON codecs, `shrinkShapes`/`aliveJoints`), `BonkSession` / `FootballSession`, typed `bonk-napi.ts` helpers, PEP 561 stubs, and [`docs/EMBEDDING.md`](docs/EMBEDDING.md) |
@@ -74,7 +76,11 @@ npx tsx scripts/rust/verify-replays.ts --per-mode=200 --unique-maps --alpha2s --
 | **Map Pools** | Exported [`maps/by-mode/`](maps/README.md) (**`1,431`** unique mode-authentic `SessionArena` maps from 10K replays, `1,431/1,431` validated) and [`maps/bonk1/`](maps/README.md) (**`100`** top Bonk 1 maps via `b1-best`) |
 | **Rust Viewer** | Synced `ftu`, `discMeta`, `swings`, `capZones`, `shrinkShapes`, and `aliveJoints` in `npm run play:canvas -- --rust` |
 
-### Dec 30, 2026 — Split Map State, In-Place Reset, Audit Fixes & TOI Fast-Reject
+</details>
+
+<details>
+<summary><b>Dec 30, 2026 — Split Map State, In-Place Reset, Audit Fixes &amp; TOI Fast-Reject</b></summary>
+
 | Area | Change |
 | :--- | :--- |
 | **Memory & Reset** | Split immutable map geometry (`Arc<DynamicArena>`) from compact `MapRuntimeState` (`48 B/body`, **`6.56×`** less RAM on `heavy_97fx`: `26.76 → 4.08 KB/env`) and added zero-allocation `reset_in_place` |
@@ -84,28 +90,34 @@ npx tsx scripts/rust/verify-replays.ts --per-mode=200 --unique-maps --alpha2s --
 | **TOI Fast-Reject** | Conservative `swept_proxy_aabb` fast-reject before GJK in `toi.rs` (**0-bit exact**; `wdb_sp_teams` `4.55 → 4.22 µs`, `simple_v` `2.29 → 2.09 µs` in back-to-back A/B) |
 | **Realistic Bench** | Added 4-tier `--suite=real` (`bench_suite/mod.rs`) with terminal dashboard UI, live progress bars, parallel staggered pool reuse (`168.1s → 20.8s`, **`8.1×`** faster), `export-bench-corpus.ts`, `run-bench.ts`, TUI suite toggle, interleaved `--ab`, pinned metadata, and `npm run bench:quick` / `bench:real` |
 
-### Dec 29, 2026 — Replay Parity, Speedups & Pooled VecEnv
+</details>
+
+<details>
+<summary><b>Dec 29, 2026 — Replay Parity, Speedups &amp; Pooled VecEnv</b></summary>
+
 | Area | Change | Commit |
 | :--- | :--- | :---: |
-| **1T Fast Paths** | Zero-angle `Mat22::set_angle` shortcut and analytic circle-vs-circle `distance_ref` (**`1.46M` 1T / `7.67M` 8T** peak, `16.20M` steps in `17.96s`) | [`a23971b`](https://github.com/Varuu-0/bonk-rl-env/commit/a23971b) |
-| **Pooled VecEnv** | Shared read-only compiled maps (`Arc<CompiledMap>` + `Arc<DynamicArena>`) and 1 reusable physics world per worker thread (**`2.2×–2.8×`** faster at 4,096 live envs) | [`9ff133d`](https://github.com/Varuu-0/bonk-rl-env/commit/9ff133d) |
-| **Engine Speedups** | TOI transform caching, free-body island fast path, 64-byte `TreeNode` packing, Football static-wall skip, zero-copy pair buffer, and opt-in `rl_fast_cull` (**`2.9×`** on `heavy_97fx`) | [`67f8704`](https://github.com/Varuu-0/bonk-rl-env/commit/67f8704) [`9ff133d`](https://github.com/Varuu-0/bonk-rl-env/commit/9ff133d) |
-| **Replay Parity** | Added 3-way `alpha2s` ↔ TypeScript ↔ Rust verifier (`305/305` unique-map replays exact across all 7 modes) | [`39375ff`](https://github.com/Varuu-0/bonk-rl-env/commit/39375ff) |
-| **Bug Fixes** | Fixed remaining real-replay drift (joints, shrink timing, ghost platforms, force zones, negative-area shapes, VTOL rounding) | [`a9db26e`](https://github.com/Varuu-0/bonk-rl-env/commit/a9db26e) |
-| **Culling** | Replaced non-exact persistent world reuse with velocity-aware fixture culling (**`2.74×`** on `heavy_97fx`) and faster broad-phase tree handling | [`a9db26e`](https://github.com/Varuu-0/bonk-rl-env/commit/a9db26e) [`dc40e44`](https://github.com/Varuu-0/bonk-rl-env/commit/dc40e44) |
-| **Sessions** | Added mid-round snapshot loading and lobby disconnect/reconnect support in Rust and Node.js bindings | [`68c4e03`](https://github.com/Varuu-0/bonk-rl-env/commit/68c4e03) |
-| **Benchmarks** | Added barrier-synced timing, JSON output, auto-updating charts, and Football caching (`2.0–3.5×` faster) | [`7743257`](https://github.com/Varuu-0/bonk-rl-env/commit/7743257) [`6dcc75b`](https://github.com/Varuu-0/bonk-rl-env/commit/6dcc75b) [`7eb0dee`](https://github.com/Varuu-0/bonk-rl-env/commit/7eb0dee) |
-| **Docs** | Updated benchmark charts/tables and simplified READMEs | [`8d58362`](https://github.com/Varuu-0/bonk-rl-env/commit/8d58362) [`b8868ca`](https://github.com/Varuu-0/bonk-rl-env/commit/b8868ca) |
+| **1T Fast Paths** | Zero-angle `Mat22::set_angle` shortcut and analytic circle-vs-circle `distance_ref` (**`1.46M` 1T / `7.67M` 8T** peak, `16.20M` steps in `17.96s`) | [`d1a51f9`](https://github.com/Varuu-0/bonk-rl-env/commit/d1a51f9) |
+| **Pooled VecEnv** | Shared read-only compiled maps (`Arc<CompiledMap>` + `Arc<DynamicArena>`) and 1 reusable physics world per worker thread (**`2.2×–2.8×`** faster at 4,096 live envs) | [`90ede7f`](https://github.com/Varuu-0/bonk-rl-env/commit/90ede7f) |
+| **Engine Speedups** | TOI transform caching, free-body island fast path, 64-byte `TreeNode` packing, Football static-wall skip, zero-copy pair buffer, and opt-in `rl_fast_cull` (**`2.9×`** on `heavy_97fx`) | [`1e594cf`](https://github.com/Varuu-0/bonk-rl-env/commit/1e594cf) [`90ede7f`](https://github.com/Varuu-0/bonk-rl-env/commit/90ede7f) |
+| **Replay Parity** | Added 3-way `alpha2s` ↔ TypeScript ↔ Rust verifier (`305/305` unique-map replays exact across all 7 modes) | [`bf501d9`](https://github.com/Varuu-0/bonk-rl-env/commit/bf501d9) |
+| **Bug Fixes** | Fixed remaining real-replay drift (joints, shrink timing, ghost platforms, force zones, negative-area shapes, VTOL rounding) | [`8c5d724`](https://github.com/Varuu-0/bonk-rl-env/commit/8c5d724) |
+| **Culling** | Replaced non-exact persistent world reuse with velocity-aware fixture culling (**`2.74×`** on `heavy_97fx`) and faster broad-phase tree handling | [`8c5d724`](https://github.com/Varuu-0/bonk-rl-env/commit/8c5d724) [`be78653`](https://github.com/Varuu-0/bonk-rl-env/commit/be78653) |
+| **Sessions** | Added mid-round snapshot loading and lobby disconnect/reconnect support in Rust and Node.js bindings | [`aff30fc`](https://github.com/Varuu-0/bonk-rl-env/commit/aff30fc) |
+| **Benchmarks** | Added barrier-synced timing, JSON output, auto-updating charts, and Football caching (`2.0–3.5×` faster) | [`1cbd618`](https://github.com/Varuu-0/bonk-rl-env/commit/1cbd618) [`27515f8`](https://github.com/Varuu-0/bonk-rl-env/commit/27515f8) [`8ef818b`](https://github.com/Varuu-0/bonk-rl-env/commit/8ef818b) |
+| **Docs** | Updated benchmark charts/tables and simplified READMEs | [`517fb5f`](https://github.com/Varuu-0/bonk-rl-env/commit/517fb5f) [`da4c0ac`](https://github.com/Varuu-0/bonk-rl-env/commit/da4c0ac) |
+
+</details>
 
 <details>
 <summary><b>Dec 28, 2026 — Python Bindings, TUI Benchmark & First Optimizations</b></summary>
 
 | Area | Change | Commit |
 | :--- | :--- | :---: |
-| **Optimizations** | Broad-phase subtree pruning and zero-copy TOI (`parity_100k` down to `0.42s` pre-replay baseline) | [`0bbc731`](https://github.com/Varuu-0/bonk-rl-env/commit/0bbc731) |
-| **Benchmark Tool** | Added zero-setup 1T/4T/8T console benchmark with interactive menu, `MAP` column, `heavy_97fx`, and random inputs | [`80befa3`](https://github.com/Varuu-0/bonk-rl-env/commit/80befa3) [`33591f8`](https://github.com/Varuu-0/bonk-rl-env/commit/33591f8) [`07044cf`](https://github.com/Varuu-0/bonk-rl-env/commit/07044cf) |
-| **Python / Viewer** | Added `FootballVecEnv`, `step_random_into`, and `npm run play:canvas -- --rust` | [`37f2a01`](https://github.com/Varuu-0/bonk-rl-env/commit/37f2a01) [`a8bccec`](https://github.com/Varuu-0/bonk-rl-env/commit/a8bccec) [`f3375e2`](https://github.com/Varuu-0/bonk-rl-env/commit/f3375e2) |
-| **Docs** | Added SVG charts and 80M-step verification breakdown | [`2eae699`](https://github.com/Varuu-0/bonk-rl-env/commit/2eae699) [`1a396fc`](https://github.com/Varuu-0/bonk-rl-env/commit/1a396fc) [`7dd3400`](https://github.com/Varuu-0/bonk-rl-env/commit/7dd3400) |
+| **Optimizations** | Broad-phase subtree pruning and zero-copy TOI (`parity_100k` down to `0.42s` pre-replay baseline) | [`c8b519a`](https://github.com/Varuu-0/bonk-rl-env/commit/c8b519a) |
+| **Benchmark Tool** | Added zero-setup 1T/4T/8T console benchmark with interactive menu, `MAP` column, `heavy_97fx`, and random inputs | [`463ae66`](https://github.com/Varuu-0/bonk-rl-env/commit/463ae66) [`0606385`](https://github.com/Varuu-0/bonk-rl-env/commit/0606385) [`1c2434f`](https://github.com/Varuu-0/bonk-rl-env/commit/1c2434f) |
+| **Python / Viewer** | Added `FootballVecEnv`, `step_random_into`, and `npm run play:canvas -- --rust` | [`d86a26b`](https://github.com/Varuu-0/bonk-rl-env/commit/d86a26b) [`01388f5`](https://github.com/Varuu-0/bonk-rl-env/commit/01388f5) [`58e1bdb`](https://github.com/Varuu-0/bonk-rl-env/commit/58e1bdb) |
+| **Docs** | Added SVG charts and 80M-step verification breakdown | [`e081f2f`](https://github.com/Varuu-0/bonk-rl-env/commit/e081f2f) [`16d4d53`](https://github.com/Varuu-0/bonk-rl-env/commit/16d4d53) [`64beb41`](https://github.com/Varuu-0/bonk-rl-env/commit/64beb41) |
 
 </details>
 
@@ -171,7 +183,7 @@ In a live multi-game 30 Hz stress test (pooled `Arc<CompiledMap>` + 1 reusable w
 | [`src/vendor/`](src/vendor/PROVENANCE.md) | Vendored Box2DWeb 2.1alpha and provenance |
 | [`rust/`](rust/README.md) | Rust workspace (`bonk-box2d`, `bonk-core`, `bonk-py`, `bonk-napi`) |
 | [`tests/`](tests/README.md) | 24 Vitest suites (285 tests) |
-| [`maps/`](maps/README.md) | Test maps and `maps/top100/` corpus |
+| [`maps/`](maps/README.md) | Test maps, `top100/`, `by-mode/` (`1,431`), and `bonk1/` (`100`) |
 | [`validation/`](validation/rust/README.md) | Original `alpha2s` oracle and pinned Rust parity traces |
 | [`scripts/`](scripts/README.md) | Replay verifier, benchmarks, and helper scripts |
 | [`docs/`](docs/README.md) | Status, provenance, charts, and research notes |
